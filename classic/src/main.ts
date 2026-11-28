@@ -3,6 +3,8 @@ import { Balancing, COMBOS, ComboId, EnemyType, FRUITS, FruitType, SKILLS, Skill
 import { SB_ENEMIES, Sim } from './sim/sim';
 import type { Ev, Intent, Snap } from './sim/snap';
 import { GameView } from './view/view';
+import { enemyLook } from './view/animals';
+import { FUNGUS_NAMES } from './view/fungi';
 import { isTouch } from './view/core';
 import { Input } from './input/input';
 import { Hud, PLAYER_CSS, cardEl } from './ui/hud';
@@ -752,7 +754,8 @@ class Game {
 type SbWeapon = Weapon | ComboId;
 const SB_LIST: SbWeapon[] = [...WEAPONS, ...COMBOS];
 const SB_RATES = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240];
-const ENEMY_NAMES: Record<EnemyType, string> = { raccoon: 'Waschbär', panda: 'Panda', toad: 'Kröte', sheep: 'Schaf', hedgehog: 'Igel', squirrel: 'Eichhörnchen' };
+const ANIMAL_NAMES: Record<EnemyType, string> = { raccoon: 'Waschbär', panda: 'Panda', toad: 'Kröte', sheep: 'Schaf', hedgehog: 'Igel', squirrel: 'Eichhörnchen' };
+const ENEMY_NAMES = new Proxy(ANIMAL_NAMES, { get: (t, k: string) => (enemyLook() === 'fungi' ? FUNGUS_NAMES['f_' + k] : undefined) ?? t[k as EnemyType] });
 
 interface Game {
   sandbox: boolean; sbOpen: boolean; sbWeapon: SbWeapon; sbWheelAcc: number; sbWheelT: number;

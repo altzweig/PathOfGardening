@@ -701,3 +701,21 @@ Basti: „Das Scaling der Zeiten nach hinten abflachen, glatte Werte ohne Kommas
 - **Interpretationen:** Pilzvorrat und Dünger gelten fürs ganze Team. Kompostieren wird nicht durch die Stufe beschleunigt (feste ganze Sekunden). Truhen-Ausbau hat keine Obergrenze. Alte Spielstände: schon gefundene Bäume bekommen Dünger Stufe 1, Truhe startet bei Ausbau 0.
 - **Koop / Spielstände:** Pilze, Vorrat, Dünger und Truhenstufe laufen über den Snapshot (`sh`, `sm`, `fe`, `cv`), Spielstand Version 4 mit Migration. Tests: `tools/save/duenger-test.ts`, `tools/coop/research-net.ts`. Vorschau der Modelle: `/classic/pilze.html`.
 - **Bot (40 Läufe, seed 1):** Median Welle 21 wie vorher (Schnitt 20,7 → 21,1). Der Bot baut die Truhe etwa alle 4 Wellen aus und holt Pilze nur zwischen den Kämpfen. Neue Bäume kommen bei ihm dadurch später (Weizenfeld Welle 6 → 10, Kohlfeld Welle 13 → ~19). Stellschrauben, falls das im Spiel zu zäh ist: `mushrooms.interval`, `mushrooms.start`, Rezeptmengen, Forschungszeit des Kompostierers.
+
+## Pilzwesen statt Tiere als Gegner (28.11.2026, Basti)
+
+Basti: „Bitte ein Prompt für spannende Pilzwesen, zu Story und Thema passend und dem Qualitätsanspruch. Mit Fable anschließend ausführen.“ Prompt: `Pilzwesen-Prompt.md`.
+
+- **Entscheidung:** Die Pilzwesen sind die Gegner (Geschichte: aus den lila leuchtenden Rissen wächst das Myzel, es will alles zu einem machen; die Spielfigur ist selbst ein Tier). Sie übernehmen die Rollen der bisherigen Tiere eins zu eins. Verhalten, Werte, Wellen, Netcode und Spielstände bleiben unverändert, nur Aussehen und Bewegung sind neu. Zurück zu den Tieren: `enemies.look: animals`.
+- **Kein Horror:** keine Zähne, kein Blut. Die Wesen sind freundlich und zudringlich (offene Arme, große Augen). Besiegt fallen sie in sich zusammen wie ein alter Bovist, mit einer Sporenwolke in ihrer Farbe.
+- **Jedes Wesen hat eine eigene Grundform, Leitfarbe, Muster und Bewegung:**
+  - **Umärmling** (statt Waschbär): Glocke mit Gesicht, Magenta mit gelben Flecken, T-Form durch weit offene Nudelarme. Watschelt mit offenen Armen auf einen zu, der Angriff ist eine Umarmung.
+  - **Hexenringler** (statt Panda): flache Scheibe mit türkis-orangen Wachstumsringen und Schleimfäden, Augen oben am Rand, vier Wurzelbeine. Die Scheibe eiert wie ein Teller. Kommt in runden Grüppchen, also als Hexenring.
+  - **Hüpfbovist** (statt Kröte): warzige giftgelbe Kugel mit nassem violettem Maul, Sporenpusteln und einem Auge auf einem Stiel. Pumpt im Sitzen, streckt sich im Sprung, Zunge ist ein klebriger Pilzfaden.
+  - **Rammporling** (statt Schaf): schwerer Vierbeiner aus geschichteten Baumpilzen, schwarz mit glühend orange-gelben Rändern, Bernsteintropfen. Die Augen sitzen auf dem Rammschild und werden beim Anlauf rot.
+  - **Igelstäubling** (statt Igel): flache indigoblaue Stachelkuppel auf sechs Füßchen, helles Gesicht mit Kussmund. Wuselt, zieht beim Aufplustern Gesicht und Füße ein.
+  - **Hüpfmorchel** (statt Eichhörnchen): bernsteinfarbener Wabenkegel auf federndem Ringelstiel, hüpft.
+  - **Der Hallimasch** (Boss): viele Hüte zu einem Wesen verwachsen, honiggold, lila Licht in den Rissen und im Bauchmaul, zwei ungleiche Augen und ein drittes am Seitenhut, zieht Myzelfäden hinter sich her. Richtet sich beim Aufladen mit ausgebreiteten Armen auf.
+- **Kosten:** gleiche Pipeline wie die Tiere (ein Mesh je Art, Bewegungen vorgebacken, ein instanzierter Draw Call je Art). Dreiecke je Wesen (Körper / Schatten), Tier → Pilzwesen: Waschbär 2636/992 → 1143/404 · Panda 2072/792 → 1021/442 · Kröte 1275/517 → 957/347 · Schaf 2804/1352 → 1703/815 · Igel 2380/352 → 1538/269 · Eichhörnchen 2056/764 → 569/145 · Boss 2717/1052 → 1934/754. Die Gegnerzahl bleibt.
+- **Code:** `src/view/fungi.ts` (Modelle, Bewegung, Zusammenfallen), Schlüssel `f_<rolle>` in `animals.ts` (`animalKey`, `setEnemyLook`), `herd.ts` unverändert bis auf den Schlüssel. Vorschau: `/classic/pilzwesen.html` (alle Bewegungen, Nacht, Silhouetten-Test).
+- **Offen (Basti):** Sounds der Gegner sind noch die der Tiere. Die Wesen heißen im Testraum schon neu, sonst gibt es keine Texte.

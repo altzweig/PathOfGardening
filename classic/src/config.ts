@@ -198,7 +198,8 @@ export interface Balancing {
     chiliTick: { factor: number; min: number };
     fieldCardsPerLevel: number; weaponCardsMax: number; newFieldTypeEvery: number; newFieldTypeChoices: number; firstUpgradeNewField?: boolean; secondUpgradeWeapon?: boolean; repeatWeight: number; learnWeight?: number; rakeWeight?: number; newOtherWeight?: number; herbalTea: { playerHeal: number; fieldHeal: number };
   };
-  enemies: { aggroRadius: number; maxAlive: number; meleeDamage: number; meleeInterval: number; xpDrop: number; resistance: number;
+  enemies: { /** 28.11.2026 what the enemies look like: 'fungi' = Pilzwesen (view/fungi.ts), 'animals' = the former animals */ look?: 'fungi' | 'animals';
+    aggroRadius: number; maxAlive: number; meleeDamage: number; meleeInterval: number; xpDrop: number; resistance: number;
     /** 23.11.2026: XP of dropped berries x (base * growth^(w-1) + linear*(w-1)) */ xpScale?: { base?: number; growth: number; linear: number };
     /** per-wave growth of enemy HP / attack: growth^(w-1) + linear*(w-1) */
     scaling?: { hp: { growth: number; linear: number }; damage: { growth: number; linear: number } };

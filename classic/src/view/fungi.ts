@@ -1,0 +1,443 @@
+// Pilzwesen (28.11.2026, Basti): the enemies out of the mycelium. Seven fungus beings take over the ROLES of the
+// former animal enemies (same simulation, balancing, netcode), only the creature is new. Spec: Game Design &
+// Balancing/Pilzwesen-Prompt.md. They use the same pipeline as the animals (animals.ts Rig -> one skinned mesh +
+// eyes (+ spines) per species, shadow stand-in, baked motion, one instanced draw per species in herd.ts).
+//   f_raccoon  Umärmling       bell with a face and wide open noodle arms (T), magenta          - runs at you to hug
+//   f_panda    Hexenringler    flat ringed disc on four root legs, teal / orange                 - wobbles like a plate, comes in fairy rings
+//   f_toad     Hüpfbovist      warty ball with one eye on a stalk, acid yellow-green             - hops, sticky hypha tongue
+//   f_sheep    Rammporling     heavy four-legged stack of bracket fungi, black / glowing orange  - lowers its shield and rams
+//   f_hedgehog Igelstäubling   low spiky dome on six little feet, indigo / white                 - puffs up
+//   f_squirrel Hüpfmorchel     honeycomb cone on a springy stalk, amber                          - bounces
+//   f_boss     Der Hallimasch  tower of caps grown together, honey gold with lilac cracks        - everything becomes one
+// Only TYPES are imported from animals.ts (animals.ts imports this file at runtime).
+import * as THREE from 'three';
+import type { Animal, AnimIn } from './animals';
+
+type V3 = [number, number, number];
+type RGB = [number, number, number];
+type Col = (p: THREE.Vector3, d: THREE.Vector3, t: number) => RGB;
+/** the part of animals.ts' Rig the builders use */
+export interface RigLike {
+  lod: 'full' | 'shadow'; spineGeos: THREE.BufferGeometry[];
+  bone(name: string, parent: string | null, pivot: V3): RigLike;
+  blob(bone: string, c: V3, r: V3, col: Col, o?: { rot?: V3; deform?: (d: THREE.Vector3) => number; seg?: number }): unknown;
+  tube(bone: string, pts: V3[], radii: number[], col: Col, o?: { seg?: number; steps?: number; fluff?: number; flat?: number; closed?: boolean }): unknown;
+  eyes(at: V3[], r: number, look?: V3, seg?: number): void;
+  pivot(name: string): V3;
+}
+
+// ---------------- helpers ----------------
+const C = (hex: number): RGB => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const mul = (a: RGB, f: number): RGB => [a[0] * f, a[1] * f, a[2] * f];
+const sst = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+function h3(x: number, y: number, z: number) { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }
+function vn(x: number, y: number, z: number) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz);
+  const L = (a: number, b: number, t: number) => a + (b - a) * t;
+  return L(L(L(h3(ix, iy, iz), h3(ix + 1, iy, iz), u), L(h3(ix, iy + 1, iz), h3(ix + 1, iy + 1, iz), u), v),
+    L(L(h3(ix, iy, iz + 1), h3(ix + 1, iy, iz + 1), u), L(h3(ix, iy + 1, iz + 1), h3(ix + 1, iy + 1, iz + 1), u), v), w);
+}
+const grain = (p: THREE.Vector3, f = 40, amt = .12) => 1 + (vn(p.x * f, p.y * f, p.z * f) - .5) * amt * 2;
+const solid = (hex: number, amt = .1): Col => { const c = C(hex); return p => mul(c, grain(p, 30, amt)); };
+/** mushroom cap = ellipsoid whose underside is cut flat h below the centre */
+const capCut = (ry: number, h: number, extra?: (d: THREE.Vector3) => number) => (d: THREE.Vector3) => {
+  let f = extra ? extra(d) : 1; if (d.y < 0) { const dep = -d.y * ry * f; if (dep > h) f *= h / dep; } return f;
+};
+/** gills under a cap: fine radial stripes */
+const gills = (a: number, b: number, n = 26): Col => { const A = C(a), B = C(b); return (_p, d) => mix(A, B, sst(Math.sin(Math.atan2(d.z, d.x) * n), -.2, .5) * sst(Math.hypot(d.x, d.z), .15, .5)); };
+/** cap colour: top(d, p) above, gills below */
+const capCol = (top: Col, under: Col): Col => (p, d, t) => d.y < -.03 ? under(p, d, t) : top(p, d, t);
+/** little mushroom growing on something: stem + cap, leaning along dir */
+function sprout(R: RigLike, bone: string, at: V3, dir: V3, len: number, r: number, stem: Col, cap: Col) {
+  const n = Math.hypot(...dir), u: V3 = [dir[0] / n, dir[1] / n, dir[2] / n], top: V3 = [at[0] + u[0] * len, at[1] + u[1] * len, at[2] + u[2] * len];
+  R.tube(bone, [at, top], [r * .34, r * .28], stem, { seg: 6, steps: 2 });
+  const q = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...u)));
+  R.blob(bone, top, [r, r * .7, r], cap, { rot: [q.x, q.y, q.z], deform: capCut(r * .7, r * .18), seg: 10 });
+}
+
+// ---------------- species ----------------
+/** Umärmling: a bell with a face, a frilly veil, stubby legs and two long noodle arms held wide open */
+function umaermling(R: RigLike) {
+  const mag = C(0xff2f9a), deep = C(0xa80e62), blot = C(0xffe66a), cream = C(0xf6e6cf), face = C(0x3a1238);
+  const stalk: Col = (p, d) => mul(mix(cream, C(0xd9b9a8), sst(-d.y, 0, 1) * .6), .93 + .14 * vn(p.x * 70, p.y * 12, p.z * 70));
+  R.bone('torso', null, [0, .2, 0]);
+  R.blob('torso', [0, .27, 0], [.13, .17, .12], stalk, { deform: d => 1 + .2 * Math.max(0, -d.y) });
+  R.blob('torso', [0, .36, 0], [.2, .03, .19], (p, d) => mul(mix(cream, C(0xffb7d6), sst(Math.hypot(d.x, d.z), .5, 1)), grain(p)), { deform: d => 1 + .1 * Math.sin(Math.atan2(d.z, d.x) * 9), seg: 18 }); // veil
+  R.bone('head', 'torso', [0, .4, 0]);
+  const top: Col = (p, d) => {
+    // face: a dark oval on the front slope, so the glowing eyes read from the game camera
+    const fx = p.x / .12, fy = (p.y - .53) / .1, f = (1 - sst(fx * fx + fy * fy, .75, 1.15)) * sst(d.z, .35, .6);
+    const b = sst(vn(p.x * 11 + 3, p.y * 11, p.z * 11), .6, .68); // big pale yellow blotches
+    let c = mix(mix(mag, deep, sst(d.y, .5, -.05) * .8), blot, b * (1 - f));
+    c = mix(c, deep, (1 - sst(d.y, 0, .1)) * .7); // dark rim
+    return mul(mix(c, face, f), grain(p, 60, .07));
+  };
+  R.blob('head', [0, .48, 0], [.24, .3, .23], capCol(top, gills(0xffe9f2, 0xe58fb6)), { seg: 22, deform: capCut(.3, .06, d => 1 + .22 * Math.pow(Math.max(0, d.y), 4) - .05 * Math.max(0, -d.z) * Math.max(0, d.y)) });
+  R.blob('head', [0, .845, 0], [.035, .035, .035], solid(0xffe66a));
+  R.bone('eyes', 'head', [0, .545, .2]).eyes([[-.062, .545, .197], [.062, .545, .197]], .034, [0, .35, 1]);
+  R.blob('head', [0, .478, .222], [.03, .014, .012], () => C(0xff9ad0)); // tiny smile
+  for (const sx of [-1, 1]) {
+    const a = sx < 0 ? 'al' : 'ar', l = sx < 0 ? 'll' : 'lr';
+    const arm: Col = (p) => mul(mix(cream, mag, sst(Math.abs(p.x), .3, .5)), grain(p));
+    R.bone(a, 'torso', [sx * .12, .33, 0]).bone(a + '2', a, [sx * .29, .33, 0]);
+    R.tube(a, [[sx * .1, .33, 0], [sx * .3, .33, 0]], [.036, .03], arm, { seg: 7, steps: 3 });
+    R.tube(a + '2', [[sx * .28, .33, 0], [sx * .45, .33, 0]], [.03, .028], arm, { seg: 7, steps: 3 });
+    R.blob(a + '2', [sx * .48, .33, 0], [.055, .045, .05], solid(0xff2f9a));
+    R.bone(l, 'torso', [sx * .065, .14, 0]);
+    R.tube(l, [[sx * .065, .16, 0], [sx * .065, .045, 0]], [.042, .036], stalk, { seg: 7, steps: 2 });
+    R.blob(l, [sx * .065, .026, .03], [.05, .026, .07], solid(0xa80e62));
+  }
+}
+
+/** Hexenringler: a wide flat disc with growth rings and slime threads, eyes on top at the front rim, four root legs */
+function hexenringler(R: RigLike) {
+  const teal = C(0x12c9b4), dteal = C(0x0a5f68), orange = C(0xff8a1e), creamC = C(0xfff0c8), root = C(0x23463f), slime = C(0xcdf08a);
+  R.bone('torso', null, [0, .2, 0]);
+  R.blob('torso', [0, .2, 0], [.13, .15, .13], (p, d) => mul(mix(C(0x9fd8c8), dteal, sst(-d.y, -.3, .9)), grain(p)), { deform: d => 1 + .15 * Math.max(0, -d.y) });
+  R.bone('head', 'torso', [0, .32, 0]);
+  const top: Col = (p, d) => {
+    const az = Math.atan2(p.z, p.x), rr = Math.hypot(p.x, p.z) / .4 + .035 * Math.sin(az * 7) + .03 * (vn(p.x * 9, 0, p.z * 9) - .5);
+    const k = Math.max(0, rr * 5.6), band = Math.floor(k), e = sst(k - band, .0, .14);
+    const pal = [orange, creamC, teal, orange, creamC, teal], a = pal[Math.max(0, Math.min(5, band))], b = pal[Math.max(0, Math.min(5, band - 1))];
+    let c = mix(b, a, e); if (rr > .93) c = mix(c, dteal, sst(rr, .93, 1)); if (d.y < .08) c = mix(c, dteal, .6);
+    return mul(c, grain(p, 50, .08));
+  };
+  const pores: Col = (p) => mul(mix(C(0xf4e8a0), C(0xb8a850), sst(vn(p.x * 60, 0, p.z * 60), .45, .6)), 1);
+  R.blob('head', [0, .36, 0], [.4, .1, .4], capCol(top, pores), { seg: 24, deform: capCut(.1, .03, d => 1 + .05 * Math.sin(Math.atan2(d.z, d.x) * 7) * (1 - Math.abs(d.y))) });
+  let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 6; i++) { // slime threads hanging from the rim, a drop at the end
+    const a = (i + .5) / 6 * Math.PI * 2 + .5, r = .36, x = Math.cos(a) * r, z = Math.sin(a) * r, L = .1 + rnd() * .12;
+    if (z > .22) continue;
+    R.tube('head', [[x, .345, z], [x, .345 - L * .6, z], [x, .345 - L, z]], [.02, .009, .024], () => slime, { seg: 5, steps: 3 });
+  }
+  for (const sx of [-1, 1]) R.blob('head', [sx * .1, .425, .26], [.06, .05, .06], top, { seg: 9 }); // eye bumps
+  R.bone('eyes', 'head', [0, .455, .285]).eyes([[-.1, .455, .285], [.1, .455, .285]], .04, [0, .6, 1]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const n = (sz > 0 ? 'f' : 'b') + (sx < 0 ? 'l' : 'r'), hip: V3 = [sx * .09, .15, sz * .08], knee: V3 = [sx * .23, .2, sz * .2], foot: V3 = [sx * .3, .012, sz * .27];
+    R.bone(n, 'torso', hip).bone(n + '2', n, knee);
+    R.tube(n, [hip, knee], [.045, .034], (p) => mul(root, grain(p)), { seg: 6, steps: 2 });
+    R.tube(n + '2', [knee, foot], [.034, .014], (p) => mul(mix(root, C(0x8fe0cf), sst(p.y, .12, 0)), grain(p)), { seg: 6, steps: 2 });
+  }
+}
+
+/** Hüpfbovist: a warty ball with a wet violet mouth, spore pustules and one big eye on a stalk */
+function huepfbovist(R: RigLike) {
+  const lime = C(0xd6ee22), olive = C(0x6f9410), wart = C(0xfff46a), violet = C(0x5a1c6e), lip = C(0xb04ad0), dark = C(0x1c0a24);
+  const skin: Col = (p, d) => {
+    const s = vn(p.x * 13, p.y * 13, p.z * 13), w = vn(p.x * 30, p.y * 30, p.z * 30);
+    let c = mix(lime, olive, sst(-d.y, -.2, .8)); c = mix(c, olive, sst(s, .58, .66) * .7); if (w > .7) c = mix(c, wart, .85);
+    const m = sst(d.z, .55, .7) * (1 - sst(Math.abs(p.y - .185), .03, .05)) * (1 - sst(Math.abs(p.x), .12, .17)); // open mouth
+    return mul(mix(c, dark, m), grain(p, 70, .07));
+  };
+  const warts = (d: THREE.Vector3) => 1 + .09 * Math.max(0, vn(d.x * 8, d.y * 8, d.z * 8) - .5) * 4;
+  R.bone('torso', null, [0, .22, 0]);
+  R.blob('torso', [0, .25, 0], [.27, .24, .27], skin, { deform: warts, seg: 20 });
+  for (const [x, y, z, r] of [[.13, .44, -.08, .06], [-.15, .42, -.02, .05], [.02, .43, -.2, .055], [-.1, .33, -.24, .045], [.2, .32, -.16, .045]] as [number, number, number, number][])
+    R.blob('torso', [x, y, z], [r, r, r], (_p, d) => d.y > .72 ? dark : mix(C(0xffa41c), wart, sst(d.y, -.2, .6)), { seg: 9 }); // spore pustules with a crater
+  R.tube('torso', [[-.17, .195, .2], [-.08, .225, .262], [0, .235, .275], [.08, .225, .262], [.17, .195, .2]], [.022, .03, .032, .03, .022], (p) => mul(mix(violet, lip, sst(p.z, .2, .28)), grain(p)), { seg: 7, steps: 8 });
+  R.bone('head', 'torso', [0, .2, .2]); // the tongue leaves here
+  R.bone('jaw', 'torso', [0, .17, .16]).blob('jaw', [0, .148, .21], [.16, .04, .08], (p) => mul(mix(violet, lip, sst(p.z, .2, .28)), grain(p)), { seg: 12 });
+  R.bone('stalk', 'torso', [0, .45, .04]);
+  R.tube('stalk', [[0, .44, .04], [0, .55, .08], [0, .63, .12]], [.04, .028, .03], (p) => mul(mix(olive, lime, sst(p.y, .44, .6)), grain(p)), { seg: 7, steps: 5 });
+  R.blob('stalk', [0, .665, .125], [.082, .082, .07], (p, d) => mul(d.z > .1 ? violet : lime, grain(p)), { seg: 12 }); // eyelid
+  R.bone('eyes', 'stalk', [0, .668, .15]).eyes([[0, .668, .15]], .07, [0, .15, 1], 14);
+  for (const sx of [-1, 1]) { const n = sx < 0 ? 'fl' : 'fr'; R.bone(n, 'torso', [sx * .14, .06, .06]); R.blob(n, [sx * .15, .026, .13], [.075, .026, .1], solid(0x4a6a0c)); }
+}
+
+/** Rammporling: a heavy four-legged block, shingled with bracket fungi, a tilted bracket as ram shield with the eyes ON it */
+function rammporling(R: RigLike) {
+  const coal = C(0x241a18), brown = C(0x6a2c10), orange = C(0xff6a0a), yellow = C(0xffd628), amber = C(0xffb02a);
+  const hide: Col = (p, d) => { const cr = Math.abs(vn(p.x * 12, p.y * 12, p.z * 12) - .5) < .03 ? 1 : 0; return mul(mix(mix(coal, C(0x3c2a22), sst(-d.y, 0, 1)), orange, cr * .55), grain(p, 50, .1)); };
+  /** bracket: dark where it grows out, orange growth rings, glowing yellow edge */
+  const shelf: Col = (p, d) => { const e = 1 - Math.abs(d.y), k = Math.hypot(d.x, d.z); const ring = .5 + .5 * Math.sin(k * 16 + vn(p.x * 14, p.y * 14, p.z * 14) * 2.5); let c = mix(brown, orange, sst(k, .25, .8) * (.55 + .45 * ring)); c = mix(c, yellow, sst(e, .72, .95)); if (d.y < -.25) c = mix(C(0xfff0b0), yellow, .4); return mul(c, grain(p, 50, .06)); };
+  R.bone('torso', null, [0, .42, 0]);
+  R.blob('torso', [0, .42, -.03], [.27, .25, .36], hide, { seg: 16, deform: d => 1 + .08 * Math.max(0, d.y) * Math.max(0, -d.z) });
+  for (let i = 0; i < 5; i++) { const z = .22 - i * .125, w = .3 - Math.abs(i - 1.6) * .035; R.blob('torso', [0, .61 + Math.sin(i / 4 * Math.PI) * .05, z], [w, .05, .16], shelf, { rot: [.32, 0, 0], seg: 14 }); }
+  for (const sx of [-1, 1]) for (const [y, z, w] of [[.47, .1, .15], [.36, -.14, .13]]) R.blob('torso', [sx * .26, y, z], [w, .04, .17], shelf, { rot: [0, 0, -sx * .25], seg: 10 });
+  for (const [x, y, z] of [[.3, .4, .16], [-.31, .29, -.1], [.2, .52, -.3], [-.12, .53, .0]] as V3[]) R.blob('torso', [x, y, z], [.026, .036, .026], () => amber, { seg: 7 }); // amber drops it "weeps"
+  sprout(R, 'torso', [.06, .56, -.33], [.2, 1, -.5], .11, .06, solid(0xffe9b0), shelf);
+  sprout(R, 'torso', [-.08, .52, -.36], [-.3, 1, -.8], .08, .045, solid(0xffe9b0), shelf);
+  R.bone('neck', 'torso', [0, .44, .27]).blob('neck', [0, .44, .3], [.17, .17, .14], hide);
+  R.bone('head', 'neck', [0, .44, .36]);
+  R.blob('head', [0, .4, .44], [.12, .11, .12], hide);
+  R.blob('head', [0, .5, .47], [.26, .085, .19], shelf, { rot: [.9, 0, 0], seg: 18 }); // the ram shield
+  R.bone('eyes', 'head', [0, .557, .535]).eyes([[-.1, .557, .535], [.1, .557, .535]], .034, [0, .62, .78]);
+  const leg = solid(0x1e1614), toe: Col = (p) => mul(mix(orange, coal, sst(p.y, .02, .07)), grain(p));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const n = (sz > 0 ? 'f' : 'b') + (sx < 0 ? 'l' : 'r'), z = sz * .2 - (sz < 0 ? .02 : 0), hip: V3 = [sx * .17, .3, z], knee: V3 = [sx * .175, .16, z + sz * .01], foot: V3 = [sx * .17, .05, z];
+    R.bone(n, 'torso', hip).bone(n + '2', n, knee);
+    R.tube(n, [hip, knee], [.08, .062], leg, { seg: 7, steps: 2 });
+    R.tube(n + '2', [knee, foot], [.06, .066], leg, { seg: 7, steps: 2 });
+    R.blob(n + '2', [foot[0], .035, z + .01], [.075, .035, .08], toe, { seg: 9 });
+  }
+}
+
+/** Igelstäubling: a low indigo dome full of white spines on six little feet, a pale face with a puckered mouth */
+function igelstaeubling(R: RigLike) {
+  const indigo = C(0x2c2690), dark = C(0x15103c), pale = C(0xcdb8ff);
+  R.bone('torso', null, [0, .14, 0]);
+  R.blob('torso', [0, .14, 0], [.22, .12, .26], (p, d) => mul(mix(pale, indigo, sst(d.y, -.6, .1)), grain(p)));
+  R.bone('puff', 'torso', [0, .19, -.02]);
+  const pk = R.lod === 'full' ? 1 : 1.3;
+  R.blob('puff', [0, .19, -.03], [.25 * pk, .19 * pk, .29 * pk], (p) => mul(mix(indigo, dark, sst(vn(p.x * 26, p.y * 26, p.z * 26), .45, .6)), grain(p)), { seg: 14 });
+  const piv = R.pivot('puff'), up = new THREE.Vector3(0, 1, 0);
+  let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  if (R.lod === 'full') for (let i = 0; i < 170; i++) { // fat 3-sided spines, colour bands from FUNGUS_SPINE_TEX
+    const u = rnd(), th = rnd() * Math.PI * 2, ph = Math.acos(1 - u * 1.12);
+    const d = new THREE.Vector3(Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th));
+    if (d.z > .55 || (d.y < .1 && d.z > .15)) continue;
+    const len = .12 + rnd() * .09, cg = new THREE.ConeGeometry(.032, len, 3, 1, true); cg.translate(0, len / 2, 0);
+    const col: number[] = [], v = .85 + rnd() * .3; for (let k = 0; k < cg.attributes.position.count; k++) col.push(v, v, v);
+    cg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const dir = d.clone().multiplyScalar(.85).add(new THREE.Vector3(0, .1, -.25)).normalize(), q = new THREE.Quaternion().setFromUnitVectors(up, dir);
+    cg.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(d.x * .235, d.y * .175 + .19 - piv[1], d.z * .27 - .03 - piv[2]), q, new THREE.Vector3(1, 1, 1)));
+    R.spineGeos.push(cg);
+  }
+  R.bone('head', 'torso', [0, .13, .2]);
+  R.blob('head', [0, .135, .27], [.115, .095, .11], (p, d) => mul(mix(pale, C(0x9a80e8), sst(-d.y, 0, 1) * .6), grain(p)));
+  R.blob('head', [0, .1, .372], [.03, .028, .02], (_p, d) => d.z > .5 ? dark : C(0xff7ab8), { seg: 8 }); // kiss mouth
+  R.bone('eyes', 'head', [0, .175, .345]).eyes([[-.052, .175, .345], [.052, .175, .345]], .028, [0, .3, 1]);
+  for (let i = 0; i < 3; i++) for (const sx of [-1, 1]) {
+    const n = 'p' + i + (sx < 0 ? 'l' : 'r'), z = .15 - i * .15; R.bone(n, 'torso', [sx * .15, .07, z]);
+    R.blob(n, [sx * .19, .026, z + .02], [.05, .026, .065], solid(0xcdb8ff), { seg: 8 });
+  }
+}
+
+/** Hüpfmorchel: a honeycomb cone on a springy ringed stalk with one sucker foot and two tiny arms */
+function huepfmorchel(R: RigLike) {
+  const ridge = C(0xffab1a), pit = C(0x5a1608), cream = C(0xfff0cf);
+  R.bone('torso', null, [0, .05, 0]);
+  R.blob('torso', [0, .035, 0], [.1, .035, .11], solid(0x8a3a0c));
+  R.tube('torso', [[0, .05, 0], [0, .17, 0], [0, .29, 0]], [.05, .04, .046], (p, _d, t) => mul(mix(cream, C(0xd8a868), .5 + .5 * Math.sin(t * 34)), grain(p)), { seg: 8, steps: 6 });
+  R.bone('head', 'torso', [0, .28, 0]);
+  const cells = (d: THREE.Vector3) => { const az = Math.atan2(d.z, d.x), row = Math.floor((d.y + 1) * 3.5); return Math.sin(az * 6 + row * 1.7) * Math.sin((d.y + 1) * 3.5 * Math.PI); };
+  R.blob('head', [0, .46, 0], [.12, .2, .12], (p, d) => { const f = sst(d.z, .5, .75) * (1 - sst(Math.abs(d.y + .45), .2, .32)); return mul(mix(mix(ridge, pit, sst(cells(d), .1, .5) * (1 - f)), C(0x4a1408), f * .9), grain(p)); },
+    { seg: 16, deform: d => (1 - .32 * Math.max(0, d.y) ** 2) * (1 - .06 * sst(cells(d), .1, .5)) });
+  R.bone('eyes', 'head', [0, .37, .1]).eyes([[-.042, .37, .1], [.042, .37, .1]], .027, [0, .2, 1]);
+  for (const sx of [-1, 1]) { const n = sx < 0 ? 'al' : 'ar'; R.bone(n, 'torso', [sx * .045, .23, 0]); R.tube(n, [[sx * .04, .23, 0], [sx * .1, .2, .02], [sx * .14, .21, .03]], [.02, .016, .022], solid(0xfff0cf), { seg: 5, steps: 3 }); }
+}
+
+/** Der Hallimasch (boss): many caps grown together into one, lilac light in the cracks and in the belly mouth,
+ *  two unequal eyes (+ a third on a side cap), long arms, mycelium threads trailing behind */
+function hallimasch(R: RigLike) {
+  const umber = C(0x33231c), honey = C(0xeaa21c), gold = C(0xffd24a), lilac = C(0xc86aff), glow = C(0xf0b8ff), cream = C(0xfff0cf), dk = C(0x7a3c0a);
+  const crack = (p: THREE.Vector3) => 1 - sst(Math.abs(vn(p.x * 9, p.y * 9, p.z * 9) - .5), .012, .035);
+  const hide: Col = (p, d) => {
+    const m = sst(d.z, .45, .6) * (1 - sst(Math.abs(p.y - .3), .028, .05)) * (1 - sst(Math.abs(p.x), .13, .2)); // belly mouth, lit from inside
+    return mul(mix(mix(mix(umber, C(0x5a3c28), sst(-d.y, -.3, .9)), lilac, crack(p) * .95), glow, m), grain(p, 50, .08));
+  };
+  const scales: Col = (p, d) => { const k = Math.hypot(d.x, d.z), s = sst(vn(p.x * 34, p.y * 34, p.z * 34), .62, .7) * (1 - sst(k, .3, .85)); let c = mix(dk, mix(honey, gold, sst(k, .5, .95)), sst(k, 0, .55)); c = mix(c, C(0x3a1c06), s * .8); if (d.y < .1) c = mix(c, cream, .7); return mul(c, grain(p, 50, .06)); };
+  const cap = capCol(scales, gills(0xfff3d8, 0xd9b27a, 30)), stem = solid(0xfff0cf);
+  R.bone('torso', null, [0, .2, 0]);
+  R.blob('torso', [0, .34, 0], [.26, .27, .23], hide, { seg: 18, deform: d => 1 + .16 * Math.max(0, -d.y) });
+  R.tube('torso', [[-.2, .315, .16], [-.1, .34, .225], [0, .345, .24], [.1, .34, .225], [.2, .315, .16]], [.02, .03, .032, .03, .02], (p) => mul(umber, grain(p)), { seg: 6, steps: 8 });
+  R.bone('jaw', 'torso', [0, .27, .15]).blob('jaw', [0, .255, .2], [.17, .038, .07], (p) => mul(umber, grain(p)), { seg: 12 });
+  sprout(R, 'torso', [.2, .46, -.08], [.8, 1, -.3], .13, .1, stem, cap); sprout(R, 'torso', [-.2, .44, -.1], [-1, .8, -.4], .1, .085, stem, cap);
+  sprout(R, 'torso', [-.06, .48, -.2], [-.2, .8, -1], .12, .09, stem, cap); sprout(R, 'torso', [.12, .3, -.2], [.5, .3, -1], .09, .07, stem, cap);
+  for (const [x, w] of [[-.07, .0], [.02, .6], [.09, 1.3]]) R.tube('torso', [[x, .1, -.16], [x * 1.6 + Math.sin(w) * .05, .03, -.36], [x * 2 - Math.sin(w) * .06, .012, -.56]], [.022, .012, .005], () => mix(glow, lilac, .4), { seg: 5, steps: 5 }); // mycelium threads
+  R.bone('head', 'torso', [0, .56, 0]);
+  R.tube('head', [[0, .54, 0], [0, .62, 0]], [.12, .11], stem, { seg: 9, steps: 2 });
+  R.blob('head', [0, .64, 0], [.36, .2, .34], cap, { seg: 24, deform: capCut(.2, .05) });
+  R.blob('head', [.3, .61, .08], [.14, .1, .14], cap, { seg: 12, rot: [0, 0, -.5], deform: capCut(.1, .03) });
+  R.blob('head', [-.29, .63, -.1], [.12, .09, .12], cap, { seg: 12, rot: [0, 0, .45], deform: capCut(.09, .03) });
+  R.blob('head', [.08, .83, -.08], [.11, .08, .11], cap, { seg: 12, rot: [-.2, 0, -.15], deform: capCut(.08, .025) });
+  R.bone('eyes', 'head', [0, .7, .3]);
+  R.eyes([[-.1, .715, .3]], .055, [0, .35, .9], 14); R.eyes([[.11, .7, .297]], .036, [0, .35, .9]); R.eyes([[.36, .66, .16]], .028, [.5, .3, .8]);
+  for (const sx of [-1, 1]) {
+    const a = sx < 0 ? 'al' : 'ar', l = sx < 0 ? 'll' : 'lr';
+    R.bone(a, 'torso', [sx * .22, .42, 0]).bone(a + '2', a, [sx * .42, .42, 0]);
+    R.tube(a, [[sx * .2, .42, 0], [sx * .43, .42, 0]], [.062, .05], hide, { seg: 8, steps: 3 });
+    R.tube(a + '2', [[sx * .41, .42, 0], [sx * .62, .42, 0]], [.05, .046], hide, { seg: 8, steps: 3 });
+    R.blob(a + '2', [sx * .66, .42, 0], [.085, .07, .08], (p) => mul(honey, grain(p)), { seg: 10 });
+    R.bone(l, 'torso', [sx * .11, .15, 0]);
+    R.tube(l, [[sx * .11, .17, 0], [sx * .11, .05, 0]], [.078, .07], hide, { seg: 8, steps: 2 });
+    R.blob(l, [sx * .11, .032, .04], [.09, .032, .12], (p) => mul(honey, grain(p)), { seg: 10 });
+  }
+}
+
+export const FUNGI: Record<string, (R: RigLike) => void> = {
+  f_raccoon: umaermling, f_panda: hexenringler, f_toad: huepfbovist, f_sheep: rammporling, f_hedgehog: igelstaeubling, f_squirrel: huepfmorchel, f_boss: hallimasch,
+};
+/** German names (preview page, test room) */
+export const FUNGUS_NAMES: Record<string, string> = {
+  f_raccoon: 'Umärmling', f_panda: 'Hexenringler', f_toad: 'Hüpfbovist', f_sheep: 'Rammporling', f_hedgehog: 'Igelstäubling', f_squirrel: 'Hüpfmorchel', f_boss: 'Der Hallimasch',
+};
+/** glowing eye colour, the complement of the body colour */
+export const FUNGUS_EYE: Record<string, number> = { f_raccoon: 0x7dfff2, f_panda: 0xfff27a, f_toad: 0xff62cc, f_sheep: 0xfff3c4, f_hedgehog: 0xffa42e, f_squirrel: 0x9cffc8, f_boss: 0xe2a6ff };
+/** colour of the spore puff when one collapses */
+export const FUNGUS_SPORE: Record<string, number> = { f_raccoon: 0xff5cb0, f_panda: 0x3fe0cc, f_toad: 0xd6ee22, f_sheep: 0xff8a1e, f_hedgehog: 0x8f86ff, f_squirrel: 0xffb840, f_boss: 0xc86aff };
+/** walk: one phase turn = stride m (two steps of a biped, one hop of the morel) */
+export const FUNGUS_GAIT: Record<string, { stride: number; ref: number }> = {
+  f_raccoon: { stride: .8, ref: 2.6 }, f_boss: { stride: 1.1, ref: 2.6 }, f_panda: { stride: .7, ref: 2.2 }, f_sheep: { stride: .9, ref: 1.7 },
+  f_hedgehog: { stride: .3, ref: 1.8 }, f_squirrel: { stride: .9, ref: 3 }, f_toad: { stride: 1, ref: 2 },
+};
+/** spine bands of the Igelstäubling: indigo root, white, cyan tip */
+export const FUNGUS_SPINE_TEX = (() => {
+  const H = 32, d = new Uint8Array(H * 4), cs = (h: number) => new THREE.Color(h);
+  for (let j = 0; j < H; j++) { const t = (j + .5) / H, c = cs(t < .3 ? 0x2c2690 : t < .8 ? 0xb9b0e6 : 0x4fd8f0); d.set([c.r * 255, c.g * 255, c.b * 255, 255].map(Math.round), j * 4); }
+  const tx = new THREE.DataTexture(d, 1, H, THREE.RGBAFormat); tx.colorSpace = THREE.SRGBColorSpace; tx.magFilter = THREE.LinearFilter; tx.needsUpdate = true; return tx;
+})();
+
+// ---------------- animation ----------------
+// Called from animals.ts animate() after the shared part (speed, one-shot triggers, blink, look). Rest pose = all bones
+// unrotated. Loop lengths of the baked clips (animals.ts bakeAnimal): idle 8.2 s, stun 9 s (toad role: 2pi/7 s, 2pi s),
+// so idle motion only uses whole multiples of WI, stun of WS.
+const WI = Math.PI * 2 / 8.2, WS = Math.PI * 2 / 9;
+export interface FungusIn { w: number; run: number; ph: number; stun: boolean }
+type B = Record<string, THREE.Bone>;
+const set = (o: THREE.Object3D | undefined, x: number, y = 0, z = 0) => { if (o) o.rotation.set(x, y, z); };
+
+export function animFungus(a: Animal, I: AnimIn, F: FungusIn) {
+  const b = a.b; for (const k in b) b[k].scale.set(1, 1, 1);
+  switch (a.key) {
+    case 'f_raccoon': return biped(a, I, F, false);
+    case 'f_boss': return biped(a, I, F, true);
+    case 'f_panda': return plate(a, I, F);
+    case 'f_toad': return ball(a, I);
+    case 'f_sheep': return ram(a, I, F);
+    case 'f_hedgehog': return crawler(a, I, F);
+    default: return hopper(a, I, F);
+  }
+}
+
+/** Umärmling / Hallimasch: waddles on stub legs, the cap lags behind like jelly, the arms tell the story:
+ *  hanging while it stands, wide open towards you while it walks, reaching while it runs, clapping shut to hug */
+function biped(a: Animal, I: AnimIn, F: FungusIn, boss: boolean) {
+  const b = a.b, m = a.m, now = I.now, s = m.seed, { w, run, ph } = F, st = F.stun, heavy = boss ? .6 : 1;
+  const sw = Math.sin(ph), step = Math.abs(sw);
+  b.ll.rotation.x = sw * .75 * w; b.lr.rotation.x = -sw * .75 * w;
+  a.body.position.y = step * (.035 + .05 * run) * w * (boss ? 1.4 : 1);
+  b.torso.rotation.set(.1 * w + .22 * run, 0, Math.sin(ph) * .17 * w * heavy);
+  b.torso.scale.set(1 + Math.sin(now * WI * 3 + s) * .015, 1 - Math.sin(now * WI * 3 + s) * .02 - step * .03 * w, 1);
+  const idle = 1 - w;
+  b.head.rotation.set(-.12 * w - .12 * run + Math.sin(ph * 2 + .9) * .08 * w + Math.sin(now * WI * 2 + s) * .05 * idle, m.look * .5 * idle, -Math.sin(ph - .7) * .22 * w * heavy + Math.sin(now * WI + s) * .06 * idle);
+  // arms: droop (z), forward (y), elbow
+  let droop = 1.05 * idle + .12 * w - .1 * run, fwd = .5 * w + .55 * run, elbow = .25 * w + .35 * run + .15 * idle;
+  let wav = Math.sin(now * WI * 4 + s) * .06 * idle + Math.sin(ph * 2) * .1 * w, asym = Math.sin(ph) * .18 * w;
+  if (boss && I.rear) { const k = I.rear; droop = droop * (1 - k) - .95 * k; fwd *= 1 - k; elbow = elbow * (1 - k) - .3 * k; wav += Math.sin(now * 12) * .12 * k;
+    b.torso.scale.y += .1 * k; b.torso.rotation.x -= .22 * k; b.head.rotation.x -= .25 * k; if (b.jaw) b.jaw.rotation.x = .75 * k; a.body.position.y += .02 * k; }
+  if (m.atk > 0) { const k = Math.sin((1 - m.atk) * Math.PI); droop *= 1 - k; fwd += (1.45 - fwd) * k; elbow += .5 * k; b.torso.rotation.x += .25 * k; a.body.position.z += .07 * k; b.head.rotation.x += .15 * k; if (b.jaw) b.jaw.rotation.x = Math.max(b.jaw.rotation.x, .6 * k); }
+  if (st) { droop = 1.25; fwd = .1; elbow = .2; wav = Math.sin(now * WS * 3 + s) * .12;
+    b.head.rotation.set(Math.cos(now * WS * 3 + s) * .22 + .15, 0, Math.sin(now * WS * 3 + s) * .3); b.torso.rotation.z += Math.sin(now * WS * 2 + s) * .1; }
+  if (m.hit > 0) { const k = m.hit * m.hit; b.torso.rotation.x -= .35 * k; b.head.rotation.x -= .4 * k; droop -= 1.2 * k; a.body.position.z -= .05 * k; b.torso.scale.y -= .08 * k; }
+  set(b.al, 0, fwd + asym, droop + wav); set(b.ar, 0, -fwd + asym, -droop - wav);
+  set(b.al2, 0, elbow, .25 * (droop > .5 ? 1 : 0)); set(b.ar2, 0, -elbow, -.25 * (droop > .5 ? 1 : 0));
+  if (b.jaw && !st && !m.atk && !(boss && I.rear)) b.jaw.rotation.x = .08 + Math.max(0, Math.sin(now * WI * 3 + s)) * .1;
+}
+
+/** Hexenringler: scuttles on four root legs, the disc wobbles on its stalk like a spinning plate; slams the rim down */
+function plate(a: Animal, I: AnimIn, F: FungusIn) {
+  const b = a.b, m = a.m, now = I.now, s = m.seed, { w, ph } = F;
+  for (const n of ['fl', 'fr', 'bl', 'br']) {
+    const sx = n[1] === 'l' ? -1 : 1, o = (n === 'fl' || n === 'br' ? 0 : Math.PI), sw = Math.sin(ph + o), lift = Math.max(0, Math.cos(ph + o));
+    b[n].rotation.set(0, -sx * sw * .45 * w, sx * lift * .4 * w); b[n + '2'].rotation.set(0, 0, -sx * lift * .35 * w);
+  }
+  a.body.position.y = Math.abs(Math.sin(ph)) * .025 * w;
+  b.torso.rotation.set(Math.sin(ph * 2) * .04 * w, 0, Math.sin(ph) * .07 * w);
+  const ang = ph + now * WI * 3 + s, tilt = .07 + .09 * w; // precession: the rim dips once around
+  b.head.rotation.set(Math.cos(ang) * tilt + .06 * w, m.look * .3 * (1 - w), Math.sin(ang) * tilt);
+  b.head.scale.y = 1 + Math.sin(now * WI * 4 + s) * .04;
+  if (m.atk > 0) { const k = Math.sin((1 - m.atk) * Math.PI); b.head.rotation.x += .95 * k; b.torso.rotation.x += .2 * k; a.body.position.z += .08 * k; }
+  if (F.stun) { const t = now * WS * 2 + s; b.head.rotation.set(Math.cos(t) * .32, 0, Math.sin(t) * .32); for (const n of ['fl', 'fr', 'bl', 'br']) b[n].rotation.z = (n[1] === 'l' ? 1 : -1) * .25; a.body.position.y = -.03; }
+  if (m.hit > 0) { const k = m.hit * m.hit; b.head.rotation.x -= .6 * k; b.torso.scale.y = 1 - .2 * k; a.body.position.z -= .05 * k; }
+}
+
+/** Hüpfbovist: pumps like a bellows while it sits, stretches into the jump, the eye stalk whips behind */
+function ball(a: Animal, I: AnimIn) {
+  const b = a.b, m = a.m, now = I.now, air = I.air ?? 0, k = Math.sin(air * Math.PI), s7 = Math.sin(now * 7 + m.seed);
+  if (air > 0) {
+    const str = Math.cos(air * Math.PI); // +1 take-off .. -1 landing
+    b.torso.scale.set(1 - .12 * str, 1 + .24 * str, 1 - .12 * str); b.torso.rotation.x = -.3 * str;
+    b.fl.rotation.x = .9 * k + .3; b.fr.rotation.x = .9 * k + .3;
+    b.stalk.rotation.set(-.75 * str, 0, 0); b.jaw.rotation.x = .45 * k;
+  } else {
+    b.torso.scale.set(1 + s7 * .035, 1 - s7 * .05, 1 + s7 * .035);
+    b.stalk.rotation.set(Math.sin(now * 14 + m.seed) * .06, 0, s7 * .16); b.eyes.rotation.y = m.look * .6;
+    b.jaw.rotation.x = .05 + Math.max(0, s7) * .12;
+  }
+  if ((I.tongue ?? 0) > 0) { b.jaw.rotation.x = .6; b.torso.rotation.x = .08; b.stalk.rotation.x = -.25; }
+  if (a.tongue) { a.tongue.visible = (I.tongue ?? 0) > 0; a.tongue.scale.z = Math.max(.01, I.tongue ?? 0); }
+  if (I.stun) { b.stalk.rotation.set(.95 + Math.sin(now * 2) * .1, 0, Math.sin(now * 3) * .35); b.torso.rotation.z = Math.sin(now * 2) * .1; b.jaw.rotation.x = .3; }
+  if (m.hit > 0) { b.torso.scale.y -= .22 * m.hit; b.torso.scale.x += .12 * m.hit; b.torso.rotation.x -= .2 * m.hit; b.stalk.rotation.x -= .6 * m.hit; a.body.position.z -= .04 * m.hit; }
+}
+
+/** Rammporling: stomping trot, lowers the shield and scrapes, charges in a bounding gallop, tosses the shield up to hit */
+function ram(a: Animal, I: AnimIn, F: FungusIn) {
+  const b = a.b, m = a.m, now = I.now, s = m.seed, { w, ph } = F, R = Math.max(F.run, I.charge ? 1 : 0);
+  for (const n of ['fl', 'fr', 'bl', 'br']) {
+    const front = n[0] === 'f', o = (n === 'fl' || n === 'br' ? 0 : Math.PI) + s, sw = Math.sin(ph + o), cw = Math.cos(ph + o);
+    const wu = -sw * .5 * w, wl = (front ? 1 : -1) * Math.max(0, cw) * .6 * w;
+    const g = ph + (front ? 0 : Math.PI * .9) + (n[1] === 'r' ? .2 : 0), ru = -Math.sin(g) * .85, rl = (front ? 1 : -1) * Math.max(0, Math.cos(g)) * .8;
+    b[n].rotation.x = wu + (ru - wu) * R; b[n + '2'].rotation.x = wl + (rl - wl) * R;
+  }
+  const fl = Math.max(0, Math.sin(ph));
+  a.body.position.y = Math.abs(Math.sin(ph)) * .03 * w * (1 - R) + R * fl * .16;
+  b.torso.rotation.set(Math.sin(ph * 2) * .04 * w * (1 - R) - .16 * Math.cos(ph) * R, 0, Math.sin(ph) * .06 * w * (1 - R));
+  b.torso.scale.set(1 + Math.sin(now * WI * 3 + s) * .012, 1 + Math.sin(now * WI * 3 + s) * .02, 1);
+  b.neck.rotation.x = -Math.sin(ph * 2) * .05 * w + Math.sin(now * WI * 2 + s) * .04 * (1 - w);
+  b.head.rotation.set(0, m.look * .5 * (1 - w), 0);
+  if (I.windup) { const k = I.windup; b.neck.rotation.x += .5 * k; b.head.rotation.x += .3 * k; b.torso.rotation.x += .1 * k;
+    b.fr.rotation.x = Math.sin(now * 14) * .55 * k - .2 * k; b.fr2.rotation.x = .5 * k; b.bl.rotation.x += .25 * k; b.br.rotation.x += .25 * k; }
+  if (I.charge) { b.neck.rotation.x += .55; b.head.rotation.x += .3; }
+  if (m.atk > 0) { const u = 1 - m.atk, k = Math.sin(u * Math.PI); b.neck.rotation.x += .5 * Math.cos(u * Math.PI) * 1.1 - .2 * k; b.head.rotation.x -= .3 * k; a.body.position.z += .08 * k; b.torso.rotation.x -= .08 * k; }
+  if (F.stun) { b.neck.rotation.x += .45; b.head.rotation.z += Math.sin(now * WS * 4 + s) * .3; b.torso.rotation.z += Math.sin(now * WS * 3 + s) * .09; }
+  if (m.hit > 0) { const k = m.hit * m.hit; b.torso.rotation.x -= .18 * k; b.neck.rotation.x -= .3 * k; a.body.position.z -= .05 * k; }
+}
+
+/** Igelstäubling: six little feet run in a wave, the dome jiggles; puffing: feet and face pull in; attack: a kiss */
+function crawler(a: Animal, I: AnimIn, F: FungusIn) {
+  const b = a.b, m = a.m, now = I.now, s = m.seed, { w, ph } = F, pf = I.puff ?? 0;
+  for (let i = 0; i < 3; i++) for (const sd of ['l', 'r']) {
+    const o = i * 2.1 + (sd === 'l' ? 0 : Math.PI), bn = b['p' + i + sd];
+    bn.rotation.set(Math.sin(ph + o) * .7 * w, 0, (sd === 'l' ? 1 : -1) * (Math.max(0, Math.cos(ph + o)) * .3 * w - .5 * pf));
+    bn.scale.setScalar(1 - .35 * pf);
+  }
+  a.body.position.y = Math.abs(Math.sin(ph * 1.5)) * .01 * w - .02 * pf;
+  b.torso.rotation.set(Math.sin(ph) * .035 * w, 0, Math.sin(ph * .5) * .07 * w);
+  const br = Math.sin(now * WI * 4 + s);
+  b.puff.rotation.set(Math.sin(ph * .5 + 1) * .05 * w, 0, -Math.sin(ph * .5) * .09 * w); b.puff.scale.set(1 + br * .012, 1 + br * .03, 1 + br * .012);
+  b.head.rotation.set(Math.sin(now * WI * 2 + s) * .05 * (1 - w) + .3 * pf, m.look * .5 * (1 - w), 0);
+  b.head.scale.setScalar(1 - .3 * pf);
+  if (m.atk > 0) { const k = Math.sin((1 - m.atk) * Math.PI); b.head.scale.set(1 - .15 * k, 1 - .15 * k, 1 + .9 * k); a.body.position.z += .05 * k; }
+  if (F.stun) { b.head.rotation.x += .35; b.head.rotation.z = Math.sin(now * WS * 4 + s) * .3; b.puff.rotation.z += Math.sin(now * WS * 3 + s) * .12; }
+  if (m.hit > 0) { const k = m.hit * m.hit; b.torso.rotation.x -= .2 * k; b.puff.scale.y -= .15 * k; a.body.position.z -= .04 * k; }
+}
+
+/** Hüpfmorchel: the stalk is a spring (squashes on the ground, stretches in the air), the cone nods after it */
+function hopper(a: Animal, I: AnimIn, F: FungusIn) {
+  const b = a.b, m = a.m, now = I.now, s = m.seed, { w, ph } = F;
+  if (I.climb) { a.body.rotation.x = -1.3; b.torso.scale.y = 1 + Math.sin(now * 20) * .15; b.al.rotation.z = 1; b.ar.rotation.z = -1; return; }
+  const sp = Math.sin(ph), idle = 1 - w;
+  b.torso.scale.set(1 - .12 * sp * w, 1 + .34 * sp * w + Math.sin(now * WI * 4 + s) * .04 * idle, 1 - .12 * sp * w);
+  a.body.position.y = Math.max(0, sp) * .1 * w;
+  b.torso.rotation.set(.18 * w, 0, Math.sin(now * WI * 2 + s) * .08 * idle);
+  b.head.rotation.set(-Math.cos(ph) * .32 * w + Math.sin(now * WI * 3 + s) * .06 * idle, m.look * .6 * idle, Math.sin(now * WI + s) * .1 * idle);
+  b.al.rotation.z = .5 * idle - sp * .9 * w; b.ar.rotation.z = -.5 * idle + sp * .9 * w;
+  if (m.atk > 0) { const k = Math.sin((1 - m.atk) * Math.PI); b.head.rotation.x += .9 * k; b.torso.rotation.x += .3 * k; }
+  if (F.stun) { b.head.rotation.set(.3 + Math.cos(now * WS * 4 + s) * .25, 0, Math.sin(now * WS * 4 + s) * .35); b.torso.scale.y = .85; }
+  if (m.hit > 0) { const k = m.hit * m.hit; b.torso.rotation.x -= .5 * k; b.torso.scale.y -= .2 * k; }
+}
+
+/** collapse like an old puffball: a last puff up, then everything sags, the cap sinks onto the body and tips,
+ *  limbs go limp; then it sinks into the ground. Returns false when done. */
+export function deathFungus(a: Animal, t: number, now: number, T: number) {
+  const b = a.b, side = a.m.seed % 2 > 1 ? 1 : -1;
+  for (const k in b) { b[k].rotation.set(0, 0, 0); b[k].scale.set(1, 1, 1); }
+  if (a.tongue) a.tongue.visible = false;
+  a.body.rotation.set(0, 0, 0); a.body.position.set(0, 0, 0);
+  const puff = Math.sin(clamp(t / .18, 0, 1) * Math.PI), sag = sst(t, .14, .7), jig = Math.max(0, 1 - t / 1) * Math.sin(now * 30 + a.m.seed) * .03;
+  const sy = 1 + .18 * puff - .68 * sag, sxz = 1 - .06 * puff + .3 * sag + jig;
+  b.torso.scale.set(sxz, Math.max(.2, sy), sxz); b.torso.rotation.z = side * .22 * sag;
+  // children would be flattened with the body: give the cap back some height, let it slide off to one side
+  const inv = 1 / Math.max(.2, sy);
+  const top = b.neck ? undefined : b.head ?? b.puff; if (top) { top.scale.set(1, top === b.puff ? .55 + .45 * (1 - sag) : inv * (.6 + .4 * (1 - sag)), 1); top.rotation.set(.2 * sag, 0, side * .5 * sag); }
+  if (b.neck) b.neck.rotation.x = .5 * sag; if (b.stalk) b.stalk.rotation.set(1.3 * sag, 0, side * .4 * sag); if (b.jaw) b.jaw.rotation.x = .35 * sag;
+  set(b.al, 0, 0, 1.3 * sag); set(b.ar, 0, 0, -1.3 * sag); set(b.ll, -.8 * sag, 0, .3 * sag); set(b.lr, -.8 * sag, 0, -.3 * sag);
+  for (const n of ['fl', 'fr', 'bl', 'br']) if (b[n] && b[n + '2']) b[n].rotation.z = (n[1] === 'l' ? 1 : -1) * .5 * sag;
+  a.eyes.scale.y = t > .2 ? .1 : 1;
+  const sink = sst(t, 1.0, T); a.g.position.y = -sink * (a.h + .3) * a.g.scale.x;
+  return t < T;
+}

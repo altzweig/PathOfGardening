@@ -6,9 +6,9 @@
 import * as THREE from 'three';
 import type { EnemyType } from '../config';
 import { outlineU } from './outline';
-import { ANIMAL_EYE, GAIT, SHADOW_LAYER, SPINE_TEX, bakeAnimal, template, type AnimIn, type Baked, type Clip } from './animals';
+import { SHADOW_LAYER, bakeAnimal, eyeColor, gaitOf, isFungus, keyType, spineTex, template, type AnimIn, type Baked, type Clip } from './animals';
 
-const CAP: Record<string, number> = { boss: 8 };
+const CAP: Record<string, number> = { boss: 8, f_boss: 8 };
 const DEFAULT_CAP = 320;
 const sst = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -32,8 +32,8 @@ function skinShader(sh: { vertexShader: string; uniforms: Record<string, THREE.I
     .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = mat3(skinM()) * objectNormal;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (eyeY !== undefined ? '  transformed.y = uEyeY + (transformed.y - uEyeY) * iB.w;\n' : '') + '  transformed = (skinM() * vec4(transformed, 1.)).xyz;');
 }
-function bodyMat(tex: THREE.Texture, map: THREE.Texture, toad: boolean) {
-  const mat = new THREE.MeshStandardMaterial({ map, roughness: toad ? .5 : .92, metalness: 0, transparent: toad });
+function bodyMat(tex: THREE.Texture, map: THREE.Texture, toad: boolean, fungus = false) {
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: fungus ? .62 : toad ? .5 : .92, metalness: 0, transparent: toad });
   mat.onBeforeCompile = sh => {
     skinShader(sh, tex); sh.uniforms.uOutl = outlineU;
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying vec4 vEmis; varying vec4 vRim; uniform float uOutl;\nvoid main() {')
@@ -91,7 +91,7 @@ class Species {
   eyeCol: THREE.InstancedBufferAttribute; spineEm?: THREE.InstancedBufferAttribute;
   parts: Part[] = [];
   constructor(public key: string, scene: THREE.Object3D, puffScale: number) {
-    const type = (key === 'boss' ? 'raccoon' : key) as EnemyType, T = template(key);
+    const type = keyType(key), T = template(key);
     this.B = bakeAnimal(key, puffScale); this.cap = CAP[key] ?? DEFAULT_CAP;
     const N = this.cap, attr = (k: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * k), k); a.setUsage(THREE.DynamicDrawUsage); return a; };
     this.matrix = attr(16); this.iA = attr(4); this.iB = attr(4); this.iEmis = attr(4); this.iRim = attr(4); this.eyeCol = attr(4);
@@ -101,10 +101,10 @@ class Species {
       if (shadow) { mesh.castShadow = true; mesh.layers.set(SHADOW_LAYER); mesh.customDepthMaterial = depthMat(this.B.tex); }
       scene.add(mesh); this.parts.push({ mesh, emis }); return mesh;
     };
-    add(withBone(T.geo), bodyMat(this.B.tex, T.tex, type === 'toad'));
+    add(withBone(T.geo), bodyMat(this.B.tex, T.tex, type === 'toad', isFungus(key)));
     const eb = this.B.bi.eyes, ep = this.B.pivots[eb];
-    add(withBone(T.eyes, eb, ep as number[]), eyeMat(this.B.tex, ANIMAL_EYE[type], ep[1]), this.eyeCol);
-    if (T.spines) { this.spineEm = attr(4); const pb = this.B.bi.puff; add(withBone(T.spines, pb, this.B.pivots[pb] as number[]), spineMat(this.B.tex, SPINE_TEX), this.spineEm); }
+    add(withBone(T.eyes, eb, ep as number[]), eyeMat(this.B.tex, eyeColor(key), ep[1]), this.eyeCol);
+    if (T.spines) { this.spineEm = attr(4); const pb = this.B.bi.puff; add(withBone(T.spines, pb, this.B.pivots[pb] as number[]), spineMat(this.B.tex, spineTex(key)), this.spineEm); }
     add(withBone(T.shadow), new THREE.MeshBasicMaterial({ color: 0 }), this.iEmis, true);
   }
   begin() { this.n = 0; }
@@ -128,7 +128,7 @@ export class AnimState {
     if (slot === 'a') { this.a0 = c.start + r0; this.a1 = c.start + r1; this.fa = f; } else { this.b0 = c.start + r0; this.b1 = c.start + r1; this.fb = f; }
   }
   step(type: EnemyType, B: Baked, I: AnimIn) {
-    const dt = Math.min(.05, I.dt), C = B.clips, G = GAIT[type];
+    const dt = Math.min(.05, I.dt), C = B.clips, G = gaitOf(B.key);
     if (!this.init) { this.px = I.x; this.pz = I.z; this.init = true; }
     const v = dt > 0 ? Math.hypot(I.x - this.px, I.z - this.pz) / dt : 0; this.px = I.x; this.pz = I.z;
     this.spd += (Math.min(v, 12) - this.spd) * Math.min(1, dt * 10);

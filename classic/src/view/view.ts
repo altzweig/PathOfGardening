@@ -33,7 +33,8 @@ import {
   part, punchStar, dustCloud, pxScale, rand, rakeSweep, rectGeo, scene, sectorGeo, setBar, torch, updateFx, windU, gardenLight, renderer, envU,
 } from './core';
 import { ASP_TIP_BUSH, BUSH_MAT, juiceBottle, CHILI_STEM, EYE_COL, FRUIT_COL, FRUIT_HEX, PLAYER_RING, PROJ_ASP, PROJ_ASP_TIP, PlantMats, ELITE_COL, INK, buildEnemy, buildPlant, buildPlayer, fruitMesh, EnemyParts } from './models';
-import { DEATH_TIME, setRim } from './animals';
+import { DEATH_TIME, animalKey, setEnemyLook, setRim } from './animals';
+import { FUNGUS_SPORE } from './fungi';
 import { AnimState, Herd } from './herd';
 import { loadNature, natureMesh } from './nature';
 import { setBareRoom } from './world';
@@ -561,7 +562,7 @@ export class GameView {
   private merchant = new MerchantFx(scene);
   setConfig(cfg: Balancing) {
     this.rakeW = cfg.rake.diameter; this.merchant.setTalk(cfg.merchant?.talkRadius ?? 2);
-    this.cfg = cfg;
+    this.cfg = cfg; setEnemyLook(cfg.enemies.look); // 28.11.2026: Pilzwesen or animals
     this.slots = slotPositions(cfg);
     if (!this.slotOverlay.parent) scene.add(this.slotOverlay);
     for (const k in this.aimInd) scene.remove(this.aimInd[k]);
@@ -694,7 +695,7 @@ export class GameView {
         if (!boss) setRim(b.P.a, INK, elite ? .56 : .5);
         if (elite) b.g.scale.setScalar(this.cfg.enemies.elite.scale); void ELITE_COL;
         if (e[7] & EF.boss) { b.g.scale.setScalar(this.cfg.enemies.boss.scale); setRim(b.P.a, 0x8a4cff, .42); } // boss: huge, violet outline
-        v = { g: b.g, P: b.P, type, elite, key: boss ? 'boss' : type, st: new AnimState(), s: e, x: e[2], z: e[3], squash: 0, carry: '' };
+        v = { g: b.g, P: b.P, type, elite, key: b.P.a.key, st: new AnimState(), s: e, x: e[2], z: e[3], squash: 0, carry: '' };
         v.g.position.set(e[2], 0, e[3]); v.g.rotation.y = e[4]; this.enemies.set(e[0], v);
       }
       if (!this.smooth) { v.x = e[2]; v.z = e[3]; }
@@ -710,7 +711,8 @@ export class GameView {
         v.P.stars.visible = false; if (v.P.shield) v.P.shield.visible = false; v.P.carry.clear();
         for (const m of v.P.mats) { m.emissive.setRGB(0, 0, 0); m.opacity = 1; } if (v.P.spines) v.P.spines.emissiveIntensity = 0;
         this.corpses.push({ v, t: 0 });
-      } else { if (died?.has(eid)) burst(V(v.x, .3, v.z), 0xcfe8b0, 10, 1.4, .08, .35); this.dyn.remove(v.g); }
+        const sc = v.g.scale.x, spore = FUNGUS_SPORE[v.key]; if (spore) burst(V(v.x, .35 * sc, v.z), spore, 9, 1.1 * sc, .11 * sc, .7); // Pilzwesen: collapses in a puff of spores in its colour
+      } else { if (died?.has(eid)) burst(V(v.x, .3, v.z), FUNGUS_SPORE[v.key] ?? 0xcfe8b0, 10, 1.4, .08, .35); this.dyn.remove(v.g); }
     }
     // fruit
     for (const f of s.fr) {
@@ -1350,7 +1352,7 @@ export class GameView {
       for (let k = 1; k <= 3; k++) add(bombMesh(k, 0));
       add(fruitMesh('cab', 1, false, true)); add(fruitMesh('cab', .6, false, false)); add(nodeMesh()); add(mineObj(false)); add(mineObj(true));
       for (const f of FRUITS) add(fruitMesh(f, 1));
-      this.herd.warm([...ENEMIES.filter(e => e !== 'squirrel'), 'boss']); // instanced animals: one of each species (baked motion)
+      this.herd.warm([...ENEMIES.filter(e => e !== 'squirrel').map(e => animalKey(e)), animalKey('raccoon', true)]); // instanced animals: one of each species (baked motion)
       add(merchantWarm()); // Händler: paled colours, golden sweep, tarp dissolve
       // 25.11.2026 Werkbank-Techtree: pea pistol + pea, wheat shotgun, workbench (sign, bar, glow), hammer, pea vines
       add(peaPistol().g); add(peaProjectile()); add(wheatShotgun().g); add(createWorkbench({ xpColor: XP_GOLD }).group); add(createHammer().g);

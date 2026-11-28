@@ -700,6 +700,10 @@ upgrades:
   herbalTea: { playerHeal: 40, fieldHeal: 25 } # Notfall-Karte, wenn nichts anderes übrig ist
 
 enemies:
+  # 28.11.2026 (Basti): Pilzwesen aus dem Myzel statt Tiere. Nur das Aussehen und die Bewegung, Verhalten/Werte bleiben je Rolle gleich:
+  # raccoon = Umärmling, panda = Hexenringler, toad = Hüpfbovist, sheep = Rammporling, hedgehog = Igelstäubling,
+  # squirrel = Hüpfmorchel, Boss = Der Hallimasch. Vorschau: /classic/pilzwesen.html. Zurück zu den Tieren: look: animals
+  look: fungi
   aggroRadius: 5           # m, ab hier greifen Gegner Spieler statt Felder an
   maxAlive: 117            # 25.11.2026 Basti: +50 % (78 -> 117) wie die Gegneranzahl. Obergrenze gleichzeitig (x Koop-Anzahl-Faktor); 17.11.2026 60 -> 78 (+30 % wie die Gegneranzahl)
   # 17.11.2026: Schaden aller Tiere und des Bosses x2 (Nahkampf, Gift, Stacheln, Rammen, Boss-Nahkampf, Boss-Bomben)

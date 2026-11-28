@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { EnemyType } from '../config';
 import { outlineU } from './outline';
+import { FUNGI, FUNGUS_EYE, FUNGUS_GAIT, FUNGUS_SPINE_TEX, animFungus, deathFungus, type RigLike } from './fungi';
 
 type V3 = [number, number, number];
 type RGB = [number, number, number];
@@ -148,11 +149,11 @@ class Rig {
     return this.add(bone, g, { W, H, fn: (u, v) => { const s = surf(u, v, rad(v)); return col(s.w, s.d, v); } });
   }
   /** glowing eye pair on bone "eyes": sphere with a dark pupil looking along dir */
-  eyes(at: V3[], r: number, look: V3 = [0, 0, 1]) {
+  eyes(at: V3[], r: number, look: V3 = [0, 0, 1], seg = 10) {
     if (this.lod !== 'full') return;
     const piv = this.bones[this.bi('eyes')].pivot;
     for (const e of at) {
-      const s = new THREE.SphereGeometry(r, 10, 7); s.deleteAttribute('uv');
+      const s = new THREE.SphereGeometry(r, seg, Math.round(seg * .7)); s.deleteAttribute('uv');
       const L = new THREE.Vector3(look[0] + Math.sign(e[0]) * .45, look[1], look[2]).normalize(), p = s.attributes.position, col: number[] = [], d = new THREE.Vector3();
       for (let i = 0; i < p.count; i++) { d.fromBufferAttribute(p, i).normalize(); const k = d.dot(L); const c = k > .82 ? .02 : k > .74 ? .35 : 1; col.push(c, c, c); }
       s.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); s.translate(e[0] - piv[0], e[1] - piv[1], e[2] - piv[2]); this.eyeGeos.push(s);
@@ -443,6 +444,21 @@ function toad(R: Rig) {
 const BUILD: Record<string, (R: Rig) => void> = {
   raccoon: R => raccoon(R, false), boss: R => raccoon(R, true), panda, squirrel, hedgehog, sheep, toad,
 };
+for (const k in FUNGI) BUILD[k] = R => FUNGI[k](R as unknown as RigLike);
+
+// ---------------- look: animals or fungus beings (28.11.2026) ----------------
+// The simulation only knows the six enemy ROLES (EnemyType). What is drawn for a role is the species KEY:
+// 'raccoon' ... 'boss' = the animals, 'f_raccoon' ... 'f_boss' = the Pilzwesen (fungi.ts). balancing.yaml enemies.look.
+let LOOK: 'animals' | 'fungi' = 'animals';
+export function setEnemyLook(l?: string) { LOOK = l === 'fungi' ? 'fungi' : 'animals'; }
+export const enemyLook = () => LOOK;
+export function animalKey(type: EnemyType, boss = false) { const k = boss ? 'boss' : type; return LOOK === 'fungi' ? 'f_' + k : k; }
+export const isFungus = (key: string) => key.startsWith('f_');
+export const keyBoss = (key: string) => key.endsWith('boss');
+export const keyType = (key: string) => { const k = key.replace(/^f_/, ''); return (k === 'boss' ? 'raccoon' : k) as EnemyType; };
+export const eyeColor = (key: string) => FUNGUS_EYE[key] ?? ANIMAL_EYE[keyType(key)];
+/** stride / reference speed of a species (herd.ts) */
+export const gaitOf = (key: string): { stride: number; ref: number } => FUNGUS_GAIT[key] ?? GAIT[keyType(key)];
 
 // ---------------- templates (one per species, shared) ----------------
 export interface Template { bones: BoneDef[]; geo: THREE.BufferGeometry; shadow: THREE.BufferGeometry; tex: THREE.Texture; eyes: THREE.BufferGeometry; spines?: THREE.BufferGeometry; h: number; w: number }
@@ -488,6 +504,11 @@ function rimOutline(mat: THREE.MeshStandardMaterial, ink: number, rim: number) {
 /** outline colour + width of an enemy (models.ts: elites thinner, boss violet) */
 export function setRim(a: Animal, ink: number, rim: number) { const u = a.mat.userData.rim; u.uInk.value.set(ink); u.uRim.value = rim; }
 
+/** fungus skin: a little wet */
+const FUNGUS_ROUGH = .62;
+export const spineTex = (key: string) => isFungus(key) ? FUNGUS_SPINE_TEX : SPINE_TEX;
+/** toad tongue pink, Hüpfbovist: a pale lilac hypha thread */
+const tongueMat = (fungus: boolean) => fungus ? new THREE.MeshStandardMaterial({ color: 0xf0dcff, emissive: 0xb060ff, emissiveIntensity: .8, roughness: .3 }) : new THREE.MeshStandardMaterial({ color: 0xff6a8a, emissive: 0xff3060, emissiveIntensity: .8, roughness: .3 });
 export const ANIMAL_EYE: Record<EnemyType, number> = { raccoon: 0x5fb4ff, panda: 0xff8a26, toad: 0xffc83a, sheep: 0xe8e2cc, hedgehog: 0xffc04a, squirrel: 0xffe070 };
 const eyeMats = new Map<number, THREE.MeshBasicMaterial>();
 const SHADOW_MAT = new THREE.MeshBasicMaterial({ color: 0 });
@@ -503,11 +524,12 @@ export interface Animal {
   type: EnemyType; boss: boolean; g: THREE.Group; body: THREE.Group; mesh: THREE.SkinnedMesh; b: Record<string, THREE.Bone>;
   mat: THREE.MeshStandardMaterial; spineMat?: THREE.MeshStandardMaterial; eyeMat: THREE.MeshBasicMaterial; eyes: THREE.Mesh; spines?: THREE.Mesh;
   carry: THREE.Group; tongue?: THREE.Group; h: number; w: number; m: AnimMem;
+  /** species key (animalKey) */ key: string; fungus?: boolean;
 }
 
-export function makeAnimal(type: EnemyType, boss = false): Animal {
-  const T = template(boss ? 'boss' : type), g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  const mat = new THREE.MeshStandardMaterial({ map: T.tex, roughness: type === 'toad' ? .5 : .92, metalness: 0, transparent: type === 'toad' });
+export function makeAnimal(type: EnemyType, boss = false, key = animalKey(type, boss)): Animal {
+  const T = template(key), g = new THREE.Group(), body = new THREE.Group(), fungus = isFungus(key); g.add(body);
+  const mat = new THREE.MeshStandardMaterial({ map: T.tex, roughness: fungus ? FUNGUS_ROUGH : type === 'toad' ? .5 : .92, metalness: 0, transparent: type === 'toad' });
   rimOutline(mat, 0x140e0a, .5);
   const b: Record<string, THREE.Bone> = {}, list: THREE.Bone[] = [];
   for (const d of T.bones) {
@@ -519,15 +541,15 @@ export function makeAnimal(type: EnemyType, boss = false): Animal {
   const skel = new THREE.Skeleton(list); mesh.bind(skel); body.add(mesh);
   // shadow: ultra low poly stand-in on the same skeleton, drawn only by the shadow camera
   const sm = new THREE.SkinnedMesh(T.shadow, SHADOW_MAT); sm.castShadow = true; sm.layers.set(SHADOW_LAYER); body.add(sm); sm.bind(skel, mesh.bindMatrix);
-  const em = type === 'sheep' ? new THREE.MeshBasicMaterial({ color: ANIMAL_EYE.sheep, vertexColors: true, toneMapped: false }) : eyeMat(ANIMAL_EYE[type]);
+  const em = type === 'sheep' ? new THREE.MeshBasicMaterial({ color: eyeColor(key), vertexColors: true, toneMapped: false }) : eyeMat(eyeColor(key));
   const eyes = new THREE.Mesh(T.eyes, em); b.eyes.add(eyes);
-  const a: Animal = { type, boss, g, body, mesh, b, mat, eyeMat: em, eyes, carry: new THREE.Group(), h: T.h, w: T.w,
+  const a: Animal = { type, boss, key, fungus, g, body, mesh, b, mat, eyeMat: em, eyes, carry: new THREE.Group(), h: T.h, w: T.w,
     m: { ph: Math.random() * 6, spd: 0, px: 0, pz: 0, yaw: 0, yawV: 0, tail: 0, tailV: 0, look: 0, lookT: 0, lookTo: 0, blinkT: 1 + Math.random() * 3, earT: Math.random() * 3, earS: 0, hit: 0, atk: 0, grab: 0, seed: Math.random() * 100, flash: false, lunge: false, carry: 0, init: false } };
   body.add(a.carry);
-  if (T.spines) { a.spineMat = new THREE.MeshStandardMaterial({ map: SPINE_TEX, vertexColors: true, roughness: .7, emissive: 0xfff0c0, emissiveIntensity: 0 }); a.spines = new THREE.Mesh(T.spines, a.spineMat); a.spines.castShadow = false; b.puff.add(a.spines); }
+  if (T.spines) { a.spineMat = new THREE.MeshStandardMaterial({ map: spineTex(key), vertexColors: true, roughness: .7, emissive: 0xfff0c0, emissiveIntensity: 0 }); a.spines = new THREE.Mesh(T.spines, a.spineMat); a.spines.castShadow = false; b.puff.add(a.spines); }
   if (type === 'toad') { // sticky tongue out of the mouth (scale.z = length)
     const tongue = new THREE.Group(); tongue.position.set(0, -.03, .15); b.head.add(tongue);
-    const tm = new THREE.MeshStandardMaterial({ color: 0xff6a8a, emissive: 0xff3060, emissiveIntensity: .8, roughness: .3 });
+    const tm = tongueMat(fungus);
     const c = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, 1, 8), tm); c.rotation.x = Math.PI / 2; c.position.z = .5; tongue.add(c);
     const tip = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), tm); tip.scale.set(.09, .07, .09); tip.position.z = 1; tongue.add(tip);
     tongue.scale.set(1, 1, .01); tongue.visible = false; a.tongue = tongue;
@@ -593,6 +615,13 @@ export function animate(a: Animal, I: AnimIn) {
   m.earT -= dt; if (m.earT <= 0) { m.earT = 1 + Math.random() * 3; m.earS = 1; } m.earS = Math.max(0, m.earS - dt * 6);
   const stun = !!I.stun, sp = m.spd, w = clamp(sp / (G.ref * .5), 0, 1), run = a.type === 'hedgehog' ? 0 : sst(sp, G.ref * 1.05, G.ref * 1.9);
   const s = m.seed, breathe = Math.sin(now * (stun ? 1.4 : 2.3) + s);
+  if (a.fungus) { // Pilzwesen: own motion (fungi.ts), same inputs
+    const F = FUNGUS_GAIT[a.key], fw = clamp(sp / (F.ref * .5), 0, 1), fr = a.key === 'f_hedgehog' ? 0 : sst(sp, F.ref * 1.05, F.ref * 1.9);
+    m.ph += (sp <= F.ref ? sp / F.stride : F.ref / F.stride * (1 + .25 * fr)) * Math.PI * 2 * dt;
+    a.body.position.set(0, 0, 0); a.body.rotation.set(0, 0, 0); for (const k in b) b[k].rotation.set(0, 0, 0);
+    a.eyes.scale.set(1, m.blinkT < 0 ? .12 : stun ? .45 : 1, 1);
+    animFungus(a, I, { w: fw, run: fr, ph: m.ph, stun }); return;
+  }
   // running = longer flight phase + stronger push-off, NOT faster legs: above walking speed the stride grows,
   // the cadence only rises a little (max +25 %)
   const cad = sp <= G.ref ? sp / G.stride : G.ref / G.stride * (1 + .25 * run);
@@ -708,6 +737,7 @@ function animSquirrelHop(a: Animal, I: AnimIn) {
 /** death: rears up, tips over onto its side, legs twitch stiffly, then sinks into the ground. Returns false when done. */
 export const DEATH_TIME = 1.6;
 export function animateDeath(a: Animal, t: number, now: number) {
+  if (a.fungus) return deathFungus(a, t, now, DEATH_TIME);
   const b = a.b, side = a.m.seed % 2 > 1 ? 1 : -1;
   for (const k in b) b[k].rotation.set(0, 0, 0);
   if (a.tongue) a.tongue.visible = false;
@@ -735,17 +765,17 @@ export function animateDeath(a: Animal, t: number, now: number) {
 
 /** an animal without its own meshes: only the groups the game hangs things on (carry heap, stars, shield, tongue)
  *  and stand-in materials whose values (emissive, opacity, rim, eye colour) herd.ts copies to the instance */
-export function makeAnimalShell(type: EnemyType, boss = false): Animal {
-  const T = template(boss ? 'boss' : type), g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+export function makeAnimalShell(type: EnemyType, boss = false, key = animalKey(type, boss)): Animal {
+  const T = template(key), g = new THREE.Group(), body = new THREE.Group(), fungus = isFungus(key); g.add(body);
   const mat = new THREE.MeshStandardMaterial({ transparent: type === 'toad' }); rimOutline(mat, 0x140e0a, .5);
   const em = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const a: Animal = { type, boss, g, body, mesh: undefined as unknown as THREE.SkinnedMesh, b: { puff: new THREE.Bone() } as Record<string, THREE.Bone>, mat, eyeMat: em, eyes: new THREE.Mesh(undefined, em), carry: new THREE.Group(), h: T.h, w: T.w,
+  const a: Animal = { type, boss, key, fungus, g, body, mesh: undefined as unknown as THREE.SkinnedMesh, b: { puff: new THREE.Bone() } as Record<string, THREE.Bone>, mat, eyeMat: em, eyes: new THREE.Mesh(undefined, em), carry: new THREE.Group(), h: T.h, w: T.w,
     m: { ph: 0, spd: 0, px: 0, pz: 0, yaw: 0, yawV: 0, tail: 0, tailV: 0, look: 0, lookT: 0, lookTo: 0, blinkT: 0, earT: 0, earS: 0, hit: 0, atk: 0, grab: 0, seed: 0, flash: false, lunge: false, carry: 0, init: false } };
   body.add(a.carry);
   if (T.spines) a.spineMat = new THREE.MeshStandardMaterial({ emissiveIntensity: 0 });
   if (type === 'toad') { // tongue: placed every frame at the baked head bone (herd.ts), scale.z = length
     const tongue = new THREE.Group(); tongue.matrixAutoUpdate = false; body.add(tongue);
-    const tm = new THREE.MeshStandardMaterial({ color: 0xff6a8a, emissive: 0xff3060, emissiveIntensity: .8, roughness: .3 });
+    const tm = tongueMat(fungus);
     const len = new THREE.Group(); tongue.add(len); tongue.userData.len = len;
     const c = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, 1, 8), tm); c.rotation.x = Math.PI / 2; c.position.z = .5; len.add(c);
     const tip = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), tm); tip.scale.set(.09, .07, .09); tip.position.z = 1; len.add(tip);
@@ -763,8 +793,8 @@ const BAKED = new Map<string, Baked>();
 /** sample every motion of a species into bone matrices (relative to the animal's root group) */
 export function bakeAnimal(key: string, puffScale = .3): Baked {
   let B = BAKED.get(key); if (B) return B;
-  const type = (key === 'boss' ? 'raccoon' : key) as EnemyType, boss = key === 'boss';
-  const a = makeAnimal(type, boss), m = a.m, G = GAIT[type], bones = a.mesh.skeleton.bones, inv = a.mesh.skeleton.boneInverses;
+  const type = keyType(key), boss = keyBoss(key);
+  const a = makeAnimal(type, boss, key), m = a.m, G = gaitOf(key), bones = a.mesh.skeleton.bones, inv = a.mesh.skeleton.boneInverses;
   const rows: Float32Array[] = [], clips: Record<string, Clip> = {}, tmp = new THREE.Matrix4();
   const reset = () => {
     Object.assign(m, { init: true, px: 0, pz: 0, yaw: 0, yawV: 0, spd: 0, ph: 0, tail: 0, tailV: 0, look: 0, lookT: 1e9, lookTo: 0, blinkT: 1e9, earT: 1e9, earS: 0, hit: 0, atk: 0, grab: 0, seed: 0, flash: false, lunge: false, carry: 0 });

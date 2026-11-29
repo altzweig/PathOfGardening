@@ -108,6 +108,10 @@ export interface Snap {
   sk?: number[][];
   /** 26.11.2026 trees found by the seed search (research.trees index); rs[6] = tree of the next search (-1 none left), rs[7] its progress 0..1 */
   rt?: number[];
+  /** 29.11.2026 enemies climbing up out of the ground: flat [id, progress 0..1, ...] */
+  er?: number[];
+  /** 29.11.2026 rifts open in the ground: [id, x, z, angle, length, open 0..1] */
+  rq?: number[][];
   /** chest [hp, maxHp] (animals attack it, 0 = lost) */
   cv?: number[];
   /** 29.11.2026 1 = a Myzellenbatterie lies in the chest (it repairs itself slowly), absent = none */

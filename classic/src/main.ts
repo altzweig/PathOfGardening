@@ -17,6 +17,7 @@ import { TechTree, researchBar } from './ui/techtree';
 import { LevelChoice } from './ui/levelchoice';
 import { SettingsPages, TAB_ICONS, Tab, disp, fpsFrame, loadSettings } from './ui/settings';
 import { creditsHtml } from './ui/credits';
+import { startOffline, watchCoop } from './offline';
 import { ambient, initAudio, play, setSoundConfig, sfx, tickAmbient, tickAudio } from './audio';
 import { Client, Host, LobbyPlayer, ToHost } from './net/net';
 import { GuestSync, MV, NetCfg, Rewind, guestQ, lerpSnap, netCfg, sharedQ } from './net/sync';
@@ -102,6 +103,7 @@ class Game {
     this.shop.onDeny = () => play('deny');
   }
   async boot() {
+    startOffline(() => this.mode === 'idle' && !$('#menu').hidden); // Offline-App: download everything once, updates only in the menu
     try { this.cfg = await loadBalancing(); }
     catch (e) { only('#menu'); const er = $('#menuErr'); er.hidden = false; er.textContent = 'balancing.yaml: ' + (e as Error).message; return; }
     this.view.setConfig(this.cfg);
@@ -162,6 +164,7 @@ class Game {
     this.tut = new Tutorial(this.input, this.view);
     this.tut.onSkip = () => { if (this.sim) this.sim.tutPause = this.sim.tutHold = false; if (this.opTab === 'game' && !$('#options').hidden) this.opShow('game'); };
     click('#coopBtn', () => { $('#coopErr').hidden = true; only('#coop'); });
+    watchCoop($('#coopBtn') as HTMLButtonElement); // Koop needs the internet
     click('#coopBack', () => only('#menu'));
     click('#optBtn', () => this.openOptions('#menu'));
     click('#pOptBtn', () => this.openOptions('#pause'));

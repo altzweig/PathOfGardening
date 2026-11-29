@@ -49,3 +49,8 @@ Balancing-Bot: `tools/balance` (README dort). Weitere Prüfwerkzeuge (in `classi
 ## Credits
 
 Fremde Assets (Autor, Links, Lizenz) stehen in [`CREDITS.md`](CREDITS.md) und im Spiel unter *Optionen → Credits*.
+
+## Offline-App (29.11.2026)
+- `offline.vite.ts` schreibt nach jedem Build `sw.js` (lädt beim ersten Besuch alle Dateien in den Cache), `manifest.webmanifest` (Zum Startbildschirm) und `version.json`. Vorlage des Service Workers: `sw.template.js`.
+- Build-Nummer (`git rev-list --count HEAD`) steht in Optionen > Credits. Updates laden nur geänderte Dateien (Inhalts-Hash) und werden im Hauptmenü übernommen.
+- Ohne Internet ist Koop ausgegraut. Der Deploy legt zusätzlich `/classic/PathOfGardening-offline.zip` ab (`offline-paket/`, mit lokalem Server für Windows/Mac/Linux).

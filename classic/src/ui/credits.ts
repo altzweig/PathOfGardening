@@ -1,3 +1,4 @@
+import { buildLine } from '../offline';
 // Credits page (main menu > Optionen > Credits). Keep in sync with CREDITS.md.
 interface Link { name: string; url: string }
 interface Group { title: string; author: Link; items: Link[]; license?: Link }
@@ -29,7 +30,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 const a = (l: Link) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`;
 
 export function creditsHtml() {
-  let html = '', last = '';
+  let html = `<p class="credBuild">${esc(buildLine())}</p>`, last = '';
   for (const g of CREDITS) {
     if (g.title !== last) { html += `<h3>${esc(g.title)}</h3>`; last = g.title; }
     html += `<section class="credit"><ul>${g.items.map(x => `<li>${a(x)}</li>`).join('')}</ul><p>von ${a(g.author)}${g.license ? ' · ' + a(g.license) : ''}</p></section>`;

@@ -6,7 +6,7 @@
 import './editor.css';
 import * as THREE from 'three';
 import { applyQuality, camera, composer, isTouch, renderer, resize, scene, setPreset } from '../view/core';
-import { buildWorld, setBoden, setEarthSpots, updateFog, updateGround, BodenHandle } from '../view/world';
+import { buildWorld, setBoden, setChasms, setEarthSpots, updateFog, updateGround, BodenHandle } from '../view/world';
 import { updateDayNight } from '../view/daynight';
 import { MAX_TEX, TerrainInfo, swatchUrl, terrainList } from '../view/terrain';
 import { loadBalancing } from '../config';
@@ -80,7 +80,7 @@ class Editor {
     setPreset(q === 'hoch' || q === 'mittel' || q === 'niedrig' ? q : isTouch ? 'mittel' : 'hoch'); applyQuality();
     const cfg = await loadBalancing();
     this.H = hexR(cfg); this.slots = slotPositions(cfg).filter(s => !s.forest);
-    buildWorld();
+    buildWorld(); setChasms(cfg); // 29.11.2026 Schluchten as in the game
     const fileF = await fetchBodenFile(), draftF = await loadDraft();
     let P: BodenPaint | null = null; this.source = 'Neuer Boden';
     if (fileF) { try { P = await BodenPaint.decode(fileF); this.source = 'Stand im Spiel'; } catch (e) { console.error(e); } }

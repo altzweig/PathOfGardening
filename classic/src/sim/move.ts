@@ -2,6 +2,7 @@
 // own figure run exactly the same code, so a guest's figure moves at once and the host's answer later matches.
 import type { Balancing } from '../config';
 import type { Intent } from './snap';
+import { chasmLayout, chasmPush, PLAYER_R } from './chasms';
 
 /** the part of a player the movement touches */
 export interface MoveState { x: number; z: number; face: number; walk: number; sta: number; staT: number; staX: boolean; sprint: boolean }
@@ -49,6 +50,7 @@ export function predictStep(cfg: Balancing, p: MoveState, it: Intent, dt: number
   sprintStep(cfg, p, !!it.sprint, ml > .05 && c.sf > 0 && !c.kb, dt);
   if (!c.kb) walkStep(cfg, p, it, mx, mz, ml, c.sf, dt);
   [p.x, p.z] = clampArena(cfg, c.sb, p.x, p.z);
+  if (!c.sb) chasmPush(chasmLayout(cfg), p, PLAYER_R); // 29.11.2026 Schluchten, same as Sim.updatePlayer
   if (c.chest) chestPush(p);
   if (c.bench) benchPush(p, c.bench);
 }

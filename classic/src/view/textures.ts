@@ -3,7 +3,7 @@
 // "no tile" lookup (two randomly offset samples blended by a noise index), so no repeat is visible.
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
-import { envU, gfx, isTouch, renderer } from './core';
+import { envU, gfx, isTouch, renderer, windU } from './core';
 import type { PaintedU } from './terrain';
 
 const loader = new THREE.TextureLoader();
@@ -77,6 +77,25 @@ void layerS(sampler2DArray C, sampler2DArray N, float L, vec2 uv, float k, inout
 export const GROUND_U = {
   uTileG: { value: 3.5 }, uTileE: { value: 2.8 }, uWet: { value: .62 }, uFogR: { value: new THREE.Vector2(12.5, 19) },
 };
+/** 29.11.2026 ground colours (balancing.yaml ground): saturation, brightness, tint, shared by the ground and the bed earth */
+export const COLOR_U = { uSat: { value: .45 }, uBright: { value: .82 }, uTint: { value: new THREE.Vector3(1, .95, .9) } };
+const DESAT = /* glsl */`vec3 groundTone(vec3 c){ float lu = dot(c, vec3(.299, .587, .114)); return mix(vec3(lu), c, uSat)*uBright*uTint; }`;
+/** 29.11.2026 Schluchten on the ground: distance field (r = m to the next crack / 4, over the 48 m ground), hairline cracks,
+ *  glow gradient (up to 6 stops). world.ts fills them (setChasms). */
+const flat1 = () => { const t = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1); t.needsUpdate = true; return t; };
+export const CHASM_U = {
+  uChOn: { value: 0 }, tChD: { value: flat1() as THREE.Texture }, tChL: { value: flat1() as THREE.Texture },
+  uGC: { value: Array.from({ length: 6 }, () => new THREE.Color(0x7b2cf0)) }, uGS: { value: [0, 1, 1.01, 1.02, 1.03, 1.04] },
+  uRimGlow: { value: .55 }, uRimW: { value: 1.1 }, uShade: { value: .55 }, uShadeW: { value: 2.2 }, uHairGlow: { value: .5 }, uPulse: { value: .18 }, uDayGlow: { value: .6 },
+  uTime: windU,
+};
+/** shared GLSL: glow colour gradient + the glow strength (pulsing, weaker by day) */
+export const GLOW_GLSL = /* glsl */`
+uniform vec3 uGC[6];
+uniform float uGS[6], uPulse, uDayGlow, uTime;
+vec3 glowGrad(float t){ vec3 c = uGC[0]; for (int i = 1; i < 6; i++) c = mix(c, uGC[i], smoothstep(uGS[i-1], uGS[i], t)); return c; }
+float glowK(float day, vec2 p){ return mix(1., uDayGlow, day) * (1. + uPulse*sin(uTime*1.3 + p.x*.4 + p.y*.3)); }`;
+
 /** control (CanvasTexture over the 64 m ground): r = wet earth, g = brightness falloff.
  *  P (boden.html, 23.11.2026): painted meadow instead of the built-in grass mix; wet earth = array layers 0 and 1 */
 export function groundMaterial(control: THREE.Texture, P?: PaintedU) {
@@ -90,7 +109,7 @@ export function groundMaterial(control: THREE.Texture, P?: PaintedU) {
   const mat = new THREE.MeshStandardMaterial({ map: control, roughness: 1 });
   mat.onBeforeCompile = sh => {
     const NL = P ? Math.max(1, P.nl) : 0;
-    Object.assign(sh.uniforms, TU, U, GROUND_U, { uDay: envU.uDay, uFogCol: envU.uFogCol }, P ? { tW0: P.tW0, tW1: P.tW1, tW2: P.tW2, uTileL: P.uTileL, uExt: P.uExt } : {});
+    Object.assign(sh.uniforms, TU, U, GROUND_U, COLOR_U, CHASM_U, { uDay: envU.uDay, uFogCol: envU.uFogCol }, P ? { tW0: P.tW0, tW1: P.tW1, tW2: P.tW2, uTileL: P.uTileL, uExt: P.uExt } : {});
     // painted meadow: up to 12 textures blended by the weight maps, ragged borders (every texture its own noise "height",
     // the highest ones win, as in the Hof world editor); earth from the control map on top
     const meadow = P ? /* glsl */`
@@ -117,12 +136,18 @@ uniform float uDay, uNorOn, uTileG, uTileE, uWet;
 uniform vec2 uFogR;
 uniform vec3 uFogCol;
 uniform sampler2DArray tCol, tNor;
+uniform float uSat, uBright, uChOn, uRimGlow, uRimW, uShade, uShadeW, uHairGlow;
+uniform vec3 uTint;
+uniform sampler2D tChD, tChL;
+vec3 gGlow = vec3(0.);
 ${P ? `uniform sampler2D tW0, tW1, tW2;
 uniform float uTileL[12], uExt;` : ''}
 vec3 gNor = vec3(0.);
 float gWet = 0.;
 ${NOISE}
 ${ARR_GLSL}
+${DESAT}
+${GLOW_GLSL}
 ` + sh.fragmentShader
       .replace('#include <map_fragment>', /* glsl */`
   vec4 ctl = texture2D(map, vMapUv);
@@ -139,6 +164,16 @@ ${ARR_GLSL}
   gc *= mix(vec3(1.), vec3(.86, .87, .97)*uWet, we);
   float lf = tFbm(p*.035+7.), lf2 = tFbm(p*.07+2.);
   gc *= mix(vec3(.86, .92, 1.02), vec3(1.1, 1.05, .9), lf) * (1. + (lf2-.5)*.36);
+  gc = groundTone(gc);
+  if (uChOn > .5) { // 29.11.2026 Schluchten: darker towards the edge, fine cracks, violet-yellow glow spilling onto the ground
+    vec2 cuv = p/48. + .5;
+    float cd = texture2D(tChD, cuv).r*4. + (n3-.5)*.35, hl = texture2D(tChL, cuv).r;
+    float near = 1. - smoothstep(0., uShadeW, cd);
+    gc *= 1. - uShade*near*near;
+    gc *= 1. - hl*.7;
+    float t = clamp(.3 + .55*exp(-max(cd, 0.)/.5) + (smoothstep(.45, .8, tFbm(p*.22 + 9.)) - .3)*.6, 0., 1.);
+    gGlow = glowGrad(t) * (uRimGlow*exp(-max(cd, 0.)*2.2/uRimW) + hl*uHairGlow*exp(-max(cd, 0.)/2.2)) * glowK(uDay, p);
+  }
   gc *= mix(ctl.g, .45 + .55*ctl.g, uDay) * mix(.47, .87, uDay);
   diffuseColor.rgb *= gc;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -147,6 +182,7 @@ ${ARR_GLSL}
   { vec3 tn = normalize(vec3(gNor.xy*.9, max(gNor.z, .2)));
     normal = normalize((viewMatrix * vec4(tn.x, tn.z, -tn.y, 0.)).xyz); }`)
       .replace('#include <fog_fragment>', `#include <fog_fragment>
+  gl_FragColor.rgb += gGlow;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogCol, smoothstep(uFogR.x, uFogR.y, length(vWP.xz) + (tFbm(vWP.xz*.25)-.5)*3.));`);
   };
   mat.customProgramCacheKey = () => P ? 'ground-painted-' + Math.max(1, P.nl) : 'ground-fs';
@@ -179,7 +215,14 @@ function worldUV(mat: THREE.MeshStandardMaterial, scale: number) {
 /** tilled earth for every bed */
 export function bedMaterial() {
   bedTex ??= pair('mud');
-  return worldUV(new THREE.MeshStandardMaterial({ map: bedTex.c, normalMap: bedTex.n, normalScale: new THREE.Vector2(1.2, -1.2), color: 0x5c4436, roughness: 1 }), 2.6);
+  const m = worldUV(new THREE.MeshStandardMaterial({ map: bedTex.c, normalMap: bedTex.n, normalScale: new THREE.Vector2(1.2, -1.2), color: 0x5c4436, roughness: 1 }), 2.6);
+  const uv = m.onBeforeCompile; // 29.11.2026 the same desaturated tone as the ground
+  m.onBeforeCompile = (sh, r) => {
+    uv.call(m, sh, r); Object.assign(sh.uniforms, COLOR_U);
+    sh.fragmentShader = 'uniform float uSat, uBright;\nuniform vec3 uTint;\n' + DESAT + '\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = groundTone(diffuseColor.rgb);');
+  };
+  m.customProgramCacheKey = () => 'wuv-bed';
+  return m;
 }
 
 /** dark lava rock for the chili bed; the emissive cracks are driven by the bed's lava breath */

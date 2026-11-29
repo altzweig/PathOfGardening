@@ -1,8 +1,10 @@
 // The garden ground, the fog all around it, blinking eye pairs in the fog (more of them where the next wave
 // comes from), will-o'-wisps and the field torches.
 import * as THREE from 'three';
-import { GEO, M, lantern, part, rand, scene, windU } from './core';
-import { GROUND_U, groundMaterial } from './textures';
+import { GEO, M, envU, lantern, part, rand, scene, windU } from './core';
+import { CHASM_U, COLOR_U, GLOW_GLSL, GROUND_U, groundMaterial } from './textures';
+import { chasmLayout, type ChasmSet } from '../sim/chasms';
+import type { Balancing } from '../config';
 import { BodenWeights, PaintedU, loadSlots, paintedU } from './terrain';
 import { BodenPaint, Rect, loadBoden } from '../boden/paint';
 
@@ -66,12 +68,16 @@ function bareControl() {
   g.fillStyle = b; g.fillRect(0, 0, S, S);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; return t;
 }
+const GW = 48; // m, ground size
+const FOG: [number, number] = [12.5, 19]; // m, ground -> fog (balancing ground.fog)
+const flatGeo = new THREE.PlaneGeometry(GW, GW);
 let ground: THREE.Mesh, gardenMat: THREE.MeshStandardMaterial, bareTex: THREE.Texture | null = null, bare = false;
 /** weapon test room on/off: only earth, no fog banks or wisps */
 export function setBareRoom(on: boolean) {
   bare = on;
   if (on && !bareTex) bareTex = bareControl();
-  gardenMat.map = on ? bareTex! : ctlTex; GROUND_U.uFogR.value.set(on ? 22 : 12.5, on ? 30 : 19);
+  gardenMat.map = on ? bareTex! : ctlTex; GROUND_U.uFogR.value.set(on ? 22 : FOG[0], on ? 30 : FOG[1]);
+  if (chasmGeo) { ground.geometry = on ? flatGeo : chasmGeo; if (chasmMesh) chasmMesh.visible = !on; CHASM_U.uChOn.value = on ? 0 : 1; }
   for (const o of [mistMesh, ...spirits.map(w => w.s)]) if (o) o.visible = !on;
   if (on) clearEyes(); else ctlDirty = true;
 }
@@ -104,7 +110,7 @@ export function buildWorld() {
   ctlCv = document.createElement('canvas'); ctlCv.width = ctlCv.height = CS;
   ctlTex = new THREE.CanvasTexture(ctlCv); ctlTex.colorSpace = THREE.NoColorSpace; drawControl();
   gardenMat = groundMaterial(ctlTex);
-  ground = new THREE.Mesh(new THREE.PlaneGeometry(48, 48), gardenMat);
+  ground = new THREE.Mesh(flatGeo, gardenMat);
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   lantern.visible = false; // the lamp post is gone
   buildFog(); buildWisps();
@@ -295,5 +301,144 @@ export function updateTorches(dt: number) {
     t.flame.scale.set(.3 * f * k, .44 * (2 - f) * k, 1);
     (t.glow.material as THREE.MeshBasicMaterial).opacity = .2 * f * torchLevel;
   }
+}
+
+// ---------------- Schluchten (29.11.2026, Basti's reference image) ----------------
+// Real geometry: the ground plane gets a hole per crack, the walls are extruded straight down (narrower at the bottom so
+// they are seen from above), a floor closes it. Darkness and the violet-to-yellowish glow come from the shader:
+// on the walls by depth, on the floor as glowing veins, on the ground as a distance field (shade + glow spill) and
+// painted hairline cracks branching off the rifts.
+let chasmGeo: THREE.BufferGeometry | null = null, chasmMesh: THREE.Mesh | null = null, chasmSig = '';
+function hexColor(c: string) { return new THREE.Color(c); }
+export function setChasms(cfg: Balancing) {
+  const S = chasmLayout(cfg), C = cfg.chasms, L = C?.look;
+  if (cfg.ground?.fog) { FOG[0] = cfg.ground.fog[0]; FOG[1] = cfg.ground.fog[1]; if (!bare) GROUND_U.uFogR.value.set(FOG[0], FOG[1]); }
+  if (cfg.ground) { COLOR_U.uSat.value = cfg.ground.saturation; COLOR_U.uBright.value = cfg.ground.brightness; COLOR_U.uTint.value.set(...cfg.ground.tint); }
+  const sig = S.list.length ? JSON.stringify(C) : '';
+  if (sig === chasmSig) return; chasmSig = sig;
+  if (chasmMesh) { scene.remove(chasmMesh); chasmMesh.geometry.dispose(); chasmMesh = null; }
+  if (chasmGeo) { chasmGeo.dispose(); chasmGeo = null; }
+  ground.geometry = flatGeo; CHASM_U.uChOn.value = 0;
+  if (!S.list.length || !L) return;
+  // glow gradient + strengths
+  const st = L.glow.slice(0, 6);
+  for (let i = 0; i < 6; i++) { const g = st[Math.min(i, st.length - 1)]; CHASM_U.uGC.value[i].copy(hexColor(g[1])); CHASM_U.uGS.value[i] = i < st.length ? g[0] : 1 + i * .01; }
+  CHASM_U.uRimGlow.value = L.rimGlow; CHASM_U.uRimW.value = L.rimWidth; CHASM_U.uShade.value = L.shade; CHASM_U.uShadeW.value = L.shadeWidth;
+  CHASM_U.uHairGlow.value = L.hairGlow; CHASM_U.uPulse.value = L.pulse; CHASM_U.uDayGlow.value = L.dayGlow;
+  chasmGeo = groundWithHoles(S);
+  chasmMesh = new THREE.Mesh(chasmWalls(S), chasmMaterial(hexColor(L.rock), L.floorGlow)); chasmMesh.frustumCulled = false; scene.add(chasmMesh);
+  CHASM_U.tChD.value.dispose(); CHASM_U.tChD.value = distanceTex(S);
+  CHASM_U.tChL.value.dispose(); CHASM_U.tChL.value = hairlineTex(S, L.hairlines, cfg.chasms!.seed);
+  if (bare) { chasmMesh.visible = false; } else { ground.geometry = chasmGeo; CHASM_U.uChOn.value = 1; }
+}
+/** the ground plane (as PlaneGeometry: rotated -90° about x, uv over 48 m) with a hole for every crack */
+function groundWithHoles(S: ChasmSet) {
+  const h = GW / 2, sh = new THREE.Shape([new THREE.Vector2(-h, -h), new THREE.Vector2(h, -h), new THREE.Vector2(h, h), new THREE.Vector2(-h, h)]);
+  for (const P of S.list) { const pts: THREE.Vector2[] = []; for (let i = 0; i < P.top.length; i += 2) pts.push(new THREE.Vector2(P.top[i], -P.top[i + 1])); sh.holes.push(new THREE.Path(pts)); }
+  const g = new THREE.ShapeGeometry(sh), pos = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / GW + .5, pos.getY(i) / GW + .5);
+  return g;
+}
+/** walls (top outline down to the narrower bottom outline) + floor; aD = 0 at the top edge, 1 at the floor */
+function chasmWalls(S: ChasmSet) {
+  const pos: number[] = [], dep: number[] = [], idx: number[] = [], D = S.depth;
+  for (const P of S.list) {
+    const n = P.top.length / 2, b0 = pos.length / 3, rings = [P.top, P.mid, P.bot];
+    rings.forEach((Rg, k) => {
+      for (let i = 0; i < n; i++) {
+        const f = k === 0 ? 0 : k === 1 ? .38 + .14 * Math.sin(i * 2.3 + 1) : .85 + .15 * Math.sin(i * 1.7);
+        pos.push(Rg[i * 2], -D * f, Rg[i * 2 + 1]); dep.push(f);
+      }
+    });
+    // ring k vertex i -> b0 + k*n + i; quads between the rings (double sided material)
+    for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, a = b0 + k * n + i, b = b0 + k * n + j, c = b0 + (k + 1) * n + j, d = b0 + (k + 1) * n + i;
+      if ((i + k) % 2) idx.push(a, b, c, a, c, d); else idx.push(a, b, d, b, c, d); // alternating diagonals: more facets
+    }
+    const fl = THREE.ShapeUtils.triangulateShape(Array.from({ length: n }, (_, i) => new THREE.Vector2(P.bot[i * 2], P.bot[i * 2 + 1])), []);
+    for (const t of fl) idx.push(b0 + 2 * n + t[0], b0 + 2 * n + t[1], b0 + 2 * n + t[2]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aD', new THREE.Float32BufferAttribute(dep, 1)); g.setIndex(idx);
+  return g;
+}
+function chasmMaterial(rock: THREE.Color, floorGlow: number) {
+  return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, fog: false,
+    uniforms: { ...CHASM_U, uRock: { value: rock }, uFloor: { value: floorGlow }, uDay: envU.uDay, uSun: envU.uSun, uFogCol: envU.uFogCol, uFogR: GROUND_U.uFogR },
+    vertexShader: /* glsl */`attribute float aD; varying float vD; varying vec3 vWP;
+      void main(){ vD = aD; vec4 w = modelMatrix*vec4(position, 1.); vWP = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: /* glsl */`varying float vD; varying vec3 vWP;
+      uniform vec3 uRock, uFogCol, uSun; uniform float uFloor, uDay; uniform vec2 uFogR;
+      float h(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x*p.y); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      float fbm(vec2 p){ return n(p)*.55 + n(p*2.13 + 7.1)*.3 + n(p*4.37 + 3.3)*.15; }
+      ${GLOW_GLSL}
+      void main(){
+        vec2 p = vWP.xz; float y = -vWP.y;
+        // rock: rough strata, dark already near the top, black further down
+        float st = fbm(vec2(p.x + p.y, y*3.)*1.6) * .6 + fbm(p*2.3)*.4;
+        vec3 fn = normalize(cross(dFdx(vWP), dFdy(vWP))); if (fn.y < 0.) fn = -fn; // flat facets (low poly)
+        float lit = .3 + .7*max(dot(fn, normalize(uSun + vec3(0., .3, 0.))), 0.);
+        float cr = smoothstep(.55, .62, fbm(vec2(p.x - p.y, y*5.)*3.)); // dark cracks in the rock
+        vec3 rock = uRock*(.45 + 1.1*st*st)*(1. - cr*.5)*lit*mix(.5, 1., uDay)*mix(1., .03, smoothstep(.0, .4, vD));
+        // glow rising from the floor: veins (ridged noise), mostly violet, yellowish where they are hottest
+        float v = 1. - abs(fbm(p*.9 + vec2(uTime*.03, 0.))*2. - 1.), vein = pow(v, 4.);
+        float t = clamp(.25 + .5*vD*vD + .45*vein*vD + (smoothstep(.5, .8, fbm(p*.25 + 3.)) - .35)*.4, 0., 1.);
+        vec3 glow = glowGrad(t)*uFloor*(pow(vD, 1.8)*.8 + vein*vD*vD*.9)*glowK(uDay, p);
+        vec3 col = rock + glow + glowGrad(.5)*uFloor*.35*smoothstep(.25, 1., vD)*glowK(uDay, p); // the walls catch the glow from below
+        col = mix(col, uFogCol, smoothstep(uFogR.x, uFogR.y, length(p) + (fbm(p*.25) - .5)*3.));
+        gl_FragColor = vec4(col, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+/** r = distance to the next crack edge (m / 4, 0 inside), 256² over the ground */
+function distanceTex(S: ChasmSet) {
+  const N = 256, d = new Uint8Array(N * N * 4), px = GW / N;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = (i + .5) * px - GW / 2, z = (j + .5) * px - GW / 2; let best = 4;
+    for (const P of S.list) {
+      if (x < P.minx - 4 || x > P.maxx + 4 || z < P.minz - 4 || z > P.maxz + 4) continue;
+      const T = P.top, n = T.length / 2; let inside = false;
+      for (let a = 0, b = n - 1; a < n; b = a++) {
+        const ax = T[b * 2], az = T[b * 2 + 1], bx = T[a * 2], bz = T[a * 2 + 1];
+        if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) inside = !inside;
+        const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2));
+        best = Math.min(best, Math.hypot(x - ax - ex * t, z - az - ez * t));
+      }
+      if (inside) best = 0;
+    }
+    const o = (j * N + i) * 4; d[o] = Math.round(best / 4 * 255); d[o + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+/** fine cracks: branching off the rifts (they glow near them) + a few dark ones in the ground */
+function hairlineTex(S: ChasmSet, count: number, seed: number) {
+  const N = 1024, k = N / GW, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const g = cv.getContext('2d')!; g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.strokeStyle = '#fff'; g.lineCap = 'round'; g.lineJoin = 'round';
+  let a = seed * 9301 + 49297; const R = () => { a = (a * 9301 + 49297) % 233280; return a / 233280; };
+  const crack = (x: number, z: number, dir: number, len: number, w: number, depth: number) => {
+    let s = 0; const pts: [number, number][] = [[x, z]];
+    while (s < len) { const st = .15 + R() * .25; dir += (R() - .5) * .9; x += Math.cos(dir) * st; z += Math.sin(dir) * st; s += st; pts.push([x, z]); }
+    for (let i = 1; i < pts.length; i++) {
+      g.lineWidth = Math.max(.7, w * (1 - i / pts.length) * k * .045); g.globalAlpha = .55 + .45 * (1 - i / pts.length);
+      g.beginPath(); g.moveTo((pts[i - 1][0] + GW / 2) * k, (pts[i - 1][1] + GW / 2) * k); g.lineTo((pts[i][0] + GW / 2) * k, (pts[i][1] + GW / 2) * k); g.stroke();
+      if (depth < 2 && R() < .07) crack(pts[i][0], pts[i][1], dir + (R() < .5 ? -1 : 1) * (.5 + R() * .7), len * (.3 + R() * .3), w * .6, depth + 1);
+    }
+  };
+  const per = Math.max(1, Math.round(count * .8 / S.list.length));
+  for (const P of S.list) {
+    const T = P.top, n = T.length / 2, sp = P.spine;
+    for (let c = 0; c < per; c++) {
+      const i = 1 + Math.floor(R() * (n - 1)), x = T[i * 2], z = T[i * 2 + 1];
+      // away from the rift's spine (nearest spine point)
+      let bx = sp[0], bz = sp[1], bd = 1e9; for (let s = 0; s < sp.length; s += 2) { const d = Math.hypot(sp[s] - x, sp[s + 1] - z); if (d < bd) { bd = d; bx = sp[s]; bz = sp[s + 1]; } }
+      crack(x, z, Math.atan2(z - bz, x - bx) + (R() - .5) * 1.2, 1.2 + R() * 3.5, 3 + R() * 2, 0);
+    }
+  }
+  for (let c = 0; c < Math.round(count * .2); c++) { const an = R() * Math.PI * 2, r = 3 + R() * 9; crack(Math.cos(an) * r, Math.sin(an) * r, R() * 6.28, .8 + R() * 1.8, 2, 1); }
+  const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 export { ARENA };

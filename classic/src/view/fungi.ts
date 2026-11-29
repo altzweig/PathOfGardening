@@ -11,9 +11,12 @@
 //   f_boss     Der Hallimasch  tower of caps grown together, honey gold with lilac cracks        - everything becomes one
 //   f_stump    Stelzstumpf     (29.11.2026, own role "stump") hollow rotten trunk full of lilac-grey fungus on five pointed
 //              root stilts, glowing lilac caps out of three bark cracks, yellow eyes in two holes   - slow surges, slams its trunk down
+//   f_qualle   Nesselqualle    flat notched jellyfish cap, ochre / grey-green, orange glowing roe - pulses and stings (29.11.2026,
+//              a second being in the hedgehog role: enemies.variants)
 // Only TYPES are imported from animals.ts (animals.ts imports this file at runtime).
 import * as THREE from 'three';
 import type { Animal, AnimIn } from './animals';
+import type { EnemyType } from '../config';
 
 type V3 = [number, number, number];
 type RGB = [number, number, number];
@@ -261,6 +264,89 @@ function hallimasch(R: RigLike) {
   }
 }
 
+/** Nesselqualle (29.11.2026, Basti): a jellyfish made of fungus flesh. A broad flat ochre to green-grey cap, asymmetric,
+ *  deeply notched at the rim, some lobes hanging lower than others; clusters of orange glowing bubbles grow out of it like
+ *  foam or fish roe (the spine mesh: they flash when it stings). Underneath an eggshell bulb, five tentacles: three are
+ *  legs, two are arms. Two eyes sit on the lobes either side of the front notch. Role: hedgehog (a pack that stings in
+ *  a pulse). */
+// incisions sit exactly on a vertex column of the cap (seg 40 -> 24 columns at azimuth pi - k * 15 deg): [column, half width rad, depth]
+const QUALLE_NOTCH: [number, number, number][] = [[6, .3, .58], [1, .27, .36], [11, .4, .3], [15, .3, .5], [20, .45, .42]].map(([k, w, d]) => [Math.PI - k * Math.PI / 12, w, d]);
+const qualleR = (az: number, dy: number) => {
+  let f = 1 + (.07 * Math.sin(az * 3 + 1.2) + .05 * Math.sin(az * 5 - .4) + .06 * Math.cos(az - .6)) * (1 - dy * dy); // lopsided (not at the top: the pole stays closed)
+  const rim = 1 - Math.abs(dy) ** 3;
+  for (const [a, wd, dp] of QUALLE_NOTCH) { let da = Math.abs(az - a) % (Math.PI * 2); if (da > Math.PI) da = Math.PI * 2 - da; f -= dp * Math.max(0, 1 - da / wd) ** 1.4 * rim; }
+  return f;
+};
+const QC: V3 = [.015, .4, -.02], QR: V3 = [.34, .1, .31];
+/** point on the cap top at azimuth az and polar fraction rho (0 = top, 1 = rim) */
+function qualleTop(az: number, rho: number): V3 {
+  const th = rho * Math.PI / 2, d = new THREE.Vector3(Math.cos(az) * Math.sin(th), Math.cos(th), Math.sin(az) * Math.sin(th)), f = qualleR(az, d.y) * (1 + .05 * Math.max(0, d.y) ** 3);
+  return [QC[0] + d.x * QR[0] * f, QC[1] + d.y * QR[1] * f, QC[2] + d.z * QR[2] * f];
+}
+function nesselqualle(R: RigLike) {
+  const ochre = C(0xd8920e), dochre = C(0x8c4e08), sage = C(0x6c8058), slate = C(0x3a4a36), shell = C(0xf4ecda), cream = C(0xe6d6b8);
+  const capTop: Col = (p, d) => {
+    const az = Math.atan2(d.z, d.x), n = vn(p.x * 7 + 2, p.y * 7, p.z * 7), k = Math.hypot(d.x, d.z);
+    let c = mix(ochre, sage, sst(n + k * .6, .55, .85)); // ochre in the middle, grey-green patches spreading from the rim
+    c = mix(c, dochre, sst(vn(p.x * 22, p.y * 22, p.z * 22), .62, .72) * .5); // darker freckles
+    c = mix(c, slate, sst(k, .78, 1) * .7); // the rim goes grey-green
+    c = mul(c, .95 + .05 * Math.sin(az * 34 + n * 6)); // fine radial streaks like wet jelly
+    return mul(c, grain(p, 60, .06));
+  };
+  const under: Col = (p, d) => mul(mix(shell, C(0xd8c8a4), sst(Math.sin(Math.atan2(d.z, d.x) * 30), -.2, .6) * sst(Math.hypot(d.x, d.z), .2, .6) * .7), grain(p, 40, .05));
+  const flesh: Col = (p, _d, t) => mul(mix(shell, cream, .35 + .35 * Math.sin(t * 38)), grain(p, 60, .06));
+  R.bone('torso', null, [0, .2, 0]);
+  // eggshell bulb under the cap, with a frilly lower edge
+  R.blob('torso', [0, .27, .02], [.13, .12, .13], (p, d) => mul(mix(shell, C(0xe2d2b4), sst(-d.y, -.2, .9)), .94 + .1 * vn(p.x * 60, p.y * 14, p.z * 60)), { seg: 12, deform: d => 1 + .1 * Math.max(0, -d.y) * Math.sin(Math.atan2(d.z, d.x) * 7) });
+  // the cap
+  R.bone('puff', 'torso', [0, .37, 0]);
+  R.blob('puff', QC, QR, capCol(capTop, under), { seg: R.lod === 'full' ? 40 : 26, deform: d => { const az = Math.atan2(d.z, d.x); return capCut(QR[1], .04, () => qualleR(az, d.y) * (1 + .05 * Math.max(0, d.y) ** 3))(d); } });
+  // lobes that hang lower than the rest (left back, right back, right)
+  if (R.lod === 'full') for (const [az, rad, tilt, sz] of [[-2.6, .27, .85, 1], [-1.15, .29, .6, .8], [.25, .3, 1.05, .9], [2.15, .27, .45, .7]] as [number, number, number, number][]) {
+    const t = new THREE.Vector3(-Math.sin(az), 0, Math.cos(az)), q = new THREE.Quaternion().setFromAxisAngle(t, -tilt).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -az));
+    const e = new THREE.Euler().setFromQuaternion(q), r0 = rad * qualleR(az, 0) + .03;
+    R.blob('puff', [QC[0] + Math.cos(az) * r0, .385 - .02 * tilt, QC[2] + Math.sin(az) * r0], [.12 * sz, .026, .1 * sz], capCol(capTop, under), { rot: [e.x, e.y, e.z], seg: 10, deform: d => 1 + .12 * Math.sin(Math.atan2(d.z, d.x) * 4 + az) * (1 - Math.abs(d.y)) });
+  }
+  // eyes on the two lobes either side of the front notch
+  const eL = qualleTop(Math.PI / 2 + .55, .8), eR = qualleTop(Math.PI / 2 - .5, .78);
+  if (R.lod === 'full') for (const e of [eL, eR]) R.blob('puff', [e[0], e[1] - .005, e[2]], [.045, .036, .045], capTop, { seg: 9 });
+  R.bone('eyes', 'puff', [0, eL[1] + .02, (eL[2] + eR[2]) / 2]).eyes([[eL[0], eL[1] + .022, eL[2] + .012], [eR[0], eR[1] + .018, eR[2] + .012]], .032, [0, .5, 1]);
+  // clusters of orange glowing bubbles (foam / fish roe) on the cap = the "spines": they flash when it stings
+  if (R.lod === 'full') {
+    const piv = R.pivot('puff'); let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const [az, rho, n, sp] of [[2.5, .38, 11, .075], [-.75, .52, 10, .07], [.55, .22, 6, .05], [-2.45, .66, 7, .055], [1.25, .7, 4, .035], [-1.55, .25, 5, .045], [3.05, .72, 4, .032]] as [number, number, number, number][]) {
+      const c = qualleTop(az, rho);
+      for (let i = 0; i < n; i++) {
+        const a = rnd() * Math.PI * 2, rr = Math.sqrt((i + rnd()) / n) * sp, x = c[0] + Math.cos(a) * rr, z = c[2] + Math.sin(a) * rr;
+        const r = (.018 + rnd() * .013) * (1.15 - .5 * rr / sp), g = r > .025 ? new THREE.IcosahedronGeometry(r, 0) : new THREE.OctahedronGeometry(r, 0);
+        g.rotateY(rnd() * 3); g.rotateX(rnd() * 3);
+        const az2 = Math.atan2(z - QC[2], x - QC[0]), rho2 = Math.min(.95, Math.hypot(x - QC[0], z - QC[2]) / (QR[0] * .95)), top = qualleTop(az2, rho2);
+        const y = top[1] + r * .35 + (1 - rr / sp) * r * 1.3; // piled up in the middle of the cluster
+        const col: number[] = [], v = .75 + rnd() * .25; for (let k = 0; k < g.attributes.position.count; k++) col.push(v, v, v);
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        g.translate(x - piv[0], y - piv[1], z - piv[2]); R.spineGeos.push(g);
+      }
+    }
+  }
+  // tentacles: three legs (back, left, right) curling out at the ground, two arms hanging forward.
+  // The thin lower halves are left out of the shadow stand-in.
+  const tip = (t0: number): Col => (p, d, t) => mix(flesh(p, d, t), sage, sst(t, t0, 1) * .6);
+  for (const [n, az] of [['tb', -Math.PI / 2 - .15], ['tl', -2.8], ['tr', -.3]] as [string, number][]) {
+    const cx = Math.cos(az), cz = Math.sin(az), P = (r: number, y: number): V3 => [cx * r, y, cz * r + .02];
+    const hip = P(.07, .2), knee = P(.2, .11);
+    R.bone(n, 'torso', hip).bone(n + '2', n, knee);
+    R.tube(n, [hip, P(.13, .19), P(.18, .155), knee], [.042, .036, .031, .027], flesh, { seg: 7, steps: 5 });
+    if (R.lod === 'full') R.tube(n + '2', [knee, P(.21, .05), P(.26, .014), P(.32, .016), P(.35, .05), P(.33, .075)], [.027, .022, .017, .012, .008, .005], tip(.45), { seg: 6, steps: 8 });
+  }
+  for (const sx of [-1, 1]) {
+    const a = sx < 0 ? 'al' : 'ar', az = Math.PI / 2 - sx * .7, cx = Math.cos(az), cz = Math.sin(az), P = (r: number, y: number, f = 0): V3 => [cx * r, y, cz * r + f];
+    const sh = P(.1, .29), el = P(.2, .25, .06);
+    R.bone(a, 'torso', sh).bone(a + '2', a, el);
+    R.tube(a, [sh, P(.15, .285, .02), el], [.034, .029, .025], flesh, { seg: 7, steps: 4 });
+    if (R.lod === 'full') R.tube(a + '2', [el, P(.26, .2, .11), P(.26, .14, .16), P(.21, .11, .2), P(.18, .14, .21), P(.2, .17, .2)], [.025, .02, .015, .011, .007, .005], tip(.4), { seg: 6, steps: 9 });
+  }
+}
+
 
 /** Stelzstumpf (29.11.2026, Basti): a hollowed out, rotten tree stump with thick furrowed bark and a wavy, jagged rim,
  *  filled with a lilac-grey fungus mass that bulges out at the bottom in beads and threads and stands on five pointed root
@@ -414,16 +500,16 @@ function mergeGeos(gs: THREE.BufferGeometry[]) {
 
 export const FUNGI: Record<string, (R: RigLike) => void> = {
   f_stump: stelzstumpf,
-  f_raccoon: umaermling, f_panda: hexenringler, f_toad: huepfbovist, f_sheep: rammporling, f_hedgehog: igelstaeubling, f_squirrel: huepfmorchel, f_boss: hallimasch,
+  f_raccoon: umaermling, f_panda: hexenringler, f_toad: huepfbovist, f_sheep: rammporling, f_hedgehog: igelstaeubling, f_squirrel: huepfmorchel, f_boss: hallimasch, f_qualle: nesselqualle,
 };
 /** German names (preview page, test room) */
 export const FUNGUS_NAMES: Record<string, string> = {
-  f_raccoon: 'Umärmling', f_panda: 'Hexenringler', f_toad: 'Hüpfbovist', f_sheep: 'Rammporling', f_hedgehog: 'Igelstäubling', f_squirrel: 'Hüpfmorchel', f_boss: 'Der Hallimasch', f_stump: 'Stelzstumpf',
+  f_raccoon: 'Umärmling', f_panda: 'Hexenringler', f_toad: 'Hüpfbovist', f_sheep: 'Rammporling', f_hedgehog: 'Igelstäubling', f_squirrel: 'Hüpfmorchel', f_boss: 'Der Hallimasch', f_stump: 'Stelzstumpf', f_qualle: 'Nesselqualle',
 };
 /** glowing eye colour, the complement of the body colour */
-export const FUNGUS_EYE: Record<string, number> = { f_raccoon: 0x7dfff2, f_panda: 0xfff27a, f_toad: 0xff62cc, f_sheep: 0xfff3c4, f_hedgehog: 0xffa42e, f_squirrel: 0x9cffc8, f_boss: 0xe2a6ff, f_stump: 0xffe15a };
+export const FUNGUS_EYE: Record<string, number> = { f_raccoon: 0x7dfff2, f_panda: 0xfff27a, f_toad: 0xff62cc, f_sheep: 0xfff3c4, f_hedgehog: 0xffa42e, f_squirrel: 0x9cffc8, f_boss: 0xe2a6ff, f_stump: 0xffe15a, f_qualle: 0x9cc8ff };
 /** colour of the spore puff when one collapses */
-export const FUNGUS_SPORE: Record<string, number> = { f_raccoon: 0xff5cb0, f_panda: 0x3fe0cc, f_toad: 0xd6ee22, f_sheep: 0xff8a1e, f_hedgehog: 0x8f86ff, f_squirrel: 0xffb840, f_boss: 0xc86aff, f_stump: 0xb48ad8 };
+export const FUNGUS_SPORE: Record<string, number> = { f_raccoon: 0xff5cb0, f_panda: 0x3fe0cc, f_toad: 0xd6ee22, f_sheep: 0xff8a1e, f_hedgehog: 0x8f86ff, f_squirrel: 0xffb840, f_boss: 0xc86aff, f_stump: 0xb48ad8, f_qualle: 0xffa040 };
 /** species whose 'puff' mesh glows by itself (emissive colour): the Stelzstumpf's mushroom caps */
 export const FUNGUS_GLOW: Record<string, number> = { f_stump: 0x2a0c9a };
 /** plain white map for glow meshes coloured by their vertices */
@@ -431,14 +517,28 @@ export const WHITE_TEX = (() => { const t = new THREE.DataTexture(new Uint8Array
 /** walk: one phase turn = stride m (two steps of a biped, one hop of the morel) */
 export const FUNGUS_GAIT: Record<string, { stride: number; ref: number }> = {
   f_raccoon: { stride: .8, ref: 2.6 }, f_boss: { stride: 1.1, ref: 2.6 }, f_panda: { stride: .7, ref: 2.2 }, f_sheep: { stride: .9, ref: 1.7 },
-  f_hedgehog: { stride: .3, ref: 1.8 }, f_squirrel: { stride: .9, ref: 3 }, f_toad: { stride: 1, ref: 2 }, f_stump: { stride: 1.2, ref: .8 },
+  f_hedgehog: { stride: .3, ref: 1.8 }, f_squirrel: { stride: .9, ref: 3 }, f_toad: { stride: 1, ref: 2 }, f_stump: { stride: 1.2, ref: .8 }, f_qualle: { stride: .55, ref: 1.8 },
 };
+/** extra Pilzwesen that play an existing ROLE next to its own being (29.11.2026). balancing.yaml enemies.variants
+ *  says which share of that role's packs shows up as this one. Behaviour + values = the role's. */
+export const FUNGUS_ROLE: Record<string, EnemyType> = { f_qualle: 'hedgehog' };
+/** glow of the "spine" mesh on its own (the Nesselqualle's bubbles shine at night), 0 = only the sting flash */
+export const FUNGUS_SPINE_GLOW: Record<string, number> = { f_qualle: .45 };
+/** colour of the sting flash of the spines (default warm white) */
+export const FUNGUS_SPINE_FLASH: Record<string, [number, number, number]> = { f_qualle: [1, .62, .16] };
 /** spine bands of the Igelstäubling: indigo root, white, cyan tip */
 export const FUNGUS_SPINE_TEX = (() => {
   const H = 32, d = new Uint8Array(H * 4), cs = (h: number) => new THREE.Color(h);
   for (let j = 0; j < H; j++) { const t = (j + .5) / H, c = cs(t < .3 ? 0x2c2690 : t < .8 ? 0xb9b0e6 : 0x4fd8f0); d.set([c.r * 255, c.g * 255, c.b * 255, 255].map(Math.round), j * 4); }
   const tx = new THREE.DataTexture(d, 1, H, THREE.RGBAFormat); tx.colorSpace = THREE.SRGBColorSpace; tx.magFilter = THREE.LinearFilter; tx.needsUpdate = true; return tx;
 })();
+/** Nesselqualle bubbles: deep orange below, bright yellow-orange on top */
+const QUALLE_BUBBLE_TEX = (() => {
+  const H = 16, d = new Uint8Array(H * 4), a = [214, 62, 0], b = [255, 146, 16]; // sRGB bytes (the texture is sRGB)
+  for (let j = 0; j < H; j++) { const t = sst((j + .5) / H, .25, .9); d.set([0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * t)).concat(255), j * 4); }
+  const tx = new THREE.DataTexture(d, 1, H, THREE.RGBAFormat); tx.colorSpace = THREE.SRGBColorSpace; tx.magFilter = THREE.LinearFilter; tx.needsUpdate = true; return tx;
+})();
+export const FUNGUS_SPINE_TEXS: Record<string, THREE.Texture> = { f_qualle: QUALLE_BUBBLE_TEX };
 
 // ---------------- animation ----------------
 // Called from animals.ts animate() after the shared part (speed, one-shot triggers, blink, look). Rest pose = all bones
@@ -458,6 +558,7 @@ export function animFungus(a: Animal, I: AnimIn, F: FungusIn) {
     case 'f_toad': return ball(a, I);
     case 'f_sheep': return ram(a, I, F);
     case 'f_hedgehog': return crawler(a, I, F);
+    case 'f_qualle': return jelly(a, I, F);
     case 'f_stump': return stilts(a, I, F);
     default: return hopper(a, I, F);
   }
@@ -564,6 +665,41 @@ function crawler(a: Animal, I: AnimIn, F: FungusIn) {
   if (m.atk > 0) { const k = Math.sin((1 - m.atk) * Math.PI); b.head.scale.set(1 - .15 * k, 1 - .15 * k, 1 + .9 * k); a.body.position.z += .05 * k; }
   if (F.stun) { b.head.rotation.x += .35; b.head.rotation.z = Math.sin(now * WS * 4 + s) * .3; b.puff.rotation.z += Math.sin(now * WS * 3 + s) * .12; }
   if (m.hit > 0) { const k = m.hit * m.hit; b.torso.rotation.x -= .2 * k; b.puff.scale.y -= .15 * k; a.body.position.z -= .04 * k; }
+}
+
+/** Nesselqualle: the cap pulses like a swimming jelly (twice per stride while it walks), three tentacle legs step one
+ *  after another and curl, the arms drift as if under water; stinging (puff): the cap balloons, all tentacles flare out
+ *  and the bubbles flash; attack: both arms lash forward */
+const QL: [string, number][] = [['tb', -Math.PI / 2 - .15], ['tl', -2.8], ['tr', -.3]];
+const QA = new THREE.Vector3(), QQ = new THREE.Quaternion(), QX = new THREE.Vector3(1, 0, 0);
+/** bone pose = swing about x (forward / back) then lift about the tangent of azimuth az (+ = the tip rises outward) */
+function swingLift(o: THREE.Object3D, swing: number, lift: number, az: number) {
+  QA.set(-Math.sin(az), 0, Math.cos(az)); o.quaternion.setFromAxisAngle(QA, lift).multiply(QQ.setFromAxisAngle(QX, swing));
+}
+function jelly(a: Animal, I: AnimIn, F: FungusIn) {
+  const b = a.b, m = a.m, now = I.now, s = m.seed, { w, ph } = F, idle = 1 - w, pf = I.puff ?? 0, st = F.stun;
+  const pulse = Math.sin(now * WI * 6 + s) * idle + Math.sin(ph * 2 - .6) * w * .8;
+  b.puff.scale.set(1 + .05 * pulse, 1 - .1 * pulse, 1 + .05 * pulse);
+  b.puff.rotation.set(-.07 * w + Math.sin(ph + .9) * .07 * w + Math.sin(now * WI * 2 + s) * .05 * idle, m.look * .35 * idle, Math.sin(ph - .9) * .09 * w + Math.cos(now * WI + s) * .05 * idle);
+  b.torso.rotation.set(.06 * w, 0, Math.sin(ph) * .05 * w);
+  b.torso.scale.set(1 - .03 * pulse, 1 + .04 * pulse - .12 * pf, 1 - .03 * pulse);
+  a.body.position.y = (.5 + .5 * Math.sin(ph * 2 - 1.2)) * .025 * w + Math.max(0, pulse) * .008 * idle;
+  QL.forEach(([n, az], i) => {
+    const o = i * Math.PI * 2 / 3, sw = Math.sin(ph + o), lift = Math.max(0, Math.cos(ph + o));
+    let up = -sw * .55 * w, li = lift * .45 * w + Math.sin(now * WI * 3 + s + i * 2) * .05 * idle + .3 * pf, lo = -lift * .5 * w + Math.sin(ph + o - 1.3) * .2 * w + Math.sin(now * WI * 4 + s + i) * .08 * idle - .35 * pf;
+    if (st) { up = 0; li = -.2; lo = .25 + Math.sin(now * WS * 3 + s + i) * .1; }
+    swingLift(b[n], up, li, az); swingLift(b[n + '2'], 0, lo, az);
+  });
+  for (const sx of [-1, 1]) {
+    const n = sx < 0 ? 'al' : 'ar', az = Math.PI / 2 - sx * .7, ph2 = sx < 0 ? 0 : Math.PI;
+    let up = Math.sin(ph + ph2) * .3 * w - .15 * w + Math.sin(now * WI * 3 + s + sx) * .12 * idle - .5 * pf, li = .1 * w + Math.sin(now * WI * 2 + s + sx * 1.3) * .14 * idle + .45 * pf, lo = Math.sin(ph + ph2 - 1.1) * .35 * w + Math.sin(now * WI * 4 + s + sx * 2) * .25 * idle - .4 * pf;
+    if (m.atk > 0) { const k = Math.sin((1 - m.atk) * Math.PI), u = 1 - m.atk; up = up * (1 - k) - 1.3 * k; lo = lo * (1 - k) + (u < .5 ? .6 : -.9) * k; li *= 1 - k; }
+    if (st) { up = .1; li = -.35; lo = .2 + Math.sin(now * WS * 2 + s + sx) * .15; }
+    swingLift(b[n], up, li, az); swingLift(b[n + '2'], 0, lo, az);
+  }
+  if (m.atk > 0) { const k = Math.sin((1 - m.atk) * Math.PI); b.torso.rotation.x += .2 * k; b.puff.rotation.x += .15 * k; a.body.position.z += .06 * k; }
+  if (st) { const t = now * WS * 2 + s; b.puff.rotation.set(Math.cos(t) * .28 + .1, 0, Math.sin(t) * .3); b.puff.scale.set(1.04, .9, 1.04); b.torso.rotation.z = Math.sin(now * WS * 3 + s) * .12; a.body.position.y = -.025; }
+  if (m.hit > 0) { const k = m.hit * m.hit; b.puff.rotation.x -= .4 * k; b.torso.rotation.x -= .2 * k; b.puff.scale.y -= .15 * k; a.body.position.z -= .05 * k; }
 }
 
 /** Hüpfmorchel: the stalk is a spring (squashes on the ground, stretches in the air), the cone nods after it */

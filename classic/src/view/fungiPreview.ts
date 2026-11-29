@@ -21,14 +21,14 @@ const hemi = new THREE.HemisphereLight(0xd8d0e8, 0x2a2420, .5); scene.add(hemi);
 const groundMat = new THREE.MeshStandardMaterial({ color: 0x77726c, roughness: 1 });
 const ground = new THREE.Mesh(new THREE.CircleGeometry(14, 48), groundMat); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
-const ALL = ['f_raccoon', 'f_panda', 'f_toad', 'f_sheep', 'f_hedgehog', 'f_squirrel', 'f_boss', 'f_stump'];
-const ROLE: Record<string, string> = { f_raccoon: 'statt Waschbär', f_panda: 'statt Panda', f_toad: 'statt Kröte', f_sheep: 'statt Schaf', f_hedgehog: 'statt Igel', f_squirrel: 'statt Eichhörnchen', f_boss: 'Boss', f_stump: 'neu: Brecher' };
+const ALL = ['f_raccoon', 'f_panda', 'f_toad', 'f_sheep', 'f_hedgehog', 'f_qualle', 'f_squirrel', 'f_boss', 'f_stump'];
+const ROLE: Record<string, string> = { f_raccoon: 'statt Waschbär', f_panda: 'statt Panda', f_toad: 'statt Kröte', f_sheep: 'statt Schaf', f_hedgehog: 'statt Igel', f_qualle: 'statt Igel (Hälfte)', f_squirrel: 'statt Eichhörnchen', f_boss: 'Boss', f_stump: 'neu: Brecher' };
 const only = Q.get('only')?.split(',');
 const list = ALL.filter(k => !only || only.includes(k)).map(k => ({ k, a: makeAnimal(keyType(k), keyBoss(k), k), el: document.createElement('div') }));
 // the small ones in a grid, the big ones (boss, Stelzstumpf) get places of their own (right of the grid, on a phone below it)
 const isBig = (it: { k: string; a: { boss: boolean } }) => it.a.boss || it.k === 'f_stump';
 const tall = innerWidth < innerHeight, small = list.filter(it => !isBig(it)), bigs = list.filter(isBig), hasBoss = bigs.length > 0;
-const cols = Math.min(small.length || 1, +(Q.get('cols') || (tall ? 2 : 3))), sp = 1.5, rows = Math.ceil(small.length / cols);
+const cols = Math.min(small.length || 1, +(Q.get('cols') || (tall ? 2 : small.length > 6 ? 4 : 3))), sp = cols > 3 ? 2.05 : 1.5, rows = Math.ceil(small.length / cols);
 const nb = bigs.length, bsp = 2.2, W = (cols - 1) * sp, D = (rows - 1) * sp * 1.45, bx = hasBoss && !tall && small.length ? W / 2 + 2 + (nb - 1) * bsp / 2 : 0, bz = hasBoss && tall && small.length ? D / 2 + 2.3 : 0, ox = -bx / 2, oz = -bz / 2;
 list.forEach((it, i) => {
   const a = it.a, si = small.indexOf(it), bi = bigs.indexOf(it), row = Math.floor(si / cols); if (a.boss) a.g.scale.setScalar(2);
@@ -61,10 +61,10 @@ const pos = list.map(() => ({ x: 0, z: 0, sg: 0 }));
 function step(dt: number) {
   clock += dt; const lt = clock - t0;
   list.forEach((it, i) => {
-    const a = it.a, P = pos[i], k = it.k, toad = k === 'f_toad';
+    const a = it.a, P = pos[i], k = it.k, toad = k === 'f_toad', hog = a.type === 'hedgehog';
     const stump = k === 'f_stump', moving = anim === 'walk' || anim === 'run';
     if (stump && moving) P.sg = (P.sg + dt / 1.5) % 1; // Stelzstumpf: in surges like in the game (balancing enemies.stump.surge)
-    const speed = stump ? (moving ? .8 * surgeF(P.sg) : 0) : anim === 'walk' ? (k === 'f_sheep' ? 1.5 : k === 'f_hedgehog' ? 1.6 : 2) : anim === 'run' ? (k === 'f_sheep' ? 7 : 4.6) : 0;
+    const speed = stump ? (moving ? .8 * surgeF(P.sg) : 0) : anim === 'walk' ? (k === 'f_sheep' ? 1.5 : hog ? 1.6 : 2) : anim === 'run' ? (k === 'f_sheep' ? 7 : 4.6) : 0;
     P.z += speed * dt; a.g.position.copy(home[i]);
     if (anim === 'death') { animateDeath(a, lt % (DEATH_TIME + .8), clock); a.g.position.x = home[i].x; a.g.position.z = home[i].z; if (lt % (DEATH_TIME + .8) > DEATH_TIME) a.g.position.y = -5; return; }
     const cyc = lt % 1.2, hop = lt % 1.2 / 1.2, air = toad && speed > 0 ? (hop < .35 ? hop / .35 : 0) : 0;
@@ -73,10 +73,10 @@ function step(dt: number) {
       stun: anim === 'stun', flash: anim === 'hit' && cyc < .1, lunge: anim === 'attack' && cyc < .3 && !toad,
       air, tongue: toad && anim === 'attack' ? Math.max(0, Math.sin(Math.min(1, cyc / .5) * Math.PI)) * 1.2 : 0,
       windup: k === 'f_sheep' && anim === 'attack' ? Math.min(1, cyc / .8) : 0, charge: k === 'f_sheep' && anim === 'run',
-      puff: k === 'f_hedgehog' ? (anim === 'attack' ? (cyc < .15 ? cyc / .15 : Math.max(0, 1 - (cyc - .15))) : 0) : undefined,
+      puff: hog ? (anim === 'attack' ? (cyc < .15 ? cyc / .15 : Math.max(0, 1 - (cyc - .15))) : 0) : undefined,
       rear: a.boss && anim === 'attack' ? Math.min(1, cyc / .4) : 0, surge: stump ? P.sg : undefined,
     });
-    if (k === 'f_hedgehog' && a.b.puff) { const u = anim === 'attack' ? (cyc < .15 ? cyc / .15 : Math.max(0, 1 - (cyc - .15))) : 0; a.b.puff.scale.multiplyScalar(1 + .3 * u); }
+    if (hog && a.b.puff) { const u = anim === 'attack' ? (cyc < .15 ? cyc / .15 : Math.max(0, 1 - (cyc - .15))) : 0; a.b.puff.scale.multiplyScalar(1 + .3 * u); }
     if (toad) a.body.position.y += air > 0 ? Math.sin(air * Math.PI) * 1.1 : 0;
   });
 }
@@ -84,7 +84,7 @@ const frozen = Q.get('t');
 if (frozen) { const T = +frozen; for (let t = 0; t < T; t += 1 / 60) step(1 / 60); }
 
 const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .05, 80);
-let yaw = +(Q.get('yaw') ?? 0), pitch = +(Q.get('pitch') ?? (innerWidth < innerHeight ? .95 : .5)), dist = (only && list.length === 1 ? (list[0].a.boss ? 7 : list[0].k === 'f_stump' ? 8.5 : 3.4) : (tall ? Math.max(W + 2.5, (D + bz * 1.6 + 2) * .5) * 1.5 : Math.max((W + bx * 1.5 + 2) * .62, D + 2.4) * 1.5)) / +(Q.get('zoom') ?? 1), drag: { x: number; y: number } | null = null;
+let yaw = +(Q.get('yaw') ?? 0), pitch = +(Q.get('pitch') ?? (innerWidth < innerHeight ? .95 : .5)), dist = (only && list.length === 1 ? (list[0].a.boss ? 7 : list[0].k === 'f_stump' ? 8.5 : 3.4) : (tall ? Math.max(W + 2.5, (D + bz * 1.6 + 2) * .5) * 1.5 : Math.max((W + bx * 1.5 + 2) * (small.length > 6 ? .72 : .62), D + 2.4) * 1.5)) / +(Q.get('zoom') ?? 1), drag: { x: number; y: number } | null = null;
 addEventListener('pointerdown', e => { if ((e.target as HTMLElement).tagName !== 'BUTTON') drag = { x: e.clientX, y: e.clientY }; });
 addEventListener('pointermove', e => { if (!drag) return; yaw -= (e.clientX - drag.x) * .008; pitch = Math.min(1.45, Math.max(.05, pitch + (e.clientY - drag.y) * .006)); drag = { x: e.clientX, y: e.clientY }; });
 addEventListener('pointerup', () => drag = null);

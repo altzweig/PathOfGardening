@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { EnemyType } from '../config';
 import { outlineU } from './outline';
-import { FUNGI, FUNGUS_EYE, FUNGUS_GAIT, FUNGUS_SPINE_TEX, FUNGUS_GLOW, WHITE_TEX, animFungus, deathFungus, type RigLike } from './fungi';
+import { FUNGI, FUNGUS_EYE, FUNGUS_GAIT, FUNGUS_GLOW, FUNGUS_ROLE, FUNGUS_SPINE_FLASH, FUNGUS_SPINE_GLOW, FUNGUS_SPINE_TEX, FUNGUS_SPINE_TEXS, WHITE_TEX, animFungus, deathFungus, type RigLike } from './fungi';
 
 type V3 = [number, number, number];
 type RGB = [number, number, number];
@@ -467,13 +467,29 @@ for (const k in FUNGI) BUILD[k] = R => FUNGI[k](R as unknown as RigLike);
 // ---------------- look: animals or fungus beings (28.11.2026) ----------------
 // The simulation only knows the six enemy ROLES (EnemyType). What is drawn for a role is the species KEY:
 // 'raccoon' ... 'boss' = the animals, 'f_raccoon' ... 'f_boss' = the Pilzwesen (fungi.ts). balancing.yaml enemies.look.
+// 29.11.2026: a role can have more than one Pilzwesen (fungi.ts FUNGUS_ROLE, e.g. f_qualle = hedgehog). balancing.yaml
+// enemies.variants gives the share of that role's enemies drawn as the extra being; chosen from the enemy id in blocks of
+// 4 ids (a pack spawns with neighbouring ids, so it mostly comes as one kind), the same on every coop client.
 let LOOK: 'animals' | 'fungi' = 'animals';
-export function setEnemyLook(l?: string) { LOOK = l === 'fungi' ? 'fungi' : 'animals'; }
+let VARIANTS: { key: string; role: EnemyType; share: number }[] = [];
+export function setEnemyLook(l?: string, variants?: Record<string, number>) {
+  LOOK = l === 'fungi' ? 'fungi' : 'animals';
+  VARIANTS = Object.entries(variants ?? {}).filter(([k, v]) => FUNGUS_ROLE[k] && v > 0).map(([key, share]) => ({ key, role: FUNGUS_ROLE[key], share }));
+}
 export const enemyLook = () => LOOK;
-export function animalKey(type: EnemyType, boss = false) { const k = boss ? 'boss' : type; return LOOK === 'fungi' || type === 'stump' ? 'f_' + k : k; } // 29.11.2026 the Stelzstumpf has no animal look
+/** species keys of the extra Pilzwesen in play (shader warm-up) */
+export const variantKeys = () => LOOK === 'fungi' ? VARIANTS.map(v => v.key) : [];
+export function animalKey(type: EnemyType, boss = false, id?: number) {
+  const k = boss ? 'boss' : type; if (LOOK !== 'fungi') return type === 'stump' ? 'f_' + k : k; // 29.11.2026 the Stelzstumpf has no animal look
+  if (id !== undefined && !boss && VARIANTS.length) {
+    const h = Math.sin(Math.floor(id / 4) * 12.9898 + 4.1) * 43758.5453; let u = h - Math.floor(h);
+    for (const V of VARIANTS) if (V.role === type) { if (u < V.share) return V.key; u -= V.share; }
+  }
+  return 'f_' + k;
+}
 export const isFungus = (key: string) => key.startsWith('f_');
 export const keyBoss = (key: string) => key.endsWith('boss');
-export const keyType = (key: string) => { const k = key.replace(/^f_/, ''); return (k === 'boss' ? 'raccoon' : k) as EnemyType; };
+export const keyType = (key: string) => { if (FUNGUS_ROLE[key]) return FUNGUS_ROLE[key]; const k = key.replace(/^f_/, ''); return (k === 'boss' ? 'raccoon' : k) as EnemyType; };
 export const eyeColor = (key: string) => FUNGUS_EYE[key] ?? ANIMAL_EYE[keyType(key)];
 /** stride / reference speed of a species (herd.ts) */
 export const gaitOf = (key: string): { stride: number; ref: number } => FUNGUS_GAIT[key] ?? GAIT[keyType(key)];
@@ -524,7 +540,11 @@ export function setRim(a: Animal, ink: number, rim: number) { const u = a.mat.us
 
 /** fungus skin: a little wet */
 const FUNGUS_ROUGH = .62;
-export const spineTex = (key: string) => FUNGUS_GLOW[key] !== undefined ? WHITE_TEX : isFungus(key) ? FUNGUS_SPINE_TEX : SPINE_TEX;
+export const spineTex = (key: string) => FUNGUS_SPINE_TEXS[key] ?? (FUNGUS_GLOW[key] !== undefined ? WHITE_TEX : isFungus(key) ? FUNGUS_SPINE_TEX : SPINE_TEX);
+/** the spines' own glow (0 = only the hedgehog flash) */
+export const spineGlow = (key: string) => FUNGUS_SPINE_GLOW[key] ?? 0;
+/** sting flash colour of the spines */
+export const spineFlash = (key: string): [number, number, number] => FUNGUS_SPINE_FLASH[key] ?? [1, .94, .75];
 /** toad tongue pink, Hüpfbovist: a pale lilac hypha thread */
 const tongueMat = (fungus: boolean) => fungus ? new THREE.MeshStandardMaterial({ color: 0xf0dcff, emissive: 0xb060ff, emissiveIntensity: .8, roughness: .3 }) : new THREE.MeshStandardMaterial({ color: 0xff6a8a, emissive: 0xff3060, emissiveIntensity: .8, roughness: .3 });
 export const ANIMAL_EYE: Record<EnemyType, number> = { raccoon: 0x5fb4ff, panda: 0xff8a26, toad: 0xffc83a, sheep: 0xe8e2cc, hedgehog: 0xffc04a, squirrel: 0xffe070, stump: 0xffe15a };
@@ -564,7 +584,9 @@ export function makeAnimal(type: EnemyType, boss = false, key = animalKey(type, 
   const a: Animal = { type, boss, key, fungus, g, body, mesh, b, mat, eyeMat: em, eyes, carry: new THREE.Group(), h: T.h, w: T.w,
     m: { ph: Math.random() * 6, spd: 0, px: 0, pz: 0, yaw: 0, yawV: 0, tail: 0, tailV: 0, look: 0, lookT: 0, lookTo: 0, blinkT: 1 + Math.random() * 3, earT: Math.random() * 3, earS: 0, hit: 0, atk: 0, grab: 0, seed: Math.random() * 100, flash: false, lunge: false, carry: 0, init: false } };
   body.add(a.carry);
-  if (T.spines) { const gl = FUNGUS_GLOW[key]; a.spineMat = new THREE.MeshStandardMaterial({ map: spineTex(key), vertexColors: true, roughness: .7, emissive: gl ?? 0xfff0c0, emissiveIntensity: gl !== undefined ? 1 : 0 }); a.spines = new THREE.Mesh(T.spines, a.spineMat); a.spines.castShadow = false; b.puff.add(a.spines); } // Stelzstumpf: glowing caps
+  if (T.spines) { const gl = FUNGUS_GLOW[key], sg = spineGlow(key); a.spineMat = sg // Nesselqualle: the bubbles shine in their own colour
+    ? new THREE.MeshStandardMaterial({ map: spineTex(key), vertexColors: true, roughness: .35, emissive: 0xffffff, emissiveMap: spineTex(key), emissiveIntensity: sg })
+    : new THREE.MeshStandardMaterial({ map: spineTex(key), vertexColors: true, roughness: .7, emissive: gl ?? 0xfff0c0, emissiveIntensity: gl !== undefined ? 1 : 0 }); a.spines = new THREE.Mesh(T.spines, a.spineMat); a.spines.castShadow = false; b.puff.add(a.spines); } // Stelzstumpf: glowing caps
   if (type === 'toad') { // sticky tongue out of the mouth (scale.z = length)
     const tongue = new THREE.Group(); tongue.position.set(0, -.03, .15); b.head.add(tongue);
     const tm = tongueMat(fungus);
@@ -636,7 +658,7 @@ export function animate(a: Animal, I: AnimIn) {
   const stun = !!I.stun, sp = m.spd, w = clamp(sp / (G.ref * .5), 0, 1), run = a.type === 'hedgehog' ? 0 : sst(sp, G.ref * 1.05, G.ref * 1.9);
   const s = m.seed, breathe = Math.sin(now * (stun ? 1.4 : 2.3) + s);
   if (a.fungus) { // Pilzwesen: own motion (fungi.ts), same inputs
-    const F = FUNGUS_GAIT[a.key], fw = clamp(sp / (F.ref * .5), 0, 1), fr = a.key === 'f_hedgehog' ? 0 : sst(sp, F.ref * 1.05, F.ref * 1.9);
+    const F = FUNGUS_GAIT[a.key], fw = clamp(sp / (F.ref * .5), 0, 1), fr = a.type === 'hedgehog' ? 0 : sst(sp, F.ref * 1.05, F.ref * 1.9);
     m.ph += (sp <= F.ref ? sp / F.stride : F.ref / F.stride * (1 + .25 * fr)) * Math.PI * 2 * dt;
     if (I.surge !== undefined) m.ph = I.surge * Math.PI * 2; // Stelzstumpf: the legs follow the surge of the simulation
     a.body.position.set(0, 0, 0); a.body.rotation.set(0, 0, 0); for (const k in b) b[k].rotation.set(0, 0, 0);

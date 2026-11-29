@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { EnemyType } from '../config';
 import { outlineU } from './outline';
 import { FUNGUS_GLOW } from './fungi';
-import { SHADOW_LAYER, bakeAnimal, eyeColor, gaitOf, isFungus, keyType, spineTex, template, type AnimIn, type Baked, type Clip } from './animals';
+import { SHADOW_LAYER, bakeAnimal, eyeColor, gaitOf, isFungus, keyType, spineFlash, spineGlow, spineTex, template, type AnimIn, type Baked, type Clip } from './animals';
 
 const CAP: Record<string, number> = { boss: 8, f_boss: 8 };
 const DEFAULT_CAP = 320;
@@ -48,12 +48,14 @@ function bodyMat(tex: THREE.Texture, map: THREE.Texture, toad: boolean, fungus =
   mat.customProgramCacheKey = () => 'herdBody' + (toad ? 't' : '');
   return mat;
 }
-function spineMat(tex: THREE.Texture, map: THREE.Texture, glow?: number) {
-  const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: .7, emissive: glow ?? 0 }); // 29.11.2026 glow: Stelzstumpf caps shine a little
+/** emissive = the spines glow in one colour (29.11.2026 Stelzstumpf caps), glow = they shine in their own texture colour
+ *  (29.11.2026 Nesselqualle bubbles); both on top of the sting flash */
+function spineMat(tex: THREE.Texture, map: THREE.Texture, emissive?: number, glow = 0) {
+  const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: glow ? .35 : .7, emissive: emissive ?? 0 });
   mat.onBeforeCompile = sh => {
-    skinShader(sh, tex);
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying vec4 vEmis; varying vec4 vRim;\nvoid main() {')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vEmis.rgb;');
+    skinShader(sh, tex); sh.uniforms.uGlow = { value: glow };
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying vec4 vEmis; varying vec4 vRim; uniform float uGlow;\nvoid main() {')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vEmis.rgb + diffuseColor.rgb * uGlow;');
   };
   mat.customProgramCacheKey = () => 'herdSpines'; // (emissive is a uniform: same program with or without glow)
   return mat;
@@ -89,11 +91,11 @@ interface Part { mesh: THREE.InstancedMesh; emis?: THREE.InstancedBufferAttribut
 class Species {
   B: Baked; cap: number; n = 0;
   matrix: THREE.InstancedBufferAttribute; iA: THREE.InstancedBufferAttribute; iB: THREE.InstancedBufferAttribute; iEmis: THREE.InstancedBufferAttribute; iRim: THREE.InstancedBufferAttribute;
-  eyeCol: THREE.InstancedBufferAttribute; spineEm?: THREE.InstancedBufferAttribute;
+  eyeCol: THREE.InstancedBufferAttribute; spineEm?: THREE.InstancedBufferAttribute; flash: [number, number, number];
   parts: Part[] = [];
   constructor(public key: string, scene: THREE.Object3D, puffScale: number) {
     const type = keyType(key), T = template(key);
-    this.B = bakeAnimal(key, puffScale); this.cap = CAP[key] ?? DEFAULT_CAP;
+    this.B = bakeAnimal(key, puffScale); this.cap = CAP[key] ?? DEFAULT_CAP; this.flash = spineFlash(key);
     const N = this.cap, attr = (k: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * k), k); a.setUsage(THREE.DynamicDrawUsage); return a; };
     this.matrix = attr(16); this.iA = attr(4); this.iB = attr(4); this.iEmis = attr(4); this.iRim = attr(4); this.eyeCol = attr(4);
     const add = (geo: THREE.BufferGeometry, mat: THREE.Material, emis = this.iEmis, shadow = false) => {
@@ -105,7 +107,7 @@ class Species {
     add(withBone(T.geo), bodyMat(this.B.tex, T.tex, type === 'toad', isFungus(key)));
     const eb = this.B.bi.eyes, ep = this.B.pivots[eb];
     add(withBone(T.eyes, eb, ep as number[]), eyeMat(this.B.tex, eyeColor(key), ep[1]), this.eyeCol);
-    if (T.spines) { this.spineEm = attr(4); const pb = this.B.bi.puff; add(withBone(T.spines, pb, this.B.pivots[pb] as number[]), spineMat(this.B.tex, spineTex(key), FUNGUS_GLOW[key]), this.spineEm); }
+    if (T.spines) { this.spineEm = attr(4); const pb = this.B.bi.puff; add(withBone(T.spines, pb, this.B.pivots[pb] as number[]), spineMat(this.B.tex, spineTex(key), FUNGUS_GLOW[key], spineGlow(key)), this.spineEm); }
     add(withBone(T.shadow), new THREE.MeshBasicMaterial({ color: 0 }), this.iEmis, true);
   }
   begin() { this.n = 0; }
@@ -200,7 +202,7 @@ export class Herd {
     const e = it.mat.emissive; E[i * 4] = e.r; E[i * 4 + 1] = e.g; E[i * 4 + 2] = e.b; E[i * 4 + 3] = it.mat.transparent ? it.mat.opacity : 1;
     const r = it.mat.userData.rim; Rm[i * 4] = r.uInk.value.r; Rm[i * 4 + 1] = r.uInk.value.g; Rm[i * 4 + 2] = r.uInk.value.b; Rm[i * 4 + 3] = r.uRim.value;
     const c = it.eyeMat.color; Ec[i * 4] = c.r; Ec[i * 4 + 1] = c.g; Ec[i * 4 + 2] = c.b; Ec[i * 4 + 3] = 1;
-    if (s.spineEm) { const k = it.spineMat?.emissiveIntensity ?? 0, S = s.spineEm.array as Float32Array; S[i * 4] = k; S[i * 4 + 1] = k * .94; S[i * 4 + 2] = k * .75; S[i * 4 + 3] = 1; }
+    if (s.spineEm) { const k = it.spineMat?.emissiveIntensity ?? 0, S = s.spineEm.array as Float32Array; S[i * 4] = k * s.flash[0]; S[i * 4 + 1] = k * s.flash[1]; S[i * 4 + 2] = k * s.flash[2]; S[i * 4 + 3] = 1; }
     if (it.tongue) this.placeTongue(s.B, st, it.tongue);
   }
   /** toad tongue at the baked head bone (frame A) */

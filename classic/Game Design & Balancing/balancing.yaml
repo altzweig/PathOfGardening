@@ -705,6 +705,10 @@ enemies:
   # squirrel = Hüpfmorchel, Boss = Der Hallimasch. Vorschau: /classic/pilzwesen.html. Zurück zu den Tieren: look: animals
   # 29.11.2026: dazu als eigene Rolle der Stelzstumpf (stump, siehe unten), den es nur als Pilzwesen gibt.
   look: fungi
+  # 29.11.2026 (Basti): weitere Pilzwesen in einer vorhandenen Rolle, Verhalten und Werte = die der Rolle. Zahl = Anteil der Gegner
+  # dieser Rolle, die so aussehen (in Blöcken nach Gegner-Nummer, eine Gruppe kommt meist als eine Art). 0 = aus.
+  variants:
+    f_qualle: 0.5          # Nesselqualle in der Igel-Rolle (Gruppe, nesselt im Takt = Aufplustern/Stachelschaden), Rest bleibt Igelstäubling
   aggroRadius: 5           # m, ab hier greifen Gegner Spieler statt Felder an
   maxAlive: 117            # 25.11.2026 Basti: +50 % (78 -> 117) wie die Gegneranzahl. Obergrenze gleichzeitig (x Koop-Anzahl-Faktor); 17.11.2026 60 -> 78 (+30 % wie die Gegneranzahl)
   # 17.11.2026: Schaden aller Tiere und des Bosses x2 (Nahkampf, Gift, Stacheln, Rammen, Boss-Nahkampf, Boss-Bomben)

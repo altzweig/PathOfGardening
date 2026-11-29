@@ -1549,3 +1549,12 @@ body[data-input=touch] #tut.nearBtn.on{transform:translate(0,-50%)}
 @media (min-width:700px){.tutFlow{flex-wrap:nowrap}}
 #tut.mid.card{box-sizing:border-box}
 @media (orientation:landscape){body[data-input=touch] #tut.rsm:not(.card):not(.nearBtn){top:calc(env(safe-area-inset-top,0px) + 56px)}}
+
+/* Offline-App 29.11.2026: download badge in the main menu, Koop switched off without internet, build line in Credits */
+#offBadge{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:#0b0f14b3;border:1px solid #e3b96455;color:#e9ddc2;font:700 14px var(--f-body,system-ui);pointer-events:none;z-index:3}
+#offBadge svg{width:20px;height:20px}
+#offBadge.dl svg{animation:offDl 1.2s ease-in-out infinite}
+#offBadge.ok{color:#9fd98a;border-color:#9fd98a55;padding:5px 7px}
+@keyframes offDl{50%{transform:translateY(3px)}}
+.mi.offline{opacity:.35;pointer-events:none;text-decoration:line-through}
+#credView .credBuild{font-size:13px;opacity:.7;margin:0 0 10px;letter-spacing:.04em}

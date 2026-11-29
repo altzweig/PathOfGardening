@@ -1,0 +1,29 @@
+PathOfGardening (Classic) - Offline-Paket
+==========================================
+
+Das Spiel braucht einen kleinen lokalen Webserver (Doppelklick auf index.html geht nicht,
+weil Browser Spieldateien von file:// blockieren). Der Server ist hier schon dabei:
+
+Windows:      "Start (Windows).bat" doppelklicken. Der Browser oeffnet http://localhost:8080/
+              Das schwarze Fenster offen lassen, schliessen = Spiel-Server aus.
+Mac / Linux:  start-mac-linux.sh ausfuehren (braucht python3).
+
+Kein Internet noetig. Koop ist ohne Internet ausgegraut. Spielstaende liegen im Browser.
+
+Handy (Android / iPhone)
+------------------------
+Am einfachsten ohne dieses Paket:
+ 1. https://altzweig.github.io/PathOfGardening/classic/ im Browser oeffnen
+    (Android: Chrome, iPhone: Safari).
+ 2. Warten, bis unten rechts im Menue die Wolke mit Haken erscheint
+    (vorher zeigt dort ein Pfeil den Download in Prozent).
+ 3. Zum Startbildschirm hinzufuegen:
+    Android/Chrome: Menue (drei Punkte) > "App installieren" bzw. "Zum Startbildschirm".
+    iPhone/Safari:  Teilen-Knopf > "Zum Home-Bildschirm".
+ 4. Die App einmal vom Startbildschirm oeffnen (iPhone laedt dort einmal neu, wieder auf den Haken warten).
+ 5. Danach geht es im Flugmodus.
+
+Android ginge auch mit diesem Paket: Ordner "spiel" aufs Handy kopieren und mit einer
+Webserver-App (z. B. "Simple HTTP Server") ausliefern, dann http://localhost:PORT/ oeffnen.
+
+Version: steht in Optionen > Credits ganz oben (Build-Nummer).

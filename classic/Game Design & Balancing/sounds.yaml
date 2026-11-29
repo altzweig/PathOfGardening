@@ -169,6 +169,7 @@ research:
   ready:  { synth: ideaReady, svol: 1.0, gap: 1 }       # Idee an der Werkbank fertig
   pickup: { synth: ideaClaim, svol: 0.8, gap: 0.5 }     # fertige Idee abgeholt
   seed:   { synth: seedFound, svol: 1.0, gap: 0.5 }     # 26.11.2026 Samen an der Truhe gefunden: neuer Baum offen
+  place:  { synth: wallPlace, svol: 1.0, gap: 0.2 }     # 29.11.2026 erforschtes Feld mit dem Bauen-Knopf gesetzt
 
 chest:
   # 26.11.2026 Tiere greifen die Truhe an (prozedural)

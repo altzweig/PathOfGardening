@@ -14,6 +14,9 @@ export class Input {
   onCheat: () => void = () => {};
   /** 25.11.2026 Werkbank-Techtree: the tree key opens / closes the panel (also while the input is off, i.e. with the panel open) */
   onTree: () => void = () => {};
+  /** 29.11.2026 Produktion key (panel) and Bauen key (ghost of a researched field: show / set) */
+  onProd: () => void = () => {};
+  onBuild: () => void = () => {};
   /** Alt: show the key of every slot on the weapon bar (default off) */
   onKeysToggle: () => void = () => {};
   /** set while the controls page waits for a new key: the next key press goes there instead of the game */
@@ -62,6 +65,8 @@ export class Input {
       else if (a === 'berry' && this.enabled) this.berry++; // shotgun: next berry
       else if (a === 'cheat') this.onCheat();
       else if (a === 'tree') this.onTree();
+      else if (a === 'prod') this.onProd();
+      else if (a === 'build') this.onBuild();
       else { const i = SLOT_ACTS.indexOf(a); if (i >= 0 && this.enabled) { this.pick++; this.pickS = i; this.used.pick[i]++; } }
     });
     addEventListener('keyup', e => {

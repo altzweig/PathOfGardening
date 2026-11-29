@@ -85,6 +85,13 @@ export class TechTree {
   onFinish: () => void = () => {};
   onClose: () => void = () => {};
   onOpen: () => void = () => {};
+  /** 29.11.2026 (Basti) Techtree and Produktion (Dünger, Myzellenbatterie) are two windows with a button each */
+  mode: 'tech' | 'prod' = 'tech'; private want: 'tech' | 'prod' | null = null;
+  /** opens the panel as techtree or as production window */
+  openAs(m: 'tech' | 'prod') { this.want = m; this.onOpen(); }
+  /** switch the open panel to the other window (key of the other one pressed) */
+  setMode(m: 'tech' | 'prod') { if (this.mode === m) return; this.mode = m; this.key = ''; this.tabPicked = false; if (m === 'tech') this.tab = ''; this.scroll.scrollLeft = 0; this.scroll.scrollTop = 0; this.wantFront = true; }
+  private prBtn: HTMLButtonElement;
   private root: HTMLElement; private panel: HTMLElement; private scroll: HTMLElement; private canvas: HTMLElement; private pop: HTMLElement; private tabs: HTMLElement; private speed: HTMLButtonElement;
   /** 29.11.2026 Myzellenbatterie in the header (made at the bench, costs Myzel once) */
   private bat: HTMLButtonElement;
@@ -116,7 +123,11 @@ export class TechTree {
     this.btn = document.createElement('button'); this.btn.className = 'ibtn'; this.btn.id = 'rsBtn'; this.btn.hidden = true; this.btn.setAttribute('aria-label', 'Techtree');
     this.btn.innerHTML = mini('bulb');
     const pause = $('#pauseBtn'); pause.parentElement!.insertBefore(this.btn, pause);
-    this.btn.addEventListener('click', () => this.onOpen());
+    this.btn.addEventListener('click', () => this.openAs('tech'));
+    // 29.11.2026 Produktion: own button next to the techtree one
+    this.prBtn = document.createElement('button'); this.prBtn.className = 'ibtn'; this.prBtn.id = 'prBtn'; this.prBtn.hidden = true; this.prBtn.setAttribute('aria-label', 'Produktion');
+    this.prBtn.innerHTML = mini('fert'); pause.parentElement!.insertBefore(this.prBtn, this.btn);
+    this.prBtn.addEventListener('click', () => this.openAs('prod'));
     this.root.querySelector('.rtClose')!.addEventListener('click', () => { if (this.ro === 1) this.onClose(); });
     this.root.addEventListener('click', e => { if (e.target === this.root && this.ro === 1) this.onClose(); }); // click on the dark backdrop
     // tabs: one small tree per fruit
@@ -179,7 +190,7 @@ export class TechTree {
   private lastSnap: Snap | null = null;
   /** 29.11.2026 the team has the Myzel for a battery (or the one in work is paid already) */
   private batOk(cfg: Balancing, s: Snap | null) { return !!s && (!!s.rs?.[8] || (s.my ?? 0) >= (cfg.mycel?.battery?.cost ?? 0)); }
-  reset() { this.key = ''; this.popKey = ''; this.ro = 0; this.tab = ''; this.tabPicked = false; this.root.hidden = true; this.pop.hidden = true; this.btn.hidden = true; document.body.classList.remove('rsMode', 'rsOpen'); }
+  reset() { this.key = ''; this.popKey = ''; this.ro = 0; this.tab = ''; this.tabPicked = false; this.root.hidden = true; this.pop.hidden = true; this.btn.hidden = true; this.prBtn.hidden = true; this.want = null; this.mode = 'tech'; document.body.classList.remove('rsMode', 'rsOpen'); }
 
   private deny(b: HTMLElement) { b.classList.remove('deny'); void b.offsetWidth; b.classList.add('deny'); }
   private finish() { if (this.finishSent) return; this.finishSent = true; this.pop.querySelector('.rpGo')?.classList.add('done'); this.onFinish(); }
@@ -190,8 +201,9 @@ export class TechTree {
   /** tab to show when the panel opens: the tree of the idea in work, else the first open tree with something to choose */
   private pickTab(cfg: Balancing, st: RS) {
     const T = this.trees(cfg), ns = rNodes(cfg), cur = ns.find(n => n.id === st.cur && !isRepeat(n));
+    if (this.mode === 'prod') return FERT;
     if (cur) return cur.tree ?? T[0].id;
-    if (this.tab && (this.tab === FERT || T.some(t => t.id === this.tab))) return this.tab;
+    if (this.tab && T.some(t => t.id === this.tab)) return this.tab;
     const av = T.find(t => ns.some(n => this.inTree(n, t.id) && n.kind !== 'upgrade' && nodeAvailable(cfg, st, n.id))) ?? T.find(t => ns.some(n => this.inTree(n, t.id) && nodeAvailable(cfg, st, n.id)));
     return (av ?? T[0]).id;
   }
@@ -204,12 +216,18 @@ export class TechTree {
     const ro = (pr?.ro ?? 0) as number, was = this.ro; this.ro = ro;
     const st = rsFromSnap(cfg, s);
     document.body.classList.toggle('rsOpen', ro > 0);
-    this.btn.hidden = !(ro === 0 && s.ph === 'play' && !!pr && pr.pc < 0);
+    const showBtn = ro === 0 && s.ph === 'play' && !!pr && pr.pc < 0, hasProd = fertMode(cfg) || rNodes(cfg).some(n => n.kind === 'battery');
+    this.btn.hidden = !showBtn; this.prBtn.hidden = !showBtn || !hasProd;
     this.btn.classList.toggle('ready', st.ready);
+    if (showBtn && hasProd) { const T0 = cfg.research!.trees ?? []; this.prBtn.classList.toggle('avail', !st.fertT && T0.some(t => fertRecipe(cfg, t.id).length && fertLv(st, t.id) < fertMax(cfg) && fertAfford(cfg, st.stock, t.id))); }
     if (ro === 0) { this.root.hidden = true; this.pop.hidden = true; this.finishSent = false; this.tabPicked = false; return; }
-    const hintTab = this.hint?.startsWith('fert:') && fertMode(cfg) ? FERT : this.hint?.startsWith('node:') ? rNodes(cfg).find(n => n.id === this.hint!.slice(5))?.tree ?? null : null;
-    if (hintTab && !this.tabPicked && this.tab !== hintTab) { this.tab = hintTab; this.tabPicked = true; this.key = ''; this.wantFront = true; this.scroll.scrollLeft = 0; this.scroll.scrollTop = 0; } // 29.11.2026 tutorial: open where it points
-    else if (was === 0 && pr?.rf && fertMode(cfg)) { this.tab = FERT; this.tabPicked = true; this.key = ''; this.scroll.scrollLeft = 0; this.scroll.scrollTop = 0; } // 27.11.2026 opened at the Kompostierer
+    if (was === 0) { this.mode = pr?.rf && fertMode(cfg) ? 'prod' : this.want ?? 'tech'; this.want = null; this.key = ''; } // 27.11.2026 opened at the Kompostierer: production
+    if ((this.hint === 'bat' || this.hint?.startsWith('fert:')) && this.mode !== 'prod') this.setMode('prod'); // 29.11.2026 tutorial points into the other window
+    else if (this.hint?.startsWith('node:') && this.mode !== 'tech') this.setMode('tech');
+    this.root.classList.toggle('prod', this.mode === 'prod');
+    const hintTab = this.mode === 'prod' ? null : this.hint?.startsWith('node:') ? rNodes(cfg).find(n => n.id === this.hint!.slice(5))?.tree ?? null : null;
+    if (this.mode === 'prod') { if (this.tab !== FERT) { this.tab = FERT; this.tabPicked = true; this.key = ''; this.scroll.scrollLeft = 0; this.scroll.scrollTop = 0; } }
+    else if (hintTab && !this.tabPicked && this.tab !== hintTab) { this.tab = hintTab; this.tabPicked = true; this.key = ''; this.wantFront = true; this.scroll.scrollLeft = 0; this.scroll.scrollTop = 0; } // 29.11.2026 tutorial: open where it points
     else if (was === 0) { this.wantFront = true; this.tab = this.pickTab(cfg, st); this.key = ''; }
     else if (!this.tabPicked) { const t = this.pickTab(cfg, st); if (t !== this.tab) { this.tab = t; this.key = ''; this.wantFront = true; } } // follows the idea in work until the player picks a tab
     this.root.hidden = false;
@@ -217,7 +235,7 @@ export class TechTree {
     // panel structure (rebuilt only when the tree state, the tab or the screen size changes)
     const L = this.layout(cfg);
     (st as any).seedIdx = s.rs?.[6] ?? -1;
-    const key = `${L.key}|${this.tab}|${(s.rd ?? []).join('')}|${st.cur}|${st.ready ? 1 : 0}|${st.speedLv}|${st.n}|${(s.rt ?? []).join(',')}|${s.rs?.[6] ?? -1}|${s.lv}|${(s.sm ?? []).join(',')}|${(s.fe ?? []).join(',')}|${s.rs?.[8] ?? 0}|${this.batOk(cfg, s) ? 1 : 0}`;
+    const key = `${L.key}|${this.mode}|${this.tab}|${(s.rd ?? []).join('')}|${st.cur}|${st.ready ? 1 : 0}|${st.speedLv}|${st.n}|${(s.rt ?? []).join(',')}|${s.rs?.[6] ?? -1}|${s.lv}|${(s.sm ?? []).join(',')}|${(s.fe ?? []).join(',')}|${s.rs?.[8] ?? 0}|${this.batOk(cfg, s) ? 1 : 0}`;
     if (key !== this.key) { const sl = this.scroll.scrollLeft, sy = this.scroll.scrollTop; this.key = key; this.build(cfg, st, L); this.scroll.scrollLeft = sl; this.scroll.scrollTop = sy; }
     // progress of every node (another player may be hammering while this one looks)
     const ns = rNodes(cfg);
@@ -265,12 +283,15 @@ export class TechTree {
   private build(cfg: Balancing, st: RS, L: ReturnType<TechTree['layout']>) {
     this.lay = L;
     const all = rNodes(cfg), NR = cfg.names.research ?? {}, R = cfg.research!, T = this.trees(cfg);
-    this.root.querySelector('.rtTitle')!.textContent = NR.title ?? '';
+    const PROD = this.mode === 'prod';
+    this.root.querySelector('.rtTitle')!.textContent = (PROD ? NR.prod : NR.title) ?? '';
+    this.root.querySelector('.rtHi')!.innerHTML = mini(PROD ? 'fert' : 'bulb');
+    this.tabs.hidden = PROD;
     this.panel.style.setProperty('--n', L.N + 'px'); this.panel.style.setProperty('--u', L.U + 'px'); this.panel.style.setProperty('--head', L.head + 'px');
     this.panel.classList.toggle('small', L.small);
     // ---- tabs ----
-    const FM = fertMode(cfg), fertTab = FM ? `<button class="rtTab rtTabFert${this.tab === FERT ? ' sel' : ''}${(cfg.research!.trees ?? []).some(t => fertRecipe(cfg, t.id).length && fertLv(st, t.id) < fertMax(cfg) && fertAfford(cfg, st.stock, t.id)) ? ' avail' : ''}" data-t="${FERT}" role="tab" aria-selected="${this.tab === FERT}" aria-label="${esc(NR.fert ?? 'Dünger')}"><span class="rtTabIc">${mini('fert')}</span><small>${esc(NR.fert ?? '')}</small></button>` : '';
-    this.tabs.innerHTML = fertTab + T.map(t => {
+    const FM = fertMode(cfg); // 29.11.2026 the fertilizer cards moved into the production window (own button)
+    this.tabs.innerHTML = T.map(t => {
       const tn = all.filter(n => this.inTree(n, t.id)), open = treeOpen(cfg, st, t.id), seedT = !open && seedMode(cfg) && (cfg.research!.trees ?? []).findIndex(x => x.id === t.id) === (st as any).seedIdx;
       const cur = tn.some(n => n.id === st.cur), av = open && tn.some(n => nodeAvailable(cfg, st, n.id) && n.id !== st.cur);
       const done = tn.filter(n => nodeDone(cfg, st, n.id)).length;
@@ -282,7 +303,7 @@ export class TechTree {
     const selTab = this.tabs.querySelector<HTMLElement>('.rtTab.sel'); if (selTab) { const tb = this.tabs, x = selTab.offsetLeft; if (x < tb.scrollLeft || x + selTab.offsetWidth > tb.scrollLeft + tb.clientWidth) tb.scrollLeft = x - 8; }
     // ---- Forschungstempo (header) ----
     const sp = all.find(n => n.kind === 'speed'), spi = sp ? all.indexOf(sp) : -1;
-    if (sp) {
+    if (sp && !PROD) {
       const s0 = this.state(cfg, st, sp), tempo = Math.pow(1 + R.speedPerLevel, st.speedLv);
       this.speed.hidden = false; this.speed.dataset.i = String(spi); this.speed.className = `rtSpeed rtNode2 ${s0}`;
       this.speed.dataset.p = ''; this.speed.setAttribute('aria-label', nodeName(cfg, sp));
@@ -290,7 +311,7 @@ export class TechTree {
     } else this.speed.hidden = true;
     // ---- 29.11.2026 Myzellenbatterie (header): Myzel cost once, then hammer at the bench ----
     const bt = all.find(n => n.kind === 'battery'), bti = bt ? all.indexOf(bt) : -1;
-    if (bt && cfg.mycel?.battery) {
+    if (bt && cfg.mycel?.battery && PROD) {
       const s0 = this.state(cfg, st, bt), paid = !!st.bp, ok = this.batOk(cfg, this.lastSnap), c = cfg.mycel.battery.cost, left = 1 - Math.min(1, (st.work[bt.id] ?? 0) / (st.cost * nodeMul(cfg, bt, st)));
       const cls = s0 === 'avail' && !paid && !ok ? 'lock' : s0;
       this.bat.hidden = false; this.bat.dataset.i = String(bti); this.bat.className = `rtSpeed rtBat rtNode2 ${cls}${paid ? ' paid' : ''}`; this.bat.dataset.p = '';
@@ -298,7 +319,7 @@ export class TechTree {
       this.bat.innerHTML = `<i class="rtSpIc">${mini('battery')}</i><span class="rtSpTx"><b>${esc(nodeName(cfg, bt))}</b>${s0 === 'ready' ? `<span class="rtCost rdy">${mini('bulb')}</span>` : `<span class="rtCost"><i>${mini('cd')}</i><span>${tfmt(st.cost * nodeMul(cfg, bt, st) * left)}</span>${paid ? `<i class="rtPaid">${mini('check')}</i>` : `<i>${mini('mycel')}</i><em class="rtBc${ok ? '' : ' no'}">${nf(c)}</em>`}</span>`}</span><i class="rtBar"></i>`;
     } else this.bat.hidden = true;
     // ---- 27.11.2026 fertilizer tab: one card per plant (what it needs, level, yield) ----
-    if (this.tab === FERT && FM) {
+    if (PROD) {
       const C = this.canvas, cards = (R.trees ?? []).map((t, i) => fertRecipe(cfg, t.id).length ? this.fertCard(cfg, st, i) : '').join('');
       this.panel.style.setProperty('--cw', (L.small ? 0 : 780) + 'px');
       C.style.width = '100%'; C.style.height = 'auto'; C.innerHTML = `<div class="rtFertGrid">${cards}</div>`; this.nodeEls = [...(sp ? [this.speed] : []), ...(bt ? [this.bat] : [])];

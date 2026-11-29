@@ -14,6 +14,7 @@ import { mobileControls, pcControls } from './ui/controls';
 import { Act, bind as bindKey, resetKeys } from './input/keys';
 import { Tutorial } from './ui/tutorial';
 import { TechTree, researchBar } from './ui/techtree';
+import { BuildBtn } from './ui/build';
 import { LevelChoice } from './ui/levelchoice';
 import { SettingsPages, TAB_ICONS, Tab, disp, fpsFrame, loadSettings } from './ui/settings';
 import { creditsHtml } from './ui/credits';
@@ -50,6 +51,7 @@ class Game {
   bulbs = new Bulbs();
   shop = new WerkstattUI(this.bulbs);
   tree = new TechTree(); // 25.11.2026 Werkbank-Techtree: panel, pickup popup, HUD button
+  bld = new BuildBtn(); // 29.11.2026 Bauen: researched field as a ghost, built while walking around
   lvc = new LevelChoice(); // 29.11.2026 level-up: A / B (no effect yet)
   private frozen = false; // pause / level-up state, for the slow-down + speed-up sounds
   me = 0;
@@ -87,7 +89,7 @@ class Game {
       const el = document.createElement('div'); el.id = 'seedToast'; el.innerHTML = `<i>${mini(this.view.cfg.compost ? 'fert' : 'seed')}</i><i>${fruitIcon(T.icon)}</i>`;
       $('#hud').appendChild(el); setTimeout(() => el.remove(), 2700);
     };
-    this.input.onPause = () => { if (!$('#options').hidden && this.mode === 'idle') { this.closeOptions(); return; } if (this.building) { this.exitBuild(); return; } if (this.shop.open) { this.closeShop(); return; } if (this.myRo() > 0 && $('#pause').hidden && $('#options').hidden) { this.tree.onClose(); return; } this.togglePause(); };
+    this.input.onPause = () => { if (!$('#options').hidden && this.mode === 'idle') { this.closeOptions(); return; } if (this.building) { this.exitBuild(); return; } if (this.bld.ghost && $('#pause').hidden) { this.bld.cancel(); return; } if (this.shop.open) { this.closeShop(); return; } if (this.myRo() > 0 && $('#pause').hidden && $('#options').hidden) { this.tree.onClose(); return; } this.togglePause(); };
     // 25.11.2026 Werkbank-Techtree: choose / finish / close / open go the same way as pick / buy / place (sim on the host, message from a guest)
     this.lvc.onOpen = () => { this.input.releaseAll(); sfx('ui.levelup'); };
     this.lvc.onPick = () => sfx('ui.confirm'); // 29.11.2026 no effect yet (Basti defines A / B later)
@@ -96,7 +98,12 @@ class Game {
     this.tree.onFinish = () => { initAudio(); sfx('ui.ideaClaim'); this.rsAct({ t: 'rsFinish' }); };
     this.tree.onClose = () => { sfx('ui.click'); this.rsAct({ t: 'rsClose' }); };
     this.tree.onOpen = () => { initAudio(); if (this.myRo() > 0 || this.view.snap?.ph !== 'play' || !$('#pause').hidden || this.building) return; sfx('ui.click'); this.input.releaseAll(); this.rsAct({ t: 'rsOpen' }); };
-    this.input.onTree = () => { if (this.mode === 'idle' || !$('#pause').hidden || !$('#options').hidden || !$('#cheat').hidden) return; const ro = this.myRo(); if (ro === 1) this.tree.onClose(); else if (ro === 0) this.tree.onOpen(); };
+    const panelKey = (m: 'tech' | 'prod') => { if (this.mode === 'idle' || !$('#pause').hidden || !$('#options').hidden || !$('#cheat').hidden) return; const ro = this.myRo(); if (ro === 1) { if (this.tree.mode === m) this.tree.onClose(); else { sfx('ui.click'); this.tree.setMode(m); } } else if (ro === 0) this.tree.openAs(m); };
+    this.input.onTree = () => panelKey('tech');
+    this.input.onProd = () => panelKey('prod'); // 29.11.2026 Produktion: own window
+    this.input.onBuild = () => { if (this.mode === 'idle' || !$('#pause').hidden || !$('#options').hidden) return; initAudio(); this.bld.press(); };
+    this.bld.onBuild = slot => { initAudio(); sfx('ui.confirm'); this.rsAct({ t: 'rsBuild', slot }); };
+    this.bld.onSound = k => { initAudio(); sfx(k === 'deny' ? 'ui.hover' : 'ui.click'); };
     this.shop.onBuy = i => { if (this.mode === 'client') this.client?.send({ t: 'buy', i }); else this.sim?.buy(this.me, i); };
     this.shop.onClose = () => this.closeShop();
     this.shop.onReroll = () => { initAudio(); if (this.mode === 'client') this.client?.send({ t: 'reroll' }); else this.sim?.reroll(this.me); };
@@ -137,7 +144,7 @@ class Game {
   /** garden behind the menus */
   idle() {
     this.mode = 'idle'; this.sim = new Sim(this.cfg); this.view.reset(); this.view.me = -1; this.view.smooth = false;
-    this.input.enabled = false; show('#hud', false); this.tree.reset(); this.lvc.reset();
+    this.input.enabled = false; show('#hud', false); this.tree.reset(); this.bld.reset(); this.lvc.reset();
   }
   private wire() {
     const click = (id: string, f: () => void) => $(id).addEventListener('click', () => { initAudio(); ambient(true); sfx('ui.click'); f(); });
@@ -248,7 +255,7 @@ class Game {
   private touchSel = -1;
   /** 25.11.2026 Werkbank-Techtree: own research UI state (0 closed, 1 panel, 2 pickup popup) */
   private myRo() { return this.mode === 'idle' ? 0 : (this.view.snap?.me[this.me]?.ro ?? 0); }
-  private rsAct(m: Extract<ToHost, { t: 'rsChoose' | 'rsFinish' | 'rsClose' | 'rsOpen' | 'rsSeed' }>) { if (this.mode === 'client') this.client?.send(m); else this.rsDo(this.me, m); }
+  private rsAct(m: Extract<ToHost, { t: 'rsChoose' | 'rsFinish' | 'rsClose' | 'rsOpen' | 'rsSeed' | 'rsBuild' }>) { if (this.mode === 'client') this.client?.send(m); else this.rsDo(this.me, m); }
   /** 26.11.2026 Koop: small bulb + name while a team mate has the pickup popup open (the world waits for him) */
   private rsWhoK = '';
   private syncRsWho(s: Snap) {
@@ -260,12 +267,13 @@ class Game {
     el.innerHTML = `${mini('bulb')}<b style="color:${PLAYER_CSS[(p?.color ?? w) % 4]}">${esc(p?.look?.name || '')}</b>`;
   }
   /** host / solo: a research action of a player */
-  private rsDo(id: number, m: Extract<ToHost, { t: 'rsChoose' | 'rsFinish' | 'rsClose' | 'rsOpen' | 'rsSeed' }>) {
+  private rsDo(id: number, m: Extract<ToHost, { t: 'rsChoose' | 'rsFinish' | 'rsClose' | 'rsOpen' | 'rsSeed' | 'rsBuild' }>) {
     const sim = this.sim; if (!sim) return;
     if (m.t === 'rsChoose') { if (typeof m.node === 'number') sim.chooseResearch(id, m.node); }
     else if (m.t === 'rsFinish') sim.finishIdea(id);
     else if (m.t === 'rsClose') sim.closeResearch(id);
     else if (m.t === 'rsSeed') sim.chooseSeed(id, m.tree);
+    else if (m.t === 'rsBuild') sim.buildAt(id, m.slot); // 29.11.2026 Bauen (ghost)
     else sim.openResearch(id);
   }
   closeShop() { initAudio(); sfx('ui.click'); if (this.mode === 'client') this.client?.send({ t: 'shopClose' }); else this.sim?.closeShop(this.me); }
@@ -332,7 +340,7 @@ class Game {
   }
   enterGame() {
     this.exitBuild(); this.startCheats = false;
-    only(null); show('#hud'); this.hud.reset(); this.tree.reset(); this.lvc.reset(); this.tut.reset(); this.bulbs.reset(); this.shop.reset(); this.hud.names = (this.view.cfg.names.items ?? {}) as Record<string, string>; this.view.reset(); this.view.me = this.me;
+    only(null); show('#hud'); this.hud.reset(); this.tree.reset(); this.bld.reset(); this.lvc.reset(); this.tut.reset(); this.bulbs.reset(); this.shop.reset(); this.hud.names = (this.view.cfg.names.items ?? {}) as Record<string, string>; this.view.reset(); this.view.me = this.me;
     this.input.enabled = true; this.luShownFor = ''; this.overShown = false; this.syncBuildBtn();
     try { if (this.input.isTouch && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); } catch { /* ignore */ }
     try { (navigator as any).wakeLock?.request('screen').catch(() => {}); } catch { /* ignore */ }
@@ -687,10 +695,11 @@ class Game {
     if (this.mode === 'idle' || s?.ph === 'over') this.frozen = false;
     else if (frozen !== this.frozen) { this.frozen = frozen; sfx(frozen ? 'ui.pauseIn' : 'ui.pauseOut'); }
     if (s && this.mode !== 'idle') { this.hud.update(s, this.me, null); void researchBar; /* 26.11.2026 the XP orb / bar shows XP and the level again (Werkbank progress: sign at the bench) */ this.tree.hint = this.tut.treeHint; this.tree.update(s, this.me, this.view.cfg); { const menu = !$('#pause').hidden || !$('#cheat').hidden || !$('#options').hidden || this.building || this.shop.open || this.tree.open;
+        this.bld.update(s, this.me, this.view.cfg, this.view, !menu && !this.lvc.open && !this.tut.pause);
         this.lvc.update(this.view.cfg, !menu && s.ph === 'play' && !this.tut.pause && $('#options').hidden);
         this.tut.update(s, this.me, this.view.cfg, s.me[this.me]?.of?.map(o => o.key) ?? null, menu || this.lvc.open);
         if (this.sim && this.mode === 'solo') { this.sim.tutPause = this.tut.pause || this.lvc.open; this.sim.tutHold = this.tut.holdWave; } } this.hud.updateWave(s, this.view.cfg.waves, this.view.cfg.dayNight?.dayWaves ?? 0); this.hud.updateAmmo(s, this.me, dt, this.view.playerScreen(), this.view.cfg.hud.ammo); this.syncPhase(s); this.syncShop(s); this.syncRsWho(s); }
-    else { (document.getElementById('ammoPop') as HTMLElement).style.opacity = '0'; this.tut.hide(); }
+    else { (document.getElementById('ammoPop') as HTMLElement).style.opacity = '0'; this.tut.hide(); if (this.bld.visible || this.bld.ghost) { this.bld.reset(); this.view.setBuildGhost(null); } }
     if (this.building) this.measureBuildInset();
     this.view.frame(dt);
     tickAudio(dt); tickAmbient(dt);

@@ -2024,6 +2024,40 @@ export class GameView {
     this.aggro.position.set(px, .03, pz); this.aggro.visible = !!(me && me.s.al) && !this.sandbox;
     moon.position.set(camera.position.x - 9, 18, camera.position.z - 2); moon.target.position.set(camera.position.x, 0, camera.position.z - 8);
   }
+  // ---- 29.11.2026 Bauen: ghost of a researched field on the slot near the player (walking around), faint outlines on every slot it fits ----
+  private bGhost: { g: THREE.Group; type: FruitType } | null = null;
+  private bMat = new THREE.MeshBasicMaterial({ color: 0xaaffb8, transparent: true, opacity: .5, depthWrite: false });
+  private bRingMat = new THREE.MeshBasicMaterial({ color: 0xfff2c8, transparent: true, opacity: .16, depthWrite: false });
+  private bFillMat = new THREE.MeshBasicMaterial({ color: 0xaaffb8, transparent: true, opacity: .25, depthWrite: false });
+  private bRings: THREE.Mesh[] = []; private bRingGeo: THREE.BufferGeometry | null = null;
+  /** local player position (predicted), null without a figure */
+  myPos(): { x: number; z: number } | null { const me = this.players.get(this.me); return me ? { x: me.x, z: me.z } : null; }
+  private ghostModel(type: FruitType) {
+    const H = hexR(this.cfg), g = new THREE.Group();
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(H * .93, 6, Math.PI / 2), this.bFillMat); fill.rotation.x = -Math.PI / 2; fill.position.y = .05; g.add(fill);
+    const m = new THREE.Group(); g.add(m);
+    if (isBuilding(type)) m.add(buildBuilding(type as BuildingType, H).g);
+    else for (let k = 0; k < 6; k++) { const b = buildPlant(type, { leaf: M(0x4f8a35), head: M(0x9ad870) }), [px, pz] = triPlant(0, 0, H, k); b.g.position.set(px, 0, pz); b.g.scale.set(.56, .5, .56); m.add(b.g); }
+    m.traverse(o => { const me = o as THREE.Mesh; if (me.isMesh && me !== fill) { me.material = this.bMat; me.castShadow = false; me.receiveShadow = false; me.renderOrder = 6; } });
+    fill.renderOrder = 5; return g;
+  }
+  /** ghost on slot (ok = it can be built there), rings on the slots it fits; null hides all */
+  setBuildGhost(o: { type: FruitType; slot: number; ok: boolean; slots: number[] } | null) {
+    if (!this.cfg) return;
+    if (this.bGhost && (!o || this.bGhost.type !== o.type)) { scene.remove(this.bGhost.g); this.bGhost = null; }
+    const sl = o && o.slot >= 0 ? this.slots[o.slot] : null;
+    if (o && sl) {
+      if (!this.bGhost) { this.bGhost = { g: this.ghostModel(o.type), type: o.type }; scene.add(this.bGhost.g); }
+      const t = performance.now() / 1000;
+      this.bGhost.g.position.set(sl.x, 0, sl.z); this.bGhost.g.visible = true;
+      this.bMat.color.set(o.ok ? 0xc8ffd0 : 0xff8070); this.bMat.opacity = (o.ok ? .6 : .38) + .1 * Math.sin(t * 5);
+      this.bFillMat.color.set(o.ok ? 0x9dffb0 : 0xff6a5a); this.bFillMat.opacity = (o.ok ? .26 : .2) + .06 * Math.sin(t * 5);
+    } else if (this.bGhost) this.bGhost.g.visible = false;
+    const list = o ? o.slots : [];
+    if (!this.bRingGeo) { const H = hexR(this.cfg); this.bRingGeo = new THREE.RingGeometry(H * .9, H * .95, 6, 1, Math.PI / 2); }
+    while (this.bRings.length < list.length) { const r = new THREE.Mesh(this.bRingGeo, this.bRingMat); r.rotation.x = -Math.PI / 2; r.renderOrder = 5; scene.add(r); this.bRings.push(r); }
+    this.bRings.forEach((r, i) => { const s = this.slots[list[i]]; r.visible = !!s && list[i] !== o?.slot; if (s) r.position.set(s.x, .05, s.z); });
+  }
   /** 28.11.2026 tutorial: world centre of a slot (field, bench), null if unknown */
   slotXZ(i: number): { x: number; z: number } | null { const s = this.slots[i]; return s ? { x: s.x, z: s.z } : null; }
   /** screen position (px) of a point above the local player's head, or null */

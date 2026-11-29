@@ -26,7 +26,7 @@ const RORDER: RStep[] = ['field', 'harvest', 'shoot', 'soilCard', 'open', 'fert'
 /** the tree whose fertilizer the tutorial makes first, the field it researches then */
 const T_TREE = 'wheat', T_NODE = 'f_wheat';
 /** what the tutorial shows besides the text: at = arrow onto this world point (high: above a building, foe: red), walk = where to walk, hi = highlighted HUD part */
-interface Vis { at?: { x: number; z: number } | null; high?: boolean; foe?: boolean; walk?: { x: number; z: number } | null; hi?: 'harvest' | 'shoot' | 'bulb' | null }
+interface Vis { at?: { x: number; z: number } | null; high?: boolean; foe?: boolean; walk?: { x: number; z: number } | null; hi?: 'harvest' | 'shoot' | 'bulb' | 'prod' | 'build' | null }
 const esc = (x: string) => x.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
 const ARR = '<b class="tutFA"><svg viewBox="0 0 24 24"><path d="M4 12h13M12 5l7 7-7 7" fill="none" stroke="#e3b964" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></b>';
 const step = (ico: string, cap?: string) => `<div class="tutFS"><div class="tutFI">${ico}</div>${cap ? `<small>${esc(cap)}</small>` : ''}</div>`;
@@ -155,7 +155,7 @@ export class Tutorial {
   /** panel open during 'open' / 'open2': on to the step inside the panel; light up the Weizendünger / the Weizenfeld */
   private rsPanel(s: Snap, pr: any, cfg: Balancing) {
     const ro = pr.ro ?? 0, ni = rIndex(cfg, T_NODE);
-    if (ni >= 0 && s.rd?.[ni] && this.rs !== 'done') this.go('done'); // Weizenfeld researched (the panel opens again after placing it)
+    if (ni >= 0 && s.rd?.[ni] && this.rs !== 'done' && this.rs !== 'pickup') this.go('pickup'); // Weizenfeld researched: on to building it (29.11.2026 Bauen button)
     if (ro === 1 && this.rs === 'open') this.go('fert');
     if (ro === 1 && this.rs === 'open2') this.go('node');
     if (ro === 1 && this.rs === 'fert') this.treeHint = cfg.compost ? 'fert:' + T_TREE : null;
@@ -205,10 +205,12 @@ export class Tutorial {
     }
     // 29.11.2026 Weizendünger -> mushrooms -> Kompostierer -> Weizenfeld (choosing only in the techtree panel)
     const TR = cfg.research?.trees ?? [], wi = TR.findIndex(t => t.id === T_TREE), fertOk = wi >= 0 && (s.fe?.[wi] ?? 0) >= 1, ni = rIndex(cfg, T_NODE), fieldDone = ni >= 0 && !!s.rd?.[ni];
-    if (fieldDone && this.rs !== 'done') this.go('done');
+    const built = s.fi.some(f => FRUITS[f[1]] === T_TREE); // 29.11.2026 the researched field waits for the Bauen button
+    if (fieldDone && built && this.rs !== 'done') this.go('done');
+    else if (fieldDone && !built && this.rs !== 'pickup' && this.rs !== 'done') this.go('pickup');
     else if ((fertOk || !cfg.compost) && RORDER.indexOf(this.rs) >= RORDER.indexOf('soilCard') && RORDER.indexOf(this.rs) < RORDER.indexOf('benchCard')) this.go('benchCard');
     if (this.rs === 'soilCard') { this.cards.push({ html: this.soilCard(cfg, touch), where: 'mid' }); this.go('open'); this.vis(null); return; }
-    if (this.rs === 'open' || this.rs === 'open2') return this.show({ hi: ro ? null : 'bulb' }, ro ? '' : `<i class="tutIco">${bulb()}</i><b>${tx('rsOpen')}</b>`);
+    if (this.rs === 'open' || this.rs === 'open2') { const pr0 = this.rs === 'open' && !!cfg.compost; return this.show({ hi: ro ? null : pr0 ? 'prod' : 'bulb' }, ro ? '' : `<i class="tutIco">${pr0 ? mini('fert') : bulb()}</i><b>${tx('rsOpen')}</b>`); } // 29.11.2026 Dünger: Produktion button
     if (this.rs === 'fert') this.go('shroom'); // the panel was closed again (Weizendünger chosen, or it is the next one anyway)
     if (this.rs === 'shroom') {
       const stock = s.sm ?? [];
@@ -234,7 +236,7 @@ export class Tutorial {
       else if (rs[1]) this.go('pickup');
       else { const far = !near(bXZ, 2.6); return this.show({ at: bXZ, walk: far ? bXZ : null, high: true, hi: far || ps.bw ? null : 'harvest' }, far || ps.bw ? '' : this.holdTxt(tx('rsWork'), touch)); }
     }
-    if (this.rs === 'pickup') return this.show({ at: ro === 2 || rs[0] < 0 ? null : bXZ, walk: ro === 2 || near(bXZ, 2.6) ? null : bXZ, high: true }, '');
+    if (this.rs === 'pickup') { if (!fieldDone) return this.show({ at: ro === 2 || rs[0] < 0 ? null : bXZ, walk: ro === 2 || near(bXZ, 2.6) ? null : bXZ, high: true }, ''); return this.show({ hi: 'build' }, ''); } // 29.11.2026 field done: Bauen button (ghost, confirm)
     this.vis(null); this.swDone = true; this.step = 'done';
     this.prompt(''); this.checkEnd();
   }
@@ -285,6 +287,8 @@ export class Tutorial {
     if (o?.hi === 'harvest' && touch) hi = document.querySelector<HTMLElement>('.skill[data-skill=rake]');
     if (o?.hi === 'shoot') hi = touch ? document.querySelector<HTMLElement>('.skill[data-skill=pea]') : this.peaSlot();
     if (o?.hi === 'bulb') hi = document.getElementById('rsBtn');
+    if (o?.hi === 'prod') hi = document.getElementById('prBtn');
+    if (o?.hi === 'build') { const y = document.getElementById('bdYes'); hi = y && !y.hidden ? y : document.getElementById('bdBtn'); }
     if (hi?.hidden) hi = null;
     if (hi !== this.hiEl) { this.hiEl?.classList.remove('tutHi', 'tutHoldB'); this.hiEl = hi; hi?.classList.add('tutHi'); }
     hi?.classList.toggle('tutHoldB', o?.hi === 'harvest');

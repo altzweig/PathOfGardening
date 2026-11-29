@@ -37,15 +37,14 @@ L.sim.update(1 / 30); ok((L.sim as any).wallGrid.size > 0, `Mauer-Raster nach de
 // 2) saved while a researched field is being placed -> loaded: not lost, waits at the bench
 const s2 = new Sim(cfg); const q = s2.addPlayer(0, 0); s2.update(.1);
 const b = s2.benchCircle()!; q.x = b.x + 1.6; q.z = b.z; s2.update(.05); s2.rs.trees.push('wheat'); /* 26.11.2026 trees start locked (seed search) */ s2.openResearch(q.id); s2.chooseResearch(q.id, 'f_wheat'); s2.rs.work.f_wheat = 999; s2.rs.ready = true;
-q.x = b.x + b.r + .1; q.z = b.z; q.rsLock = 0; s2.update(.05); ok(q.rsUi === 2, 'Abhol-Popup offen'); s2.finishIdea(q.id);
-ok(s2.phase === 'lvl' && q.placing === 'wheat', 'Platzier-Modus läuft');
+s2.update(.05); ok(q.rsUi === 0 && s2.phase === 'play' && s2.rsPend.join() === 'wheat' && s2.rs.done.includes('f_wheat'), '29.11.2026 Feld fertig ohne Popup, wartet auf den Bauen-Knopf');
+// an old save made while placing (phase lvl, rsPlace): the field must not be lost either
+s2.rsPend.length = 0; q.placing = 'wheat'; q.placeMode = 'any'; q.rsPlace = true; s2.rsLvl = true; s2.phase = 'lvl';
 saveGame('b', 0, s2, look); L = loadGame('b', cfg)!;
 const lq = L.sim.players[0];
-ok(L.sim.phase === 'play' && lq.rsUi === 0 && L.sim.rsPend.join() === 'wheat', `geladen: kein Hänger (Phase ${L.sim.phase}, UI ${lq.rsUi}), Feld wartet an der Werkbank (${L.sim.rsPend})`);
-lq.x = b.x + b.r + .1; lq.z = b.z; L.sim.update(.05);
-ok(L.sim.phase === 'lvl' && lq.placing === 'wheat', 'Werkbank berühren -> Feld wieder im Platzier-Modus');
-const fs0 = L.sim.fields.length; L.sim.place(lq.id, L.sim.slots.findIndex((_, i) => L.sim.canPlace(lq, i)));
-ok(L.sim.fields.length === fs0 + 1 && L.sim.phase === 'play', 'Feld platziert');
+ok(L.sim.phase === 'play' && lq.rsUi === 0 && L.sim.rsPend.join() === 'wheat', `geladen: kein Hänger (Phase ${L.sim.phase}, UI ${lq.rsUi}), Feld wartet (${L.sim.rsPend})`);
+const fs0 = L.sim.fields.length, si = L.sim.placeSlots('wheat')[0], ss = L.sim.slots[si]; lq.x = ss.x + .4; lq.z = ss.z;
+ok(L.sim.buildAt(lq.id, si) && L.sim.fields.length === fs0 + 1 && L.sim.phase === 'play' && !L.sim.rsPend.length, 'Bauen: Feld steht');
 
 // 3) old save (version 1, XP mode with berry start, several fields, weapons, a level-up open)
 const xcfg = { ...structuredClone(cfg), progression: 'xp' };
@@ -65,6 +64,6 @@ ok(m.players[0].skills.pea.learned && m.players[0].ammo.pea > 0, 'Erbsenpistole 
 ok(m.rsPend.join() === 'pea', 'Erbsenfeld wartet an der Werkbank');
 ok(m.phase === 'play' && !m.players[0].offers, 'keine Level-up-Karten offen');
 for (let i = 0; i < 30 * 20; i++) m.update(1 / 30); ok(m.phase !== 'lvl' || m.rsLvl, 'läuft 20 s ohne Level-up-Karten weiter');
-const mb = m.benchCircle()!, mp = m.players[0]; if (mp.alive) { mp.x = mb.x + mb.r + .1; mp.z = mb.z; mp.rsLock = 0; m.phase = 'play'; m.update(.05); ok(mp.placing === 'pea', 'Werkbank -> Erbsenfeld platzieren'); }
+const mp = m.players[0]; if (mp.alive) { const si = m.placeSlots('pea')[0], ss = m.slots[si]; mp.x = ss.x; mp.z = ss.z; m.phase = 'play'; ok(m.buildAt(mp.id, si), 'Bauen -> Erbsenfeld steht'); }
 ok(rIndex(cfg, 'f_pea') >= 0, 'Techtree vorhanden');
 process.exit(fails ? 1 : 0);

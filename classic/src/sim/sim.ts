@@ -1,6 +1,6 @@
 // Host-authoritative game simulation. Pure data, no rendering: the view and the network
 // only ever see Snap objects + events produced here.
-import { surgeF, MUSHROOMS, MUSH_RARITIES, Balancing, BuildingType, BUILDINGS, ComboId, COMBOS, coopF, ENEMIES, EnemyType, FRUITS, FruitType, isBuilding, isGun, isWeaponFruit, SKILLS, SkillId, Weapon, WEAPONS, AMMO_OF, SOURCE_OF, Berry, BERRIES, isBerry, ammoPool } from '../config';
+import { surgeF, MUSHROOMS, MUSH_RARITIES, Balancing, BuildingType, BUILDINGS, ComboId, COMBOS, coopF, ENEMIES, EnemyType, FRUITS, FruitType, isBuilding, isGun, isWeaponFruit, SKILLS, SkillId, Weapon, WEAPONS, AMMO_OF, SOURCE_OF, Berry, BERRIES, isBerry, ammoPool, type ResearchNode } from '../config';
 import { BSnap, emptyIntent, EF, ESnap, Ev, FiSnap, Intent, MSnap, Offer, Priv, Snap } from './snap';
 import { benchPush, chestPush, clampArena, normMove, sprintStep, walkStep } from './move';
 import { chasmLayout, chasmPush, chasmSteer, inChasm, PLAYER_R } from './chasms';
@@ -3569,11 +3569,12 @@ export class Sim {
       st.work[st.cur] = (st.work[st.cur] ?? 0) + dt * n;
       if (st.work[st.cur] >= this.rsCostOf(st.cur)) { st.ready = true; this.emit({ k: 'rsReady', n: rIndex(this.cfg, st.cur) }); this.sfx('research.ready', b.x, b.z); }
     }
+    // 29.11.2026 (Basti) a researched field / building is finished on its own: it waits in rsPend until a player builds it (Bauen button, ghost)
+    if (st.cur && st.ready) { const nd = rNode(this.cfg, st.cur); if (nd && isPlaceNode(nd) && !this.players.some(p => p.rsUi === 2)) this.autoFinish(nd); }
     for (const p of this.players) {
       const d = Math.hypot(p.x - b.x, p.z - b.z) - b.r;
       if (d > R.bench.touch + .4) p.rsLock = 0;
       if (!p.alive || p.rsUi || p.rsPlace || d > R.bench.touch || this.phase !== 'play') continue;
-      if (this.rsPend.length && !(p.rsLock & 1)) { const t = this.rsPend[0]; if (this.rsStartPlace(p, t)) { this.rsPend.shift(); return; } this.rsPend.shift(); } // 26.11.2026 a field left over (drop-out / load): place it now
       if (st.ready && st.cur && !(p.rsLock & 2) && !this.players.some(q => q.rsUi === 2)) { p.rsUi = 2; p.rsLock |= 2; this.emit({ k: 'rsPopup', p: p.id, n: rIndex(this.cfg, st.cur) }); this.sfx('research.pickup', b.x, b.z); }
       // 29.11.2026 (Basti) no more choosing by walking into the bench: the idea is chosen in the techtree panel only (bulb button / key)
     }
@@ -3607,8 +3608,28 @@ export class Sim {
     p.rsUi = node.kind === 'battery' ? 0 : 1;
     if (node.kind === 'weapon' && node.ref) for (const q of this.players) this.giveWeapon(q, node.ref as SkillId, R.weaponShots ?? 10);
     if (node.kind === 'upgrade' && node.ref) this.rsUpgrade(node.ref); // 26.11.2026 weapon upgrade for the whole team
-    if (isPlaceNode(node) && node.ref) this.rsStartPlace(p, node.ref as FruitType); // straight into placing (the existing place mode)
+    if (isPlaceNode(node) && node.ref) this.rsPend.push(node.ref as FruitType); // 29.11.2026 built later with the Bauen button
     this.emit({ k: 'rsDone', p: p.id, n: idx }); // 26.11.2026 no extra sound here: the button already plays ui.ideaClaim
+    return true;
+  }
+  /** 29.11.2026 a researched field / building is complete: unlocked without the pickup popup, then waits to be built (rsPend) */
+  private autoFinish(node: ResearchNode) {
+    const st = this.rs, b = this.benchCircle();
+    st.cur = null; st.ready = false; st.work[node.id] = 0; st.n += nodeCount(this.cfg, node);
+    if (!st.done.includes(node.id)) st.done.push(node.id);
+    if (node.ref) this.rsPend.push(node.ref as FruitType);
+    this.emit({ k: 'rsDone', p: -1, n: rIndex(this.cfg, node.id) });
+    if (b) this.sfx('research.pickup', b.x, b.z);
+  }
+  /** 29.11.2026 how far from the player a field can be built (m, from the slot centre) */
+  buildReach() { return this.cfg.research?.buildReach ?? hexR(this.cfg) * 2.6; }
+  /** 29.11.2026 Bauen: the next researched field goes onto this slot (the ghost the player walked to); false = not there */
+  buildAt(id: number, slot: number) {
+    const p = this.player(id), t = this.rsPend[0], s = this.slots[slot];
+    if (!p || !p.alive || !t || !s || this.phase !== 'play' || !this.slotOK(t, slot)) return false;
+    if (Math.hypot(p.x - s.x, p.z - s.z) > this.buildReach() + .5) return false; // a little slack for a guest's lag
+    this.placeField(slot, t); this.rsPend.shift();
+    this.emit({ k: 'rsPlaced', p: p.id, s: slot }); this.sfx('research.place', s.x, s.z);
     return true;
   }
   /** 26.11.2026 a researched weapon upgrade: every player gets it (the techtree is shared); Mehlsack HP raises the stacks already standing */
@@ -3943,7 +3964,7 @@ export class Sim {
     };
   }
   /** 25.11.2026 research + Steinkohle part of the snapshot (see Snap rs / rd / rp / bn / wl) */
-  private rsSnap(): Pick<Snap, 'rs' | 'rd' | 'rp' | 'bn' | 'wl' | 'sk' | 'rt' | 'cv' | 'cb' | 'xo' | 'fu' | 'mp' | 'sh' | 'sm' | 'fe' | 'my' | 'md' | 'mz'> {
+  private rsSnap(): Pick<Snap, 'rs' | 'rd' | 'rp' | 'bn' | 'bq' | 'bp' | 'wl' | 'sk' | 'rt' | 'cv' | 'cb' | 'xo' | 'fu' | 'mp' | 'sh' | 'sm' | 'fe' | 'my' | 'md' | 'mz'> {
     const ns = rNodes(this.cfg), st = this.rs, c = this.rsCost(), T = this.cfg.research?.trees ?? [], FM = fertMode(this.cfg), sd = FM ? fertTarget(this.cfg, st) : seedTarget(this.cfg, st);
     const M = this.cfg.mushrooms;
     return {
@@ -3959,6 +3980,7 @@ export class Sim {
       rd: ns.map(n => nodeDone(this.cfg, st, n.id) ? 1 : 0),
       rp: ns.map(n => Math.round(Math.min(1, (st.work[n.id] ?? 0) / this.rsCostOf(n.id)) * 1000) / 1000),
       bn: this.benchSlot,
+      ...(this.rsPend.length ? { bq: this.rsPend.map(t => FRUITS.indexOf(t)), bp: this.placeSlots(this.rsPend[0]) } : {}), // 29.11.2026 fields to build, slots the first one fits
       wl: this.walls.map(w => [w.id, r2(w.x), r2(w.z), Math.ceil(w.hp), w.maxHp]),
       sk: this.sacks.map(k => [k.id, r2(k.mx), r2(k.mz), r2(k.ang), Math.ceil(k.hp), k.maxHp]),
     };

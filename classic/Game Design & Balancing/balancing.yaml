@@ -703,6 +703,7 @@ enemies:
   # 28.11.2026 (Basti): Pilzwesen aus dem Myzel statt Tiere. Nur das Aussehen und die Bewegung, Verhalten/Werte bleiben je Rolle gleich:
   # raccoon = Umärmling, panda = Hexenringler, toad = Hüpfbovist, sheep = Rammporling, hedgehog = Igelstäubling,
   # squirrel = Hüpfmorchel, Boss = Der Hallimasch. Vorschau: /classic/pilzwesen.html. Zurück zu den Tieren: look: animals
+  # 29.11.2026: dazu als eigene Rolle der Stelzstumpf (stump, siehe unten), den es nur als Pilzwesen gibt.
   look: fungi
   # 29.11.2026 (Basti): weitere Pilzwesen in einer vorhandenen Rolle, Verhalten und Werte = die der Rolle. Zahl = Anteil der Gegner
   # dieser Rolle, die so aussehen (in Blöcken nach Gegner-Nummer, eine Gruppe kommt meist als eine Art). 0 = aus.
@@ -873,6 +874,22 @@ enemies:
     crownHeight: 2.4       # m, Höhe der Krone (hier verschwindet es, hier fallen die Nüsse heraus)
     patience: 10           # s wartet es am Baum auf Nüsse, dann verschwindet es im Baum
     resist: [cab, chili]   # springt aus Explosionen, Giftlachen und Flammen
+  stump:                   # 29.11.2026 (Basti) Stelzstumpf: neues Pilzwesen (eigene Rolle "Brecher"). Ausgehöhlter morscher Baumstumpf voller Pilz auf 5 Wurzelstelzen,
+                           # doppelt so groß wie der Spieler, träge. Geht wie die meisten Tiere auf Felder (Spieler in Aggro-Reichweite zuerst), dann die Truhe.
+    maxAlive: 3            # höchstens so viele gleichzeitig
+    hp: 34                 # ca. 4 Umärmlinge
+    speed: 0.8             # m/s im Schnitt ...
+    surge: { period: 1.5, rest: 0.12 }   # ... aber in Schüben: je period s greifen die Wurzeln nach vorn (nur rest x Tempo), dann stoßen alle zugleich ab (Spitze ca. 2,8x)
+    radius: 0.6
+    aggroRadius: 4
+    heavy: true            # kein Rückstoß (Harke, Druckwellen), nie Elite
+    meleeDamage: 7         # Stampfer: Stamm schlägt vor sich auf den Boden (x Wellen-/Nachtfaktor) ...
+    meleeInterval: 2.2     # ... alle 2,2 s
+    slamRadius: 1.3        # m um den Aufschlag: trifft alle Spieler darin
+    slamStun: 0.3          # s Betäubung
+    fieldDamage: 9         # Schaden am Feld je Stampfer (Brecher: zerlegt Felder schnell)
+    xpMul: 4               # x Myzel-XP eines normalen Gegners
+    dmgTaken: { chili: 1.5 }   # morsches Holz brennt: Feuer +50 %
 
 waves:
   # Gegner kommen in WELLEN. Eine Welle besteht aus mehreren Gruppen (Stößen) aus mehreren Richtungen.
@@ -920,6 +937,7 @@ waves:
     hedgehog: { from: 11, weight: 0.4, group: [3, 4] }  # group: kommt immer als Gruppe aus 3-4 Tieren
     sheep:   { from: 21, weight: 0.27, group: [1, 2] }       # vorher 0,4
     squirrel: { from: 3, weight: 1.2, needs: nut }   # needs: kommt nur, wenn ein Nussbaum steht (aus dessen Krone)
+    stump:   { from: 13, weight: 0.12, group: [1, 1] }       # 29.11.2026 Stelzstumpf: einzeln, selten, ab Welle 13
 
 dayNight:                  # Tag-Nacht-Zyklus: jede Welle (inkl. Pause danach) = 1 Stunde, die Sonne wandert mit
   dayWaves: 16             # so viele Tag-Wellen (16 h Tag) ...

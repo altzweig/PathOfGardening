@@ -9,7 +9,7 @@ export type CropType = 'blue' | 'black' | 'asp' | 'cran' | 'cab' | 'lemon' | 'ch
 export type BuildingType = 'well' | 'mill' | 'press' | 'bakery' | 'hens' | 'kitchen' | 'compost'; // 27.11.2026 compost = Kompostierer (mushrooms -> fertilizer, makes nothing that lies around) // 23.11.2026 Kuh + Käserei vorerst ausgebaut (Basti)
 export type ProductType = 'flour' | 'water' | 'egg' | 'juice' | 'bread' | 'fegg'; // Milch + Käse vorerst ausgebaut
 export type FruitType = CropType | BuildingType | ProductType;
-export type EnemyType = 'raccoon' | 'panda' | 'toad' | 'sheep' | 'hedgehog' | 'squirrel';
+export type EnemyType = 'raccoon' | 'panda' | 'toad' | 'sheep' | 'hedgehog' | 'squirrel' | 'stump';
 export const SKILLS: SkillId[] = ['asp', 'cran', 'cab', 'lemon', 'chili', 'blue', 'flour', 'pan', 'black', 'wheat', 'sling', 'pea', 'wshot', 'wall', 'sack']; // 24.11.2026 sling = Eierschleuder, 25.11.2026 pea/wshot/wall (appended: snapshot indices)
 /** 23.11.2026: one shotgun (skill 'blue', the start weapon) fires whichever berry is selected; the berries are only its ammo
  *  (cran and black are no weapons of their own any more): blue = freeze, black = thorn bind, cran = bleeding */
@@ -48,11 +48,20 @@ export const COMBOS: ComboId[] = ['jam', 'cole', 'sour', 'lance', 'cabboom', 'sh
 /** one combo weapon: main/sub weapon, ammo (main fruit; sub fruit converts at subAmmo), keep = special upgrades that still apply
  *  (as "<skill>_<key>", all others turn into convertDamage), the rest are weapon-specific numbers */
 export interface ComboCfg { main: SkillId; sub: SkillId; subAmmo: number; ammoPerShot: number; cooldown: number; damage: number; keep?: string[]; [k: string]: any }
-export const ENEMIES: EnemyType[] = ['raccoon', 'panda', 'toad', 'sheep', 'hedgehog', 'squirrel'];
+export const ENEMIES: EnemyType[] = ['raccoon', 'panda', 'toad', 'sheep', 'hedgehog', 'squirrel', 'stump'];
+/** 29.11.2026 Stelzstumpf: speed multiplier over one surge (u = 0..1): the roots reach forward (barely moves), then all push at once.
+ *  rest = share of the speed while reaching; the average over a whole surge is 1. Shared by the simulation and the preview. */
+export function surgeF(u: number, rest = .12) {
+  const push = u > .5 ? Math.sin((u - .5) / .5 * Math.PI) : 0, mean = rest + (1 - rest) * .5 * 2 / Math.PI * 2;
+  return (rest + (1 - rest) * 2 * push) / mean;
+}
 
 interface Lim { step: number; max?: number; maxLevel?: number }
 export interface EnemyCfg {
   hp: number; speed: number; radius: number;
+  /** 29.11.2026 Stelzstumpf: moves in surges of surge.period s (surge.rest = share of the speed while the roots reach forward);
+   *  heavy = no knockback, never elite; own melee (damage / interval s), slam hurts every player within slamRadius m (+ slamStun s) */
+  surge?: { period: number; rest?: number }; heavy?: boolean; meleeDamage?: number; meleeInterval?: number; fieldDamage?: number; slamRadius?: number; slamStun?: number; xpMul?: number;
   steals?: FruitType[]; carryMax?: number; fleeSpeed?: number;
   hopPeriod?: number; airShare?: number; tongueCooldown?: number; tongueRange?: number; poisonTicks?: number; poisonInterval?: number; poisonDamage?: number;
   shield?: number; shieldRegen?: number; chargeRange?: number; windup?: number; chargeSpeed?: number; chargeTime?: number;

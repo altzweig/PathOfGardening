@@ -9,6 +9,8 @@
 //   f_hedgehog Igelstäubling   low spiky dome on six little feet, indigo / white                 - puffs up
 //   f_squirrel Hüpfmorchel     honeycomb cone on a springy stalk, amber                          - bounces
 //   f_boss     Der Hallimasch  tower of caps grown together, honey gold with lilac cracks        - everything becomes one
+//   f_stump    Stelzstumpf     (29.11.2026, own role "stump") hollow rotten trunk full of lilac-grey fungus on five pointed
+//              root stilts, glowing lilac caps out of three bark cracks, yellow eyes in two holes   - slow surges, slams its trunk down
 //   f_qualle   Nesselqualle    flat notched jellyfish cap, ochre / grey-green, orange glowing roe - pulses and stings (29.11.2026,
 //              a second being in the hedgehog role: enemies.variants)
 // Only TYPES are imported from animals.ts (animals.ts imports this file at runtime).
@@ -26,6 +28,7 @@ export interface RigLike {
   blob(bone: string, c: V3, r: V3, col: Col, o?: { rot?: V3; deform?: (d: THREE.Vector3) => number; seg?: number }): unknown;
   tube(bone: string, pts: V3[], radii: number[], col: Col, o?: { seg?: number; steps?: number; fluff?: number; flat?: number; closed?: boolean }): unknown;
   eyes(at: V3[], r: number, look?: V3, seg?: number): void;
+  sheet(bone: string, P: (u: number, v: number) => V3, nu: number, nv: number, col: Col): unknown;
   pivot(name: string): V3;
 }
 
@@ -344,21 +347,177 @@ function nesselqualle(R: RigLike) {
   }
 }
 
+
+/** Stelzstumpf (29.11.2026, Basti): a hollowed out, rotten tree stump with thick furrowed bark and a wavy, jagged rim,
+ *  filled with a lilac-grey fungus mass that bulges out at the bottom in beads and threads and stands on five pointed root
+ *  stilts with root branches. Out of three cracks in the bark grow clusters of 4-6 mushrooms (first slanting out, then
+ *  curving up towards the light), their saturated lilac caps glow a little. Two yellow eyes look out of holes in the bark.
+ *  About twice as tall as the player. Body space: trunk axis = y, front = +z (u = .25 on the sheet). */
+export const STUMP = {
+  /** trunk: bottom, mean rim height, outer radius; eye holes (height, half angle), the three cracks [angle, height, mushrooms] */
+  y0: .98, top: 2.42, R: .45, wall: .085, eyeY: 1.9, eyeA: .29,
+  cracks: [[Math.PI / 2 + 1.2, 2.02, 6], [Math.PI / 2 - 1.55, 1.56, 4], [Math.PI * 1.5 + .35, 1.82, 5]] as [number, number, number][],
+  /** root stilts: angles (0 = front), hip / knee / tip [radius, height] */
+  legs: 5, hip: [.24, .86], knee: [.53, .5], tip: [.7, 0],
+};
+const stumpRim = (az: number): number => {
+  const k = az / (Math.PI * 2) * 10 + .35 * Math.sin(az * 2), i = Math.floor(k), f = k - i, amp = .35 + .65 * h3(i * 1.7, 3, 9);
+  const tooth = (1 - Math.abs(f * 2 - 1)) ** 1.6 * amp; // saw teeth of different heights
+  return STUMP.top + .07 * Math.sin(3 * az + .7) + .045 * Math.sin(5 * az + 2) + .1 * tooth - .04;
+};
+/** 0..1 how much of an eye hole / crack lies at (az, y) on the bark */
+const azd = (a: number, b: number) => { let d = a - b; d = ((d + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return d; };
+function stumpHole(az: number, y: number) {
+  let h = 0; for (const s of [-1, 1]) { const d = Math.hypot(azd(az, Math.PI / 2 + s * STUMP.eyeA) * STUMP.R, (y - STUMP.eyeY) * 1.15); h = Math.max(h, 1 - sst(d, .045, .085)); }
+  return h;
+}
+function stumpCrack(az: number, y: number) {
+  let c = 0; for (const [a, cy] of STUMP.cracks) { const dx = azd(az, a) * STUMP.R + .025 * Math.sin(y * 31), dy = Math.abs(y - cy); c = Math.max(c, (1 - sst(Math.abs(dx), .018, .05)) * (1 - sst(dy, .16, .26))); }
+  return c;
+}
+/** outer bark radius: furrowed plates, a little flare at the foot, dents at holes and cracks */
+function stumpR(az: number, y: number) {
+  const wob = Math.sin(az * 8 + vn(Math.cos(az) * 2, y * 2.2, Math.sin(az) * 2) * 3.4);
+  const plate = sst(Math.abs(wob), .05, .75); // thick bark plates with deep furrows between
+  const lump = (vn(Math.cos(az) * 1.3 + 5, y * 1.4, Math.sin(az) * 1.3) - .5) * .1; // the trunk is not round: bulges and hollows
+  return STUMP.R + .06 * (1 - sst(y, STUMP.y0, STUMP.y0 + .5)) - .015 * (y - 1.6) + .06 * plate + lump - .07 * stumpHole(az, y) - .035 * stumpCrack(az, y);
+}
+function stelzstumpf(R: RigLike) {
+  const S = STUMP, bark = C(0x45362c), ridge = C(0x6a5544), furrow = C(0x140d0a), rot = C(0x7a5636), wood = C(0xb08e66), dwood = C(0x4e3a2c);
+  const fg = C(0x76688a), fgL = C(0x9c8cb2), fgD = C(0x43384f), lil = C(0x9a4ae0), hole = C(0x160c1c);
+  const fungus: Col = (p) => { const n = vn(p.x * 14, p.y * 14, p.z * 14), m = vn(p.x * 40, p.y * 40, p.z * 40); return mul(mix(mix(fgD, fg, sst(n, .25, .55)), fgL, sst(n, .62, .8) * .8 + sst(m, .7, .8) * .3), 1); };
+  R.bone('torso', null, [0, 1.1, 0]);
+  // ---- the trunk: one sheet, outer bark up, over the jagged lip, down the inside to the fungus filling
+  const OUT = .62, LIP = .78;
+  const P = (u: number, v: number): V3 => {
+    const az = u * Math.PI * 2, c = Math.cos(az), s = Math.sin(az), top = stumpRim(az);
+    if (v <= OUT) { const y = S.y0 + (top - .02 - S.y0) * (v / OUT), r = stumpR(az, y); return [c * r, y, s * r]; }
+    const Ro = stumpR(az, top - .02), Ri = S.R - S.wall + .01 * Math.sin(az * 5);
+    if (v <= LIP) { const th = (v - OUT) / (LIP - OUT) * Math.PI, rm = (Ro + Ri) / 2, hw = (Ro - Ri) / 2, r = rm + hw * Math.cos(th); return [c * r, top - .02 + .035 * Math.sin(th), s * r]; }
+    const k = (v - LIP) / (1 - LIP), y = top - .02 - (top - .02 - 2.16) * k, r = Ri - .012 * k; return [c * r, y, s * r];
+  };
+  const trunk: Col = (p, n, v) => {
+    const az = Math.atan2(p.z, p.x), y = p.y;
+    if (v > OUT + .01) { // rotten wood: pale on the lip with growth rings, dark and lilac-veined inside
+      const ring = .5 + .5 * Math.sin(Math.hypot(p.x, p.z) * 140 + vn(p.x * 9, 0, p.z * 9) * 3), vein = 1 - sst(Math.abs(vn(p.x * 18, p.y * 18, p.z * 18) - .5), .015, .04);
+      let c = v < LIP ? mix(mix(rot, wood, .4 + .5 * ring), dwood, sst(v, LIP - .04, LIP)) : mix(dwood, C(0x2c2026), sst(v, LIP, 1));
+      c = mix(c, lil, vein * .7); return mul(c, grain(p, 60, .08));
+    }
+    const wob = Math.sin(az * 8 + vn(Math.cos(az) * 2, y * 2.2, Math.sin(az) * 2) * 3.4), aw = Math.abs(wob);
+    const pl = sst(aw, .1, .38), edge = sst(aw, .38, .6) * (1 - sst(aw, .9, 1)); // deep furrow, plate edge (lit), plate middle
+    const fib = vn(Math.cos(az) * 40, y * 5, Math.sin(az) * 40), cross = 1 - sst(Math.abs(Math.sin(y * 7 + vn(Math.cos(az) * 3, 0, Math.sin(az) * 3) * 4)), .0, .06); // fibres, a few cross cracks
+    let c = mix(bark, ridge, sst(fib, .3, .85) * .8 + edge * .35);
+    c = mix(c, C(0x2a1f18), sst(vn(p.x * 7, y * 7, p.z * 7), .55, .75) * .55); // dark weathered streaks
+    c = mix(furrow, c, pl * (1 - cross * .7 * pl));
+    c = mix(c, C(0x6e7262), sst(vn(p.x * 16 + 7, y * 16, p.z * 16), .8, .84) * pl * .6); // rare grey-green lichen dots
+    c = mix(c, rot, sst(vn(p.x * 4 + 2, y * 3, p.z * 4), .76, .86) * .35); // soft rotten patches
+    c = mix(c, mix(fgD, fg, .5), sst(1 - sst(y, S.y0, S.y0 + .16), .2, 1) * .8); // fungus creeping up from the bottom
+    const cr = stumpCrack(az, y); c = mix(c, mix(lil, fgL, .35), sst(cr, .05, .6)); c = mix(c, hole, sst(cr, .75, 1) * .7);
+    const ho = stumpHole(az, y); c = mix(c, mix(lil, C(0xd8a0ff), .3), sst(ho, .02, .35) * (1 - sst(ho, .5, .8))); c = mix(c, hole, sst(ho, .55, .85));
+    void n; return mul(c, grain(p, 70, .1));
+  };
+  R.sheet('torso', P, R.lod === 'full' ? 48 : 18, R.lod === 'full' ? 14 : 8, trunk);
+  // ---- the filling, a lumpy lilac-grey mass just under the rim
+  R.blob('torso', [0, 2.24, 0], [.385, .13, .385], fungus, { seg: 14, deform: d => 1 + .14 * (vn(d.x * 4 + 3, d.y * 4, d.z * 4) - .5) * 2 });
+  // ---- eyes in the two holes (a lilac glowing ring round each, see the caps)
+  R.bone('eyes', 'torso', [0, S.eyeY, .39]);
+  const ep = (sx: number): V3 => { const a = Math.PI / 2 - sx * S.eyeA, r = stumpR(a, S.eyeY) + .006; return [Math.cos(a) * r, S.eyeY, Math.sin(a) * r]; };
+  R.eyes([ep(-1), ep(1)], .046, [0, .05, 1], 8);
+  // ---- the mass at the bottom: bulges out under the bark, beads round the edge, threads hanging down
+  R.bone('mass', 'torso', [0, 1.0, 0]);
+  R.blob('mass', [0, .95, 0], [.57, .24, .57], fungus, { seg: 16, deform: d => 1 + .18 * (vn(d.x * 3 + 1, d.y * 3, d.z * 3) - .5) * 2 + .08 * Math.max(0, -d.y) });
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 7; i++) { // beads (Wülste): sagging sausages along the lower edge
+    const a0 = i / 7 * Math.PI * 2 + rnd() * .3, a1 = a0 + .6 + rnd() * .3, am = (a0 + a1) / 2, r = .54 + rnd() * .05, y = .93 + rnd() * .06, sag = .06 + rnd() * .06;
+    R.tube('mass', [[Math.cos(a0) * r, y, Math.sin(a0) * r], [Math.cos(am) * (r + .04), y - sag, Math.sin(am) * (r + .04)], [Math.cos(a1) * r, y, Math.sin(a1) * r]],
+      [.05, .085 + rnd() * .025, .05], (p) => mul(mix(fg, fgL, sst(p.y, .86, 1) * .6), grain(p, 50, .1)), { seg: 7, steps: 4 });
+  }
+  for (let i = 0; i < 7; i++) { // slimy threads
+    const a = i / 7 * Math.PI * 2 + .4 + rnd() * .4, r = .2 + rnd() * .22, L = .2 + rnd() * .25, x = Math.cos(a) * r, z = Math.sin(a) * r, dx = (rnd() - .5) * .08, dz = (rnd() - .5) * .08;
+    R.tube('mass', [[x, .86, z], [x + dx * .5, .86 - L * .55, z + dz * .5], [x + dx, .86 - L, z + dz]], [.028, .011, .02], (p) => mul(mix(fg, fgL, sst(p.y, .5, .85)), grain(p)), { seg: 5, steps: 3 });
+  }
+  // ---- five pointed root stilts with root branches
+  const legCol: Col = (p, _d, t) => mul(mix(mix(mix(fg, C(0x6e6478), .45), fgD, sst(p.y, .55, 0) * .8), fgL, .18 * (.5 + .5 * Math.sin(t * 40 + p.x * 30))), grain(p, 60, .12));
+  for (let i = 0; i < S.legs; i++) {
+    const az = Math.PI / 2 + i / S.legs * Math.PI * 2, c = Math.cos(az), s = Math.sin(az), o = (r: number, y: number, ex = 0): V3 => [Math.cos(az + ex) * r, y, Math.sin(az + ex) * r];
+    const hip = o(S.hip[0], S.hip[1]), knee = o(S.knee[0], S.knee[1]), tip = o(S.tip[0], S.tip[1]), n = 'r' + i;
+    R.bone(n, 'mass', hip).bone(n + '2', n, knee);
+    R.tube(n, [hip, o(.4, .72, .05), knee], [.085, .068, .056], legCol, { seg: 7, steps: 3 });
+    R.tube(n + '2', [knee, o(.64, .26, -.04), tip], [.056, .032, .006], legCol, { seg: 7, steps: 3 });
+    const sd = i % 2 ? 1 : -1, b0: V3 = [knee[0] + (tip[0] - knee[0]) * .35, knee[1] + (tip[1] - knee[1]) * .35, knee[2] + (tip[2] - knee[2]) * .35];
+    R.tube(n + '2', [b0, o(.72, .16, sd * .16), o(.8, .02, sd * .26)], [.026, .014, .004], legCol, { seg: 5, steps: 2 }); // root branch down to the ground
+    R.tube(n, [o(.36, .76), o(.47, .62, -sd * .2), o(.52, .5, -sd * .3)], [.03, .015, .004], legCol, { seg: 5, steps: 2 }); // little side root
+    void c; void s;
+  }
+  // ---- three clusters of mushrooms out of the cracks: stem slants out, then curves up; caps (glowing) go to the 'puff' mesh
+  R.bone('puff', 'torso', [0, 1.8, 0]);
+  const piv = R.pivot('puff'), stemCol: Col = (p, _d, t) => mul(mix(mix(fgD, fg, sst(t, 0, .25)), fgL, sst(t, .3, 1) * .7), grain(p, 60, .08));
+  for (const [ca, cy, cnt] of S.cracks) {
+    for (let j = 0; j < cnt; j++) {
+      const q = (j + .5) / cnt - .5, az = ca + q * .32 / S.R + (rnd() - .5) * .04, y = cy + (rnd() - .5) * .24 + Math.abs(q) * -.06;
+      const r0 = stumpR(az, y) - .015, out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az)), tan = new THREE.Vector3(-Math.sin(az), 0, Math.cos(az));
+      const L = .17 + (1 - Math.abs(q) * 1.6) * .2 + rnd() * .08, sr = .018 + L * .045, cr = .045 + L * .11 + rnd() * .012, lean = (rnd() - .5) * .5 + q * .5;
+      const d0 = out.clone().addScaledVector(tan, lean).normalize(), up = new THREE.Vector3(0, 1, 0);
+      const p0 = new THREE.Vector3(Math.cos(az) * r0, y, Math.sin(az) * r0);
+      const p1 = p0.clone().addScaledVector(d0, L * .34).addScaledVector(up, L * .12), p2 = p1.clone().addScaledVector(d0, L * .14).addScaledVector(up, L * .3), p3 = p2.clone().addScaledVector(d0, .02 * L).addScaledVector(up, L * .42);
+      R.tube('torso', [p0, p1, p2, p3].map(v => [v.x, v.y, v.z] as V3), [sr * 1.25, sr, sr * .92, sr * .85], stemCol, { seg: 6, steps: 4 });
+      if (R.lod !== 'full') continue;
+      const tilt = new THREE.Euler((rnd() - .5) * .2, rnd() * 6, (rnd() - .5) * .2), cap = stumpCap(cr, .55 + rnd() * .2);
+      cap.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(p3.x - piv[0], p3.y + cr * .05 - piv[1], p3.z - piv[2]), new THREE.Quaternion().setFromEuler(tilt), new THREE.Vector3(1, 1, 1)));
+      R.spineGeos.push(cap);
+    }
+  }
+  if (R.lod === 'full') for (const sx of [-1, 1]) { // glowing lilac ring round each eye hole
+    const e = ep(sx), a = Math.PI / 2 - sx * S.eyeA, tg = new THREE.TorusGeometry(.058, .009, 3, 10); tg.deleteAttribute('uv'); tg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(tg.attributes.position.count * 2), 2));
+    const col: number[] = []; const cc = new THREE.Color(0xc070ff); for (let k = 0; k < tg.attributes.position.count; k++) col.push(cc.r, cc.g, cc.b);
+    tg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
+    tg.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * (stumpR(a, S.eyeY + .07) - .005) - piv[0], e[1] - piv[1], Math.sin(a) * (stumpR(a, S.eyeY + .07) - .005) - piv[2]), q, new THREE.Vector3(1, 1, 1)));
+    R.spineGeos.push(tg);
+  }
+}
+/** one mushroom cap of the Stelzstumpf: a dome (deep lilac in the middle, brighter towards the rim) with a pale gill underside */
+function stumpCap(r: number, h: number) {
+  const dome = new THREE.SphereGeometry(1, 9, 3, 0, Math.PI * 2, 0, 1.3), bot = new THREE.CircleGeometry(.964, 9, 0);
+  const yb = Math.cos(1.3); bot.rotateX(Math.PI / 2); bot.translate(0, yb, 0);
+  const out: THREE.BufferGeometry[] = [];
+  for (const [g, under] of [[dome, false], [bot, true]] as [THREE.BufferGeometry, boolean][]) {
+    g.scale(r, r * h, r); g.translate(0, -yb * r * h, 0);
+    const p = g.attributes.position, col: number[] = [], A = new THREE.Color(0x3a0896), B = new THREE.Color(0x5e12d6), Cr = new THREE.Color(0x8a46f0), G = new THREE.Color(0xd8c2ec), c = new THREE.Color();
+    for (let k = 0; k < p.count; k++) { const rr = Math.hypot(p.getX(k), p.getZ(k)) / r; if (under) c.copy(G).lerp(new THREE.Color(0x9a7ab8), 1 - rr); else c.copy(A).lerp(B, sst(rr, .1, .6)).lerp(Cr, sst(rr, .75, 1)); col.push(c.r, c.g, c.b); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); out.push(g);
+  }
+  const m = mergeGeos(out); return m;
+}
+/** small merge (fungi.ts has no BufferGeometryUtils import; both parts have position, normal, uv, color, index) */
+function mergeGeos(gs: THREE.BufferGeometry[]) {
+  const keys = ['position', 'normal', 'uv', 'color'], o = new THREE.BufferGeometry(), idx: number[] = []; let base = 0;
+  const arr: Record<string, number[]> = { position: [], normal: [], uv: [], color: [] };
+  for (const g of gs) { for (const k of keys) arr[k].push(...Array.from(g.attributes[k].array as ArrayLike<number>)); for (const i of Array.from(g.index!.array as ArrayLike<number>)) idx.push(i + base); base += g.attributes.position.count; }
+  o.setAttribute('position', new THREE.Float32BufferAttribute(arr.position, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(arr.normal, 3));
+  o.setAttribute('uv', new THREE.Float32BufferAttribute(arr.uv, 2)); o.setAttribute('color', new THREE.Float32BufferAttribute(arr.color, 3)); o.setIndex(idx); return o;
+}
+
 export const FUNGI: Record<string, (R: RigLike) => void> = {
+  f_stump: stelzstumpf,
   f_raccoon: umaermling, f_panda: hexenringler, f_toad: huepfbovist, f_sheep: rammporling, f_hedgehog: igelstaeubling, f_squirrel: huepfmorchel, f_boss: hallimasch, f_qualle: nesselqualle,
 };
 /** German names (preview page, test room) */
 export const FUNGUS_NAMES: Record<string, string> = {
-  f_raccoon: 'Umärmling', f_panda: 'Hexenringler', f_toad: 'Hüpfbovist', f_sheep: 'Rammporling', f_hedgehog: 'Igelstäubling', f_squirrel: 'Hüpfmorchel', f_boss: 'Der Hallimasch', f_qualle: 'Nesselqualle',
+  f_raccoon: 'Umärmling', f_panda: 'Hexenringler', f_toad: 'Hüpfbovist', f_sheep: 'Rammporling', f_hedgehog: 'Igelstäubling', f_squirrel: 'Hüpfmorchel', f_boss: 'Der Hallimasch', f_stump: 'Stelzstumpf', f_qualle: 'Nesselqualle',
 };
 /** glowing eye colour, the complement of the body colour */
-export const FUNGUS_EYE: Record<string, number> = { f_raccoon: 0x7dfff2, f_panda: 0xfff27a, f_toad: 0xff62cc, f_sheep: 0xfff3c4, f_hedgehog: 0xffa42e, f_squirrel: 0x9cffc8, f_boss: 0xe2a6ff, f_qualle: 0x9cc8ff };
+export const FUNGUS_EYE: Record<string, number> = { f_raccoon: 0x7dfff2, f_panda: 0xfff27a, f_toad: 0xff62cc, f_sheep: 0xfff3c4, f_hedgehog: 0xffa42e, f_squirrel: 0x9cffc8, f_boss: 0xe2a6ff, f_stump: 0xffe15a, f_qualle: 0x9cc8ff };
 /** colour of the spore puff when one collapses */
-export const FUNGUS_SPORE: Record<string, number> = { f_raccoon: 0xff5cb0, f_panda: 0x3fe0cc, f_toad: 0xd6ee22, f_sheep: 0xff8a1e, f_hedgehog: 0x8f86ff, f_squirrel: 0xffb840, f_boss: 0xc86aff, f_qualle: 0xffa040 };
+export const FUNGUS_SPORE: Record<string, number> = { f_raccoon: 0xff5cb0, f_panda: 0x3fe0cc, f_toad: 0xd6ee22, f_sheep: 0xff8a1e, f_hedgehog: 0x8f86ff, f_squirrel: 0xffb840, f_boss: 0xc86aff, f_stump: 0xb48ad8, f_qualle: 0xffa040 };
+/** species whose 'puff' mesh glows by itself (emissive colour): the Stelzstumpf's mushroom caps */
+export const FUNGUS_GLOW: Record<string, number> = { f_stump: 0x2a0c9a };
+/** plain white map for glow meshes coloured by their vertices */
+export const WHITE_TEX = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; })();
 /** walk: one phase turn = stride m (two steps of a biped, one hop of the morel) */
 export const FUNGUS_GAIT: Record<string, { stride: number; ref: number }> = {
   f_raccoon: { stride: .8, ref: 2.6 }, f_boss: { stride: 1.1, ref: 2.6 }, f_panda: { stride: .7, ref: 2.2 }, f_sheep: { stride: .9, ref: 1.7 },
-  f_hedgehog: { stride: .3, ref: 1.8 }, f_squirrel: { stride: .9, ref: 3 }, f_toad: { stride: 1, ref: 2 }, f_qualle: { stride: .55, ref: 1.8 },
+  f_hedgehog: { stride: .3, ref: 1.8 }, f_squirrel: { stride: .9, ref: 3 }, f_toad: { stride: 1, ref: 2 }, f_stump: { stride: 1.2, ref: .8 }, f_qualle: { stride: .55, ref: 1.8 },
 };
 /** extra Pilzwesen that play an existing ROLE next to its own being (29.11.2026). balancing.yaml enemies.variants
  *  says which share of that role's packs shows up as this one. Behaviour + values = the role's. */
@@ -400,6 +559,7 @@ export function animFungus(a: Animal, I: AnimIn, F: FungusIn) {
     case 'f_sheep': return ram(a, I, F);
     case 'f_hedgehog': return crawler(a, I, F);
     case 'f_qualle': return jelly(a, I, F);
+    case 'f_stump': return stilts(a, I, F);
     default: return hopper(a, I, F);
   }
 }
@@ -557,6 +717,60 @@ function hopper(a: Animal, I: AnimIn, F: FungusIn) {
   if (m.hit > 0) { const k = m.hit * m.hit; b.torso.rotation.x -= .5 * k; b.torso.scale.y -= .2 * k; }
 }
 
+/** Stelzstumpf: moves in surges. Over one surge (ph 0..2pi = the simulation's surge phase) the root stilts first reach
+ *  forward one after another, each foot on a circle (lift outwards, swing forward, plant), then all five push back together
+ *  slowly and strongly and the stump glides forward. Only the bottom moves: the trunk just rises a little on the push.
+ *  Attack: rears back and slams the trunk down. */
+const STUMP_ORDER = [0, 2, 4, 1, 3], qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), ax = new THREE.Vector3();
+function stilts(a: Animal, I: AnimIn, F: FungusIn) {
+  const b = a.b, m = a.m, now = I.now, s = m.seed, N = STUMP.legs, u = ((F.ph / (Math.PI * 2)) % 1 + 1) % 1;
+  // walking weight: smoothed (surges!), in the bake (dt 0) straight from the clip
+  if (I.dt > 0) m.tail += (F.w - m.tail) * Math.min(1, I.dt * 2.5); const w = I.dt > 0 ? m.tail : F.w, idle = 1 - w;
+  const A = .6, push = u > .5 ? (u - .5) / .5 : 0, pe = push * push * (3 - 2 * push), pk = Math.sin(push * Math.PI);
+  let rollZ = 0;
+  for (let i = 0; i < N; i++) {
+    const az = Math.PI / 2 + i / N * Math.PI * 2, c = Math.cos(az), sn = Math.sin(az), st = .02 + STUMP_ORDER.indexOf(i) * .075, k = clamp((u - st) / .18, 0, 1);
+    let sw: number, lift = 0, fold = 0;
+    if (u > .5) { sw = -A + 2 * A * pe; lift = -.06 * pk; } // all push back together
+    else if (k <= 0) sw = A; else if (k >= 1) sw = -A;
+    else { const e = k * k * (3 - 2 * k); sw = A - 2 * A * e; lift = Math.sin(k * Math.PI) * .42; fold = Math.sin(k * Math.PI) * .55; rollZ += Math.sin(k * Math.PI) * c * .025; }
+    // idle: roots settle, now and then one lifts a little and feels the ground
+    const tw = Math.max(0, Math.sin(now * WI * 2 + i * 1.9 + s)) ** 6 * .18;
+    sw = sw * w + Math.sin(now * WI + i) * .03 * idle; lift = lift * w + tw * idle; fold = fold * w + tw * .8 * idle;
+    if (F.stun) { sw = Math.sin(now * WS * 2 + i) * .08; lift = .28 + Math.sin(now * WS * 3 + i * 2) * .06; fold = -.15; }
+    // hip: swing about x (negative = foot forward), lift outwards about the axis down x outward
+    ax.set(-sn, 0, c); qa.setFromAxisAngle(new THREE.Vector3(1, 0, 0), sw); qb.setFromAxisAngle(ax, lift); b['r' + i].quaternion.multiplyQuaternions(qa, qb);
+    b['r' + i + '2'].quaternion.setFromAxisAngle(ax, -fold);
+  }
+  // body: sinks a little while the roots reach, rises and leans into the push; the mass jiggles behind
+  a.body.position.y = (.07 * pk - .03 * (1 - pe) * (u <= .5 ? Math.sin(u / .5 * Math.PI) : 0)) * w;
+  b.torso.rotation.set(.06 * pk * w - .02 * Math.sin(u * Math.PI * 2) * w + Math.sin(now * WI + s) * .012 * idle, 0, rollZ * w);
+  const br = Math.sin(now * WI * 3 + s);
+  b.mass.scale.set(1 + .03 * br * idle + .05 * pk * w, 1 - .05 * br * idle - .08 * pk * w, 1 + .03 * br * idle + .05 * pk * w);
+  b.mass.rotation.set(-.05 * pk * w, 0, -rollZ * .6 * w);
+  if (m.atk > 0) { // rears back, then slams the trunk down in front of it
+    const t = 1 - m.atk, back = sst(t, 0, .45), down = sst(t, .45, .68), rec = sst(t, .7, 1);
+    b.torso.rotation.x += -.28 * back + .62 * down - .34 * rec; a.body.position.y += .12 * back - .2 * down + .08 * rec; a.body.position.z += .1 * down * (1 - rec);
+    for (const i of [0, 1, 4]) b['r' + i].rotation.x -= .35 * back * (1 - down);
+  }
+  if (F.stun) { const t = now * WS * 2 + s; b.torso.rotation.set(Math.cos(t) * .09, 0, Math.sin(t) * .09); a.body.position.y = -.14; }
+  if (m.hit > 0) { const k = m.hit * m.hit; b.torso.rotation.x -= .14 * k; b.mass.scale.y -= .1 * k; a.body.position.z -= .05 * k; }
+}
+
+/** Stelzstumpf death: the stilts buckle outwards, the trunk sits down on its mass, tips over a little and sinks */
+function deathStump(a: Animal, t: number, T: number) {
+  const b = a.b, side = a.m.seed % 2 > 1 ? 1 : -1, sag = sst(t, .1, .75), tip = sst(t, .45, 1.15);
+  for (let i = 0; i < STUMP.legs; i++) {
+    const az = Math.PI / 2 + i / STUMP.legs * Math.PI * 2; ax.set(-Math.sin(az), 0, Math.cos(az));
+    b['r' + i].quaternion.setFromAxisAngle(ax, 1.05 * sag); b['r' + i + '2'].quaternion.setFromAxisAngle(ax, -.5 * sag + .25 * Math.sin(t * 9) * (1 - sag));
+  }
+  b.mass.scale.set(1 + .35 * sag, 1 - .45 * sag, 1 + .35 * sag);
+  a.body.position.y = -.72 * sag; a.body.rotation.set(.12 * tip, 0, side * .3 * tip);
+  a.eyes.scale.y = t > .2 ? .1 : 1;
+  const sink = sst(t, 1.0, T); a.g.position.y = -sink * 2.2 * a.g.scale.x;
+  return t < T;
+}
+
 /** collapse like an old puffball: a last puff up, then everything sags, the cap sinks onto the body and tips,
  *  limbs go limp; then it sinks into the ground. Returns false when done. */
 export function deathFungus(a: Animal, t: number, now: number, T: number) {
@@ -564,6 +778,7 @@ export function deathFungus(a: Animal, t: number, now: number, T: number) {
   for (const k in b) { b[k].rotation.set(0, 0, 0); b[k].scale.set(1, 1, 1); }
   if (a.tongue) a.tongue.visible = false;
   a.body.rotation.set(0, 0, 0); a.body.position.set(0, 0, 0);
+  if (a.key === 'f_stump') return deathStump(a, t, T);
   const puff = Math.sin(clamp(t / .18, 0, 1) * Math.PI), sag = sst(t, .14, .7), jig = Math.max(0, 1 - t / 1) * Math.sin(now * 30 + a.m.seed) * .03;
   const sy = 1 + .18 * puff - .68 * sag, sxz = 1 - .06 * puff + .3 * sag + jig;
   b.torso.scale.set(sxz, Math.max(.2, sy), sxz); b.torso.rotation.z = side * .22 * sag;

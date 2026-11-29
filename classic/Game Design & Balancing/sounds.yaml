@@ -79,6 +79,13 @@ squirrel:
   laugh:  { files: [rac_laugh_1, rac_laugh_2], vol: 0.35, pitch: [2.5, 2.8], gap: 2 }
   die:    { files: [rac_die_1, rac_die_2], vol: 0.24, pitch: [1.8, 2.0], gap: 0.15 }
 
+stump:
+  # 29.11.2026 Stelzstumpf: knarzendes Holz, Stampfer = tiefer Holzschlag
+  wave:        { files: [wood_1, wood_3, wood_5], vol: 0.3, pitch: [0.45, 0.55], gap: 1 }
+  attack:      { files: [wood_2, wood_4], vol: 0.55, pitch: [0.42, 0.5], gap: 0.3, synth: ram }
+  fieldAttack: { files: [wood_2, wood_4], vol: 0.45, pitch: [0.42, 0.5], gap: 0.3, synth: ram }
+  die:         { files: [wood_1, wood_4], vol: 0.5, pitch: [0.35, 0.45], gap: 0.1 }
+
 player:
   levelUp: { files: [levelup], vol: 0.45, gap: 0.3 }   # 26.11.2026 Charakterlevel (Myzel-XP)
   step:   { files: [step_1, step_2, step_3, step_4], vol: 0.16, pitch: [0.85, 1.15], gap: 0.12 }

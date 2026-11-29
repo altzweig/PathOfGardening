@@ -746,3 +746,9 @@ Nach Bastis Referenzbild (dunkler, steiniger Boden, an den Rändern tiefe Risse 
 - **Boden entsättigt:** `ground.saturation` 0,45, `brightness` 0,82, leicht warmer `tint`; gilt für den gemalten Boden und die Erde der Felder. Der Boden geht erst ab 15 m in den Nebel über (vorher 12,5 m), damit die Schluchten zu sehen sind (`ground.fog`).
 - **Kosten:** ein zusätzlicher Draw Call (alle Schluchten in einem Mesh, ca. 600 Dreiecke), zwei kleine Texturen (Abstandsfeld 256², Haarrisse 1024²), beim Start einmal berechnet. Kein Schattenpass.
 - **Code:** Layout + Kollision `src/sim/chasms.ts`, Aussehen `setChasms()` in `src/view/world.ts`, Boden-Shader `src/view/textures.ts`. Alles in `balancing.yaml` unter `chasms` und `ground`; `chasms.on: false` = alter flacher Boden. Im Waffentest-Raum gibt es keine Schluchten.
+
+## Längere Wellen, 1 Minute Pause (29.11.2026, Basti)
+- **Wunsch:** Welle dauert ca. 1-3 min, dann 1 min Pause.
+- **Pause:** `waves.pauseStart` 15 -> 60 s (Händlerpause bleibt Anfahrt + `merchant.stay`).
+- **Wellendauer:** `durationStart` 20 -> 48, `durationPerWave` 1,0 -> 2,4. Mit `countdownAfter` 20 dauert Welle 1 jetzt 68 s, Welle 24 ca. 2 min, Welle 48 ca. 3 min (vorher 40-87 s).
+- **Spawn-Takt bleibt gleich** (`gapStart` 6): längere Wellen bringen mehr Gruppen, also mehr Gegner je Welle (Gegnerzahl nie senken). Getestet (Bot, 40 Läufe, seed 1): nur Pause 60 s -> Median Welle 36 statt 21; Takt mitgestreckt (gleiche Gegnerzahl) -> Median 43 und 22 % Siege, viel zu leicht. Gleicher Takt -> Median 21 wie vorher, ca. doppelt so viele Kills, der Bot levelt schneller (Level 12 statt 7 bei Welle 8), erster Boss um Welle 19.

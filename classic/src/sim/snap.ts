@@ -114,6 +114,8 @@ export interface Snap {
   rq?: number[][];
   /** chest [hp, maxHp] (animals attack it, 0 = lost) */
   cv?: number[];
+  /** 29.11.2026 1 = a Myzellenbatterie lies in the chest (it repairs itself slowly), absent = none */
+  cb?: number;
   /** Myzel-XP orbs: [id, x, y, z] */
   xo?: number[][];
   /** Feld-Upgrade level per FRUITS index; Myzellen still to be placed */

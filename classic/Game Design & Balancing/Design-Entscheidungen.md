@@ -753,3 +753,9 @@ Nach Bastis Referenzbild (dunkler, steiniger Boden, an den Rändern tiefe Risse 
 - Riss = eine flache Bodenmarke mit eigenem Shader (schwarze Tiefe, Glow-Verlauf der Schluchten, leuchtender Rand, feine Risse), Funken beim Aufreißen, Sound `rift.open`. Shader beim Start vorgewärmt. Koop: Risse (`rq`) und Emporsteigen (`er`) gehen im Snapshot mit.
 - Bot (16 Läufe, Welle 20): Median Welle 20 statt 21, etwas mehr Tode, weil die Gruppen näher und gebündelter auftauchen. `chasms.emerge.on: false` = alter Weg vom Rand.
 - Code: `emergeSrc` / `emergeStart` / Risse in `src/sim/sim.ts`, `src/view/riftfx.ts`, Test in `tools/balance/chasm-test.ts`.
+
+## Längere Wellen, 1 Minute Pause (29.11.2026, Basti)
+- **Wunsch:** Welle dauert ca. 1-3 min, dann 1 min Pause.
+- **Pause:** `waves.pauseStart` 15 -> 60 s (Händlerpause bleibt Anfahrt + `merchant.stay`).
+- **Wellendauer:** `durationStart` 20 -> 48, `durationPerWave` 1,0 -> 2,4. Mit `countdownAfter` 20 dauert Welle 1 jetzt 68 s, Welle 24 ca. 2 min, Welle 48 ca. 3 min (vorher 40-87 s).
+- **Spawn-Takt bleibt gleich** (`gapStart` 6): längere Wellen bringen mehr Gruppen, also mehr Gegner je Welle (Gegnerzahl nie senken). Getestet (Bot, 40 Läufe, seed 1): nur Pause 60 s -> Median Welle 36 statt 21; Takt mitgestreckt (gleiche Gegnerzahl) -> Median 43 und 22 % Siege, viel zu leicht. Gleicher Takt -> Median 21 wie vorher, ca. doppelt so viele Kills, der Bot levelt schneller (Level 12 statt 7 bei Welle 8), erster Boss um Welle 19.

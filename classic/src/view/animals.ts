@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { EnemyType } from '../config';
 import { outlineU } from './outline';
-import { FUNGI, FUNGUS_EYE, FUNGUS_GAIT, FUNGUS_SPINE_TEX, animFungus, deathFungus, type RigLike } from './fungi';
+import { FUNGI, FUNGUS_EYE, FUNGUS_GAIT, FUNGUS_SPINE_TEX, FUNGUS_GLOW, WHITE_TEX, animFungus, deathFungus, type RigLike } from './fungi';
 
 type V3 = [number, number, number];
 type RGB = [number, number, number];
@@ -158,6 +158,24 @@ class Rig {
       for (let i = 0; i < p.count; i++) { d.fromBufferAttribute(p, i).normalize(); const k = d.dot(L); const c = k > .82 ? .02 : k > .74 ? .35 : 1; col.push(c, c, c); }
       s.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); s.translate(e[0] - piv[0], e[1] - piv[1], e[2] - piv[2]); this.eyeGeos.push(s);
     }
+  }
+  /** 29.11.2026 free surface P(u, v) (u around, closed; v along): bark sheets, hollow trunks. Outward = (dP/dv x dP/du).
+   *  Colour d = surface normal. No inside test (other shapes are not culled against it). */
+  sheet(bone: string, P: (u: number, v: number) => V3, nu: number, nv: number, col: Col) {
+    const D = this.D, NU = Math.max(6, Math.round(nu * (this.lod === 'full' ? 1 : .5))), NV = Math.max(3, Math.round(nv * (this.lod === 'full' ? 1 : .5)));
+    const pos: number[] = [], uvs: number[] = [], idx: number[] = [];
+    for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) { const q = P(i / NU, j / NV); pos.push(q[0], q[1], q[2]); uvs.push(i / NU, j / NV); }
+    const S = NV + 1;
+    for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = i * S + j, b = a + 1, c = a + S, d = c + 1; idx.push(a, b, c, b, d, c); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx);
+    void D;
+    if (this.lod !== 'full') return this.add(bone, g);
+    let L = 0, H = 0; { let a = new THREE.Vector3(...P(0, .5)); for (let i = 1; i <= 16; i++) { const b = new THREE.Vector3(...P(i / 16, .5)); L += a.distanceTo(b); a = b; } a = new THREE.Vector3(...P(.25, 0)); for (let j = 1; j <= 16; j++) { const b = new THREE.Vector3(...P(.25, j / 16)); H += a.distanceTo(b); a = b; } }
+    const W = pow2(L / TEXEL, 8, 256), Hh = pow2(H / TEXEL, 4, 128), e = 1e-3, p = new THREE.Vector3(), du = new THREE.Vector3(), dv = new THREE.Vector3(), n = new THREE.Vector3();
+    return this.add(bone, g, { W, H: Hh, fn: (u, v) => {
+      const q = P(u, v); p.set(...q); du.set(...P(u + e, v)).sub(p); const v0 = Math.min(v, 1 - e); dv.set(...P(u, v0 + e)).sub(new THREE.Vector3(...P(u, v0)));
+      n.crossVectors(dv, du).normalize(); return col(p, n, v);
+    } });
   }
   pivot(name: string) { return this.bones[this.bi(name)].pivot; }
   /** how deep (fraction of its size) point w lies inside solid s, <= 0 = outside */
@@ -452,7 +470,7 @@ for (const k in FUNGI) BUILD[k] = R => FUNGI[k](R as unknown as RigLike);
 let LOOK: 'animals' | 'fungi' = 'animals';
 export function setEnemyLook(l?: string) { LOOK = l === 'fungi' ? 'fungi' : 'animals'; }
 export const enemyLook = () => LOOK;
-export function animalKey(type: EnemyType, boss = false) { const k = boss ? 'boss' : type; return LOOK === 'fungi' ? 'f_' + k : k; }
+export function animalKey(type: EnemyType, boss = false) { const k = boss ? 'boss' : type; return LOOK === 'fungi' || type === 'stump' ? 'f_' + k : k; } // 29.11.2026 the Stelzstumpf has no animal look
 export const isFungus = (key: string) => key.startsWith('f_');
 export const keyBoss = (key: string) => key.endsWith('boss');
 export const keyType = (key: string) => { const k = key.replace(/^f_/, ''); return (k === 'boss' ? 'raccoon' : k) as EnemyType; };
@@ -506,10 +524,10 @@ export function setRim(a: Animal, ink: number, rim: number) { const u = a.mat.us
 
 /** fungus skin: a little wet */
 const FUNGUS_ROUGH = .62;
-export const spineTex = (key: string) => isFungus(key) ? FUNGUS_SPINE_TEX : SPINE_TEX;
+export const spineTex = (key: string) => FUNGUS_GLOW[key] !== undefined ? WHITE_TEX : isFungus(key) ? FUNGUS_SPINE_TEX : SPINE_TEX;
 /** toad tongue pink, Hüpfbovist: a pale lilac hypha thread */
 const tongueMat = (fungus: boolean) => fungus ? new THREE.MeshStandardMaterial({ color: 0xf0dcff, emissive: 0xb060ff, emissiveIntensity: .8, roughness: .3 }) : new THREE.MeshStandardMaterial({ color: 0xff6a8a, emissive: 0xff3060, emissiveIntensity: .8, roughness: .3 });
-export const ANIMAL_EYE: Record<EnemyType, number> = { raccoon: 0x5fb4ff, panda: 0xff8a26, toad: 0xffc83a, sheep: 0xe8e2cc, hedgehog: 0xffc04a, squirrel: 0xffe070 };
+export const ANIMAL_EYE: Record<EnemyType, number> = { raccoon: 0x5fb4ff, panda: 0xff8a26, toad: 0xffc83a, sheep: 0xe8e2cc, hedgehog: 0xffc04a, squirrel: 0xffe070, stump: 0xffe15a };
 const eyeMats = new Map<number, THREE.MeshBasicMaterial>();
 const SHADOW_MAT = new THREE.MeshBasicMaterial({ color: 0 });
 function eyeMat(c: number) { let m = eyeMats.get(c); if (!m) { m = new THREE.MeshBasicMaterial({ color: c, vertexColors: true, toneMapped: false }); eyeMats.set(c, m); } return m; }
@@ -546,7 +564,7 @@ export function makeAnimal(type: EnemyType, boss = false, key = animalKey(type, 
   const a: Animal = { type, boss, key, fungus, g, body, mesh, b, mat, eyeMat: em, eyes, carry: new THREE.Group(), h: T.h, w: T.w,
     m: { ph: Math.random() * 6, spd: 0, px: 0, pz: 0, yaw: 0, yawV: 0, tail: 0, tailV: 0, look: 0, lookT: 0, lookTo: 0, blinkT: 1 + Math.random() * 3, earT: Math.random() * 3, earS: 0, hit: 0, atk: 0, grab: 0, seed: Math.random() * 100, flash: false, lunge: false, carry: 0, init: false } };
   body.add(a.carry);
-  if (T.spines) { a.spineMat = new THREE.MeshStandardMaterial({ map: spineTex(key), vertexColors: true, roughness: .7, emissive: 0xfff0c0, emissiveIntensity: 0 }); a.spines = new THREE.Mesh(T.spines, a.spineMat); a.spines.castShadow = false; b.puff.add(a.spines); }
+  if (T.spines) { const gl = FUNGUS_GLOW[key]; a.spineMat = new THREE.MeshStandardMaterial({ map: spineTex(key), vertexColors: true, roughness: .7, emissive: gl ?? 0xfff0c0, emissiveIntensity: gl !== undefined ? 1 : 0 }); a.spines = new THREE.Mesh(T.spines, a.spineMat); a.spines.castShadow = false; b.puff.add(a.spines); } // Stelzstumpf: glowing caps
   if (type === 'toad') { // sticky tongue out of the mouth (scale.z = length)
     const tongue = new THREE.Group(); tongue.position.set(0, -.03, .15); b.head.add(tongue);
     const tm = tongueMat(fungus);
@@ -569,6 +587,7 @@ export interface AnimIn {
   puff?: number;     // hedgehog: 0..1 puffed
   tongue?: number;   // toad tongue length (0 = in)
   rear?: number;     // boss rearing up while charging 0..1
+  surge?: number;    // Stelzstumpf: 0..1 phase of the current surge (simulation), drives the root legs
 }
 export const GAIT: Record<EnemyType, { stride: number; amp: number; bob: number; roll: number; ref: number }> = {
   raccoon: { stride: .62, amp: .62, bob: .03, roll: .09, ref: 2.4 },
@@ -577,6 +596,7 @@ export const GAIT: Record<EnemyType, { stride: number; amp: number; bob: number;
   hedgehog: { stride: .26, amp: .75, bob: .012, roll: .05, ref: 1.8 },
   squirrel: { stride: .5, amp: .7, bob: .02, roll: .03, ref: 3 },
   toad: { stride: 1, amp: 0, bob: 0, roll: 0, ref: 2 },
+  stump: { stride: 1.4, amp: 0, bob: 0, roll: 0, ref: .8 },
 };
 const OFF_TROT: Record<string, number> = { fl: 0, br: 0, fr: Math.PI, bl: Math.PI };
 const OFF_GALLOP: Record<string, number> = { fl: 0, fr: .45, bl: Math.PI, br: Math.PI + .45 };
@@ -618,6 +638,7 @@ export function animate(a: Animal, I: AnimIn) {
   if (a.fungus) { // Pilzwesen: own motion (fungi.ts), same inputs
     const F = FUNGUS_GAIT[a.key], fw = clamp(sp / (F.ref * .5), 0, 1), fr = a.key === 'f_hedgehog' ? 0 : sst(sp, F.ref * 1.05, F.ref * 1.9);
     m.ph += (sp <= F.ref ? sp / F.stride : F.ref / F.stride * (1 + .25 * fr)) * Math.PI * 2 * dt;
+    if (I.surge !== undefined) m.ph = I.surge * Math.PI * 2; // Stelzstumpf: the legs follow the surge of the simulation
     a.body.position.set(0, 0, 0); a.body.rotation.set(0, 0, 0); for (const k in b) b[k].rotation.set(0, 0, 0);
     a.eyes.scale.set(1, m.blinkT < 0 ? .12 : stun ? .45 : 1, 1);
     animFungus(a, I, { w: fw, run: fr, ph: m.ph, stun }); return;

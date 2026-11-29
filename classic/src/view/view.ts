@@ -1221,6 +1221,9 @@ export class GameView {
         break;
       }
       case 'bleed': PART.spawn(V(e.x, .4, e.z), V(rand(-.3, .3), 1, rand(-.3, .3)), 0xff2030, .12, .5, { g: 5 }); break;
+      case 'stomp': setTimeout(() => { // 29.11.2026 Stelzstumpf slams its trunk down: dust, a lilac shock ring, spores
+        dustCloud(e.x, e.z); burst(V(e.x, .2, e.z), 0xb48ad8, 14, 2.2, .14, .5); decal(e.x, e.z, 0xc070ff, .1, .4, { ring: true, add: true, grow: e.r, op: .6 }); decal(e.x, e.z, 0x3a2a30, e.r * .45, 2.5, { op: .35 });
+        this.shake = Math.min(.3, this.shake + .1); }, 220); break;
       case 'poof': dustCloud(e.x, e.z); this.shake = Math.min(.25, this.shake + .07); break; // sheep ram hit: comic dust cloud around the player
       case 'lick': setTimeout(() => { burst(V(e.x, .3, e.z), 0xff5a80, 8, 1.4, .1, .3); decal(e.x, e.z, 0xff4070, .12, .6, { op: .5 }); }, (e.d || 0) * 1000); break;
       case 'dust': PART.spawn(V(e.x, .1, e.z), V(rand(-.5, .5), .6, rand(-.5, .5)), 0x8a7050, .3, .5, { a: .45 }); break;
@@ -1760,6 +1763,7 @@ export class GameView {
       x: v.x, z: v.z, yaw: v.g.rotation.y, dt, now, stun: !!stun, flee: !!(fl & EF.flee), flash: !!(fl & EF.flash), lunge: !!(fl & EF.lunge), carry: e[8].length,
       air: v.type === 'toad' ? (air ? clamp(e[9] / TA, 0, 1) : 0) : sq ? e[10] / ((this.cfg.enemies.squirrel?.hopHeight ?? .22) || .22) : 0,
       climb: sq && e[9] === 1, windup: fl & EF.windup ? e[9] : 0, charge: !!(fl & EF.charge), puff,
+      surge: v.type === 'stump' ? e[9] : undefined,
       tongue: v.type === 'toad' && fl & EF.tongue ? e[10] : 0, rear: fl & EF.boss && e[9] === 1 ? clamp(e[10] * 3, 0, 1) : 0,
     });
     v.P.stars.visible = !!stun; if (stun) v.P.stars.rotation.y += dt * 6;
@@ -1825,7 +1829,7 @@ export class GameView {
     }
     // health bar only while hurt (25.11.2026 Basti), all bars in one instanced draw call (core.ts enemyBars)
     if ((fl & EF.bar) && (e[5] < .999 || (e[6] >= 0 && e[6] < .999)))
-      enemyBars.add(v.x, (v.type === 'toad' || v.type === 'squirrel' ? .85 : 1.05) + hy, v.z, v.elite ? 1 : .6, v.elite ? .12 : .07, e[5], e[6], 0xd23a2e);
+      enemyBars.add(v.x, (v.type === 'toad' || v.type === 'squirrel' ? .85 : v.type === 'stump' ? 2.95 : 1.05) + hy, v.z, v.elite || v.type === 'stump' ? 1 : .6, v.elite ? .12 : .07, e[5], e[6], 0xd23a2e);
   }
   private shrooms() {
     if (!this.shroomPool) { this.shroomPool = new ShroomPool(scene, this.cfg.mushrooms?.life ?? 120); this.shroomPool.sparkle = (x, y, z, c) => PART.spawn(V(x, y, z), V(0, .25, 0), c, .05, .7, { a: .8 }); }

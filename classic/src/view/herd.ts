@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { EnemyType } from '../config';
 import { outlineU } from './outline';
+import { FUNGUS_GLOW } from './fungi';
 import { SHADOW_LAYER, bakeAnimal, eyeColor, gaitOf, isFungus, keyType, spineTex, template, type AnimIn, type Baked, type Clip } from './animals';
 
 const CAP: Record<string, number> = { boss: 8, f_boss: 8 };
@@ -47,14 +48,14 @@ function bodyMat(tex: THREE.Texture, map: THREE.Texture, toad: boolean, fungus =
   mat.customProgramCacheKey = () => 'herdBody' + (toad ? 't' : '');
   return mat;
 }
-function spineMat(tex: THREE.Texture, map: THREE.Texture) {
-  const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: .7 });
+function spineMat(tex: THREE.Texture, map: THREE.Texture, glow?: number) {
+  const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: .7, emissive: glow ?? 0 }); // 29.11.2026 glow: Stelzstumpf caps shine a little
   mat.onBeforeCompile = sh => {
     skinShader(sh, tex);
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying vec4 vEmis; varying vec4 vRim;\nvoid main() {')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vEmis.rgb;');
   };
-  mat.customProgramCacheKey = () => 'herdSpines';
+  mat.customProgramCacheKey = () => 'herdSpines'; // (emissive is a uniform: same program with or without glow)
   return mat;
 }
 function eyeMat(tex: THREE.Texture, color: number, eyeY: number) {
@@ -104,7 +105,7 @@ class Species {
     add(withBone(T.geo), bodyMat(this.B.tex, T.tex, type === 'toad', isFungus(key)));
     const eb = this.B.bi.eyes, ep = this.B.pivots[eb];
     add(withBone(T.eyes, eb, ep as number[]), eyeMat(this.B.tex, eyeColor(key), ep[1]), this.eyeCol);
-    if (T.spines) { this.spineEm = attr(4); const pb = this.B.bi.puff; add(withBone(T.spines, pb, this.B.pivots[pb] as number[]), spineMat(this.B.tex, spineTex(key)), this.spineEm); }
+    if (T.spines) { this.spineEm = attr(4); const pb = this.B.bi.puff; add(withBone(T.spines, pb, this.B.pivots[pb] as number[]), spineMat(this.B.tex, spineTex(key), FUNGUS_GLOW[key]), this.spineEm); }
     add(withBone(T.shadow), new THREE.MeshBasicMaterial({ color: 0 }), this.iEmis, true);
   }
   begin() { this.n = 0; }
@@ -117,7 +118,7 @@ class Species {
 // ---------------- per animal ----------------
 /** two motions, each between two frames: rows + fraction, blend A -> B, eye blink */
 export class AnimState {
-  ph = Math.random() * 6; spd = 0; px = 0; pz = 0; init = false; atk = 0; hit = 0; lunge = false; flash = false;
+  ph = Math.random() * 6; spd = 0; /** slowly smoothed speed (Stelzstumpf: moves in surges, stays "walking" between them) */ mv = 0; px = 0; pz = 0; init = false; atk = 0; hit = 0; lunge = false; flash = false;
   blinkT = 1 + Math.random() * 3; seed = Math.random() * 100; blink = 1;
   a0 = 0; a1 = 0; fa = 0; b0 = 0; b1 = 0; fb = 0; mix = 0;
   private set(slot: 'a' | 'b', c: Clip | undefined, u: number) {
@@ -148,10 +149,11 @@ export class AnimState {
       if (this.hit > 0 && !air) { this.set('b', C.hit, 1 - this.hit); this.mix = 1; }
       return;
     }
-    const w = clamp(this.spd / (G.ref * .5), 0, 1), run = type === 'hedgehog' ? 0 : sst(this.spd, G.ref * 1.05, G.ref * 1.9);
+    const surge = I.surge !== undefined; if (surge) this.mv += (this.spd - this.mv) * Math.min(1, dt * 2.5);
+    const w = surge ? clamp(this.mv / (G.ref * .35), 0, 1) : clamp(this.spd / (G.ref * .5), 0, 1), run = type === 'hedgehog' || surge ? 0 : sst(this.spd, G.ref * 1.05, G.ref * 1.9);
     const R = Math.max(run, I.charge ? 1 : 0), cad = this.spd <= G.ref ? this.spd / G.stride : G.ref / G.stride * (1 + .25 * run);
     this.ph += cad * Math.PI * 2 * dt;
-    const pu = this.ph / (Math.PI * 2);
+    const pu = surge ? I.surge! : this.ph / (Math.PI * 2); // Stelzstumpf: the legs follow the surge of the simulation
     if (I.stun) this.set('a', C.stun, T(C.stun));
     else if ((I.windup ?? 0) > 0 && C.windup) this.set('a', C.windup, T(C.windup));
     else if (I.charge && C.charge) this.set('a', C.charge, pu);

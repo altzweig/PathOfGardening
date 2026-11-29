@@ -1,6 +1,6 @@
 // Host-authoritative game simulation. Pure data, no rendering: the view and the network
 // only ever see Snap objects + events produced here.
-import { MUSHROOMS, MUSH_RARITIES, Balancing, BuildingType, BUILDINGS, ComboId, COMBOS, coopF, ENEMIES, EnemyType, FRUITS, FruitType, isBuilding, isGun, isWeaponFruit, SKILLS, SkillId, Weapon, WEAPONS, AMMO_OF, SOURCE_OF, Berry, BERRIES, isBerry, ammoPool } from '../config';
+import { surgeF, MUSHROOMS, MUSH_RARITIES, Balancing, BuildingType, BUILDINGS, ComboId, COMBOS, coopF, ENEMIES, EnemyType, FRUITS, FruitType, isBuilding, isGun, isWeaponFruit, SKILLS, SkillId, Weapon, WEAPONS, AMMO_OF, SOURCE_OF, Berry, BERRIES, isBerry, ammoPool } from '../config';
 import { BSnap, emptyIntent, EF, ESnap, Ev, FiSnap, Intent, MSnap, Offer, Priv, Snap } from './snap';
 import { benchPush, chestPush, clampArena, normMove, sprintStep, walkStep } from './move';
 import { edgeKey, sackSpot, segDist, type Edge } from './sacks';
@@ -172,7 +172,7 @@ interface Enemy {
   frz: number;
   stun: number; stunMax: number; bleed: number; bleedT: number; flash: number; atkT: number; think: number; target: Target; carry: Fruit[]; fleeing: boolean; face: number; /** s left until it is gone after the wave countdown ran out (0 = not leaving) */ leave: number;
   walk: number; hop: number; state: 'approach' | 'windup' | 'charge' | 'rest' | 'climb'; st: number; cdx: number; cdz: number; hitThisCharge: boolean;
-  tongueT: number; tongueCd: number; tongueLen: number; lunge: number; dead: boolean; hurtOnce: boolean; kbx: number; kbz: number; kbLeft: number; laughT: number; elite: boolean; dmgMul: number; boss?: BossState; wv: number;
+  tongueT: number; tongueCd: number; tongueLen: number; lunge: number; dead: boolean; hurtOnce: boolean; kbx: number; kbz: number; kbLeft: number; laughT: number; elite: boolean; dmgMul: number; boss?: BossState; wv: number; /** 29.11.2026 Stelzstumpf: surge phase (whole numbers = surges) */ sg?: number;
   burn: number; burnT: number; burnTick: number; burnDmg: number; burnLeft: number; burnSum: number; burnNum: number; // flamethrower fire: stacks, s to next tick, tick interval, damage multiplier
   shock: number; shockT: number; shockDmg: number; shockR: number; shockTk: number; // combo "unter Strom": s left, s to next tick, damage per tick, neighbour radius, tick interval
   pois: number; poisT: number; poisDmg: number; // cabbage poison: ticks left, s to next tick, damage per tick
@@ -805,7 +805,7 @@ export class Sim {
   dropOrbs(e: Enemy) {
     const O = this.cfg.xp.orbs; if (!O || this.sb) return;
     const E = this.cfg.enemies, S = E.xpScale, w = this.enemyXpMul() / Math.max(.01, S?.base ?? 1);
-    const v = (e.boss ? O.boss : O.perKill * w * (e.elite ? E.elite.xpMultiplier : 1)) * this.f(this.cfg.coop.xpValueExponent);
+    const v = (e.boss ? O.boss : O.perKill * w * (e.elite ? E.elite.xpMultiplier : 1) * (E[e.type].xpMul ?? 1)) * this.f(this.cfg.coop.xpValueExponent);
     if (!(v > 0)) return;
     const k = Math.max(1, Math.min(O.maxPer, e.boss ? O.maxPer * 3 : e.elite ? O.maxPer : Math.ceil(v / 1.5)));
     for (let i = 0; i < k; i++) {
@@ -1326,7 +1326,7 @@ export class Sim {
       const boss = !!e.boss; // bosses: damage only (a stun every stroke would lock them)
       if (!this.hurtEnemy(e, RS.dmg, { color: 'r', punch: true, stun: boss ? 0 : R.stun, phys: true })) continue;
       hits++;
-      if (RS.kb > 0 && !e.dead && !boss) { const ex = e.x - p.x, ez = e.z - p.z, l = Math.hypot(ex, ez) || 1; e.kbx = ex / l; e.kbz = ez / l; e.kbLeft = RS.kb; }
+      if (RS.kb > 0 && !e.dead && !boss && !this.cfg.enemies[e.type].heavy) { const ex = e.x - p.x, ez = e.z - p.z, l = Math.hypot(ex, ez) || 1; e.kbx = ex / l; e.kbz = ez / l; e.kbLeft = RS.kb; }
     }
     if (hits) this.emit({ k: 'punches', n: hits, x: r2(p.x), z: r2(p.z) });
   }
@@ -2057,7 +2057,7 @@ export class Sim {
         if (along < d0 - e.r - .2 || along > w.d + e.r || Math.abs(perp) > w.w / 2 + e.r) continue;
         w.hit.add(e);
         this.hurtEnemy(e, w.dmg, { color: 'z', src: 'lemon', dot: this.airborne(e) }); this.applyShock(e, w.dmg * w.cs.shock, w.cs);
-        if (!e.boss && !e.dead) { const sd = perp === 0 ? (Math.random() < .5 ? -1 : 1) : Math.sign(perp); e.kbx = -w.dz * sd; e.kbz = w.dx * sd; e.kbLeft = w.kb; }
+        if (!e.boss && !e.dead && !this.cfg.enemies[e.type].heavy) { const sd = perp === 0 ? (Math.random() < .5 ? -1 : 1) : Math.sign(perp); e.kbx = -w.dz * sd; e.kbz = w.dx * sd; e.kbLeft = w.kb; }
       }
       if (w.d >= w.len) this.lwaves.splice(i, 1);
     }
@@ -2066,6 +2066,7 @@ export class Sim {
 
   // ---------- enemies ----------
   spawnEnemy(type: EnemyType, angle: number, elite = false) {
+    if (this.cfg.enemies[type].heavy) elite = false; // 29.11.2026 the Stelzstumpf is big enough
     const EL = this.cfg.enemies.elite, D = this.cfg.enemies[type], R = this.cfg.waves.spawnRadius, N = this.nightMul(), G = this.waveScale(), hpF = this.f(this.cfg.coop.enemyHpExponent) * (elite ? EL.hp : 1) * N.hp * G.hp;
     const e: Enemy = {
       id: this.nid++, type, x: Math.cos(angle) * R, z: Math.sin(angle) * R, hp: D.hp * hpF, maxHp: D.hp * hpF,
@@ -2076,6 +2077,7 @@ export class Sim {
       burn: 0, burnT: 0, burnTick: this.cfg.skills.chili.burnTick, burnDmg: 0, burnLeft: 0, burnSum: 0, burnNum: 0, shock: 0, shockT: 0, shockDmg: 0, shockR: 0, shockTk: .5, pois: 0, poisT: 0, poisDmg: 0, gasT: 0, gasCh: 0, gasDmg: 0, puff: rand(0, D.puffEvery || 2),
       hx: 0, hz: 0, cx: 0, cz: 0, y: 0, thorn: 0, thornT: 0, bx: 0, bz: 0, cs: -1, stealT: 0, cmax: 0,
     };
+    if (this.cfg.enemies[type].surge) e.sg = rand(0, 1);
     if (type === 'raccoon' && this.cfg.chest) e.cmax = Math.floor(this.cfg.chest.carryStart + this.cfg.chest.carryPerWave * Math.max(0, this.wave - 1));
     else if (D.chest && this.cfg.chest) e.cmax = D.carryMax || 5; // 25.11.2026 red pandas steal from the chest too
     if (type === 'squirrel' && !this.squirrelStart(e)) return; // no nut tree (any more): nobody comes
@@ -2342,7 +2344,8 @@ export class Sim {
       return;
     }
     // 25.11.2026 raccoon with a player in aggro range: as fast as the player
-    const sp = t.kind === 'player' && D.aggroSpeed && dist(e, tp) < (D.aggroRadius ?? E.aggroRadius) ? D.aggroSpeed : e.speed;
+    let sp = t.kind === 'player' && D.aggroSpeed && dist(e, tp) < (D.aggroRadius ?? E.aggroRadius) ? D.aggroSpeed : e.speed;
+    if (D.surge && e.sg !== undefined) { e.sg += dt / D.surge.period; sp *= surgeF(e.sg % 1, D.surge.rest); } // 29.11.2026 Stelzstumpf: in surges
     const [gx, gz] = t.kind === 'player' ? [tp.x, tp.z] : this.form(e, tp.x, tp.z);
     const d0 = this.steer(e, gx, gz, sp, dt, t.kind === 'fruit' ? 0 : reach * .9), d = gx === tp.x && gz === tp.z ? d0 : dist(e, tp);
     if (t.kind === 'fruit' && d < .35 + e.r) {
@@ -2356,8 +2359,19 @@ export class Sim {
       }
     } else if (t.kind !== 'fruit' && d <= reach && !D.puffEvery) { // hedgehogs only hurt by puffing up
       e.atkT -= dt;
-      if (e.atkT <= 0) { e.atkT = E.meleeInterval; e.lunge = .2; if (t.kind === 'player') { this.sfx(e.type + '.attack', e.x, e.z); this.hurtPlayer(t.p, E.meleeDamage * e.dmgMul); if (e.type === 'raccoon' && !e.pHit) { e.pHit = true; e.think = 0; } } else if (t.kind === 'field') { this.sfx(e.type + '.fieldAttack', e.x, e.z); this.hurtField(t.f, E.meleeDamage * e.dmgMul); } }
+      if (e.atkT <= 0 && D.slamRadius) { e.atkT = D.meleeInterval ?? E.meleeInterval; e.lunge = .2; this.stumpSlam(e, t); }
+      else if (e.atkT <= 0) { e.atkT = E.meleeInterval; e.lunge = .2; if (t.kind === 'player') { this.sfx(e.type + '.attack', e.x, e.z); this.hurtPlayer(t.p, E.meleeDamage * e.dmgMul); if (e.type === 'raccoon' && !e.pHit) { e.pHit = true; e.think = 0; } } else if (t.kind === 'field') { this.sfx(e.type + '.fieldAttack', e.x, e.z); this.hurtField(t.f, E.meleeDamage * e.dmgMul); } }
     } else e.atkT = Math.min(e.atkT, .5);
+  }
+  /** 29.11.2026 Stelzstumpf: the trunk slams down in front of it; hurts every player within slamRadius m of the impact (+ a short stun)
+   *  and the field it is breaking */
+  stumpSlam(e: Enemy, t: NonNullable<Target>) {
+    const D = this.cfg.enemies[e.type], E = this.cfg.enemies, dmg = (D.meleeDamage ?? E.meleeDamage) * e.dmgMul;
+    const hx = e.x + Math.sin(e.face) * e.r, hz = e.z + Math.cos(e.face) * e.r;
+    this.sfx(e.type + (t.kind === 'field' ? '.fieldAttack' : '.attack'), e.x, e.z);
+    this.emit({ k: 'stomp', x: r2(hx), z: r2(hz), r: D.slamRadius });
+    for (const p of this.players) if (p.alive && Math.hypot(p.x - hx, p.z - hz) < D.slamRadius! + .25) { this.hurtPlayer(p, dmg); if (p.alive && D.slamStun) this.stunPlayer(p, D.slamStun); }
+    if (t && t.kind === 'field') { this.hurtField(t.f, (D.fieldDamage ?? D.meleeDamage ?? E.meleeDamage) * e.dmgMul); t.f.shake = Math.max(t.f.shake, .35); }
   }
   /** hedgehog: puffs up with a jerk every puffEvery s, spines hurt players around it (and the field it stands on) */
   puffTick(e: Enemy, dt: number) {
@@ -3777,6 +3791,7 @@ export class Sim {
         if (e.boss) { fl |= EF.boss; aux = e.boss.st === 'collect' ? 0 : e.boss.st === 'charge' ? 1 : 2; aux2 = e.boss.st === 'charge' ? r2(1 - e.boss.t / this.cfg.enemies.boss.chargeTime) : e.boss.atk; }
         if (e.hurtOnce || (e.shieldMax && e.shield < e.shieldMax)) fl |= EF.bar; if (e.shock > 0) fl |= EF.shock; if (e.pois > 0) { fl |= EF.poison; if (e.poisY) fl |= EF.sulfur; } if (e.frz > 0) fl |= EF.frozen; if (e.thorn > 0) fl |= EF.thorn;
         if (e.type === 'toad') { aux = r2(e.hop % 1); if (e.tongueT > 0) { fl |= EF.tongue; aux2 = r2(Math.sin(clamp(e.tongueT / .35, 0, 1) * Math.PI) * e.tongueLen); } }
+        if (e.sg !== undefined) aux = r2(e.sg % 1);
         if (e.type === 'hedgehog') aux = r2(e.puff / (this.cfg.enemies.hedgehog.puffEvery || 2));
         if (e.type === 'squirrel') { aux = e.state === 'climb' ? 1 : 0; aux2 = r2(e.y); }
         if (e.type === 'sheep') { if (e.state === 'windup') { fl |= EF.windup; aux = r2(1 - e.st / this.cfg.enemies.sheep.windup!); aux2 = r2(Math.atan2(e.cdx, e.cdz)); } if (e.state === 'charge') fl |= EF.charge; }

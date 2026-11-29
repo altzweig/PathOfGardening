@@ -174,6 +174,7 @@ interface Enemy {
   stun: number; stunMax: number; bleed: number; bleedT: number; flash: number; atkT: number; think: number; target: Target; carry: Fruit[]; fleeing: boolean; face: number; /** s left until it is gone after the wave countdown ran out (0 = not leaving) */ leave: number;
   walk: number; hop: number; state: 'approach' | 'windup' | 'charge' | 'rest' | 'climb'; st: number; cdx: number; cdz: number; hitThisCharge: boolean;
   tongueT: number; tongueCd: number; tongueLen: number; lunge: number; dead: boolean; hurtOnce: boolean; kbx: number; kbz: number; kbLeft: number; laughT: number; elite: boolean; dmgMul: number; boss?: BossState; wv: number; /** 29.11.2026 Stelzstumpf: surge phase (whole numbers = surges) */ sg?: number;
+  /** 29.11.2026 tutorial training animal: wanders near where it was put, never attacks or steals; (tx, tz) = current wander point */ tame?: { hx: number; hz: number; tx: number; tz: number };
   /** 29.11.2026 s left climbing up out of the ground (stands still), path from (x, z) start to end */ rise?: number; rs?: [number, number, number, number];
   burn: number; burnT: number; burnTick: number; burnDmg: number; burnLeft: number; burnSum: number; burnNum: number; // flamethrower fire: stacks, s to next tick, tick interval, damage multiplier
   shock: number; shockT: number; shockDmg: number; shockR: number; shockTk: number; // combo "unter Strom": s left, s to next tick, damage per tick, neighbour radius, tick interval
@@ -2326,6 +2327,10 @@ export class Sim {
     if (e.stun > 0) { // stunned: everything it does runs slower, ramping up from 0 to normal
       const sf = this.stunF(e); e.stun = Math.max(0, e.stun - dt); dt *= sf; if (dt <= 0) return;
     }
+    if (e.tame) { // 29.11.2026 tutorial training animal: strolls about, harmless
+      const T = e.tame; if (Math.hypot(T.tx - e.x, T.tz - e.z) < .3) { const a = rand(0, 7), r = rand(.5, 2.5); [T.tx, T.tz] = this.clampArena(T.hx + Math.cos(a) * r, T.hz + Math.sin(a) * r); }
+      this.steer(e, T.tx, T.tz, e.speed * .45, dt); return;
+    }
     if (e.wAtk && this.wallAttack(e, dt)) return; // 25.11.2026 hacking at a Steinkohle post in its way
     if (e.sAtk && this.sackAttack(e, dt)) return; // 26.11.2026 gnawing at Mehlsäcke in its way
     if (this.baits.length && !e.fleeing && (!e.boss || this.cfg.skills.pan.boss) && e.state !== 'climb' && (e.type !== 'sheep' || e.state === 'approach') && this.lure(e, dt)) return;
@@ -2791,7 +2796,7 @@ export class Sim {
   private waves(dt: number) {
     const W = this.cfg.waves;
     if (this.wavePause) {
-      if (!(this.tutHold && this.wave === 0)) this.waveT -= dt; // 28.11.2026 solo tutorial: wave 1 waits until the first peas are harvested
+      if (!(this.tutHold && this.wave === 0)) this.waveT -= dt; // 28.11.2026 solo tutorial: wave 1 waits (29.11.2026: until the tutorial is over)
       if (this.waveT <= 0) { if (this.wave >= W.total) { this.won = true; this.gameOver(); return; } this.startWave(this.wave + 1); }
     } else {
       const R = W.spawnRadius, spread = W.directionSpread * Math.PI / 180;
@@ -3065,7 +3070,7 @@ export class Sim {
       }
     }
     // enemies
-    if (this.sb) { if (!this.sb.freeze) this.sbUpdate(dt); } else this.waves(dt);
+    if (this.sb) { if (!this.sb.freeze) this.sbUpdate(dt); } else { this.tickTutTarget(); this.waves(dt); }
     const CH = this.sb ? null : chasmLayout(this.cfg);
     this.tickRifts();
     for (const e of [...this.enemies]) if (!e.dead) {
@@ -3362,8 +3367,19 @@ export class Sim {
   /** everyone (alive) at the bench: the world stands still like during a level-up */
   /** solo: a tutorial explanation is open (24.11.2026) */
   tutPause = false;
-  /** 28.11.2026 solo: the tutorial holds the countdown to wave 1 (walk to the field, harvest) */
+  /** 28.11.2026 solo: the tutorial holds the countdown to wave 1 (29.11.2026: the whole tutorial, no attacks before it is over) */
   tutHold = false;
+  /** 29.11.2026 solo tutorial "shoot" step: one harmless training animal near the player (gone again when false) */
+  tutTarget = false;
+  private tickTutTarget() {
+    const tame = this.enemies.filter(e => e.tame && !e.dead);
+    if (!this.tutTarget) { for (const e of tame) { e.tame = undefined; e.leave = this.cfg.waves.leaveTime ?? 3; e.target = null; } return; }
+    if (tame.length) return;
+    const p = this.players.find(q => q.alive); if (!p) return;
+    const a = rand(-.5, .5), [x, z] = this.clampArena(p.x + Math.cos(a) * 6, p.z + Math.sin(a) * 6); // to the side: in view, not under the HUD
+    const n0 = this.enemies.length; this.spawnEnemy('raccoon', a); const e = this.enemies[n0]; if (!e) return;
+    this.waveSpawned--; e.x = x; e.z = z; e.cmax = 0; e.tame = { hx: x, hz: z, tx: x, tz: z };
+  }
   get shopPause() { return !this.sb && this.players.some(p => p.shopOpen) && this.players.every(p => p.shopOpen || !p.alive); }
   /** merchant visits so far (the first one offers firstLearn) */
   shopTier = 0;

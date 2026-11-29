@@ -1418,42 +1418,65 @@ body.rsOpen #btns,body.rsOpen .stick,body.rsOpen #ammoPop,body.rsOpen #wcd,body.
 
 /* ---- 27.11.2026 Dünger (Kompostierer), Wildpilze im Vorrat, Truhen-Ausbau ---- */
 .rtFertGrid{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;padding:14px 12px 10px}
-.rtFert{--p:0;position:relative;display:flex;align-items:flex-start;gap:10px;width:300px;max-width:100%;box-sizing:border-box;padding:9px 12px 14px 9px;border-radius:14px;border:1.5px solid #4a5560;background:linear-gradient(180deg,#1d262e,#10161c);color:#efe3c8;text-align:left;cursor:pointer;pointer-events:auto;font:600 13px var(--f-body)}
-.rtFert:hover{border-color:#efe3c8}
+/* 29.11.2026 (Basti, Skizze) Dünger-Karte: Sack oben links, rechts Name / Freischaltung / Effekt, darunter Pilze als Zähler, unten Herstellen + Sanduhr */
+.rtFert{--p:0;position:relative;display:flex;flex-direction:column;gap:10px;width:300px;max-width:100%;box-sizing:border-box;padding:12px 12px 12px;border-radius:14px;border:1.5px solid #4a5560;background:linear-gradient(180deg,#1d262e,#10161c);color:#efe3c8;text-align:left;pointer-events:auto;font:600 13px var(--f-body)}
 .rtFert.can{border-color:#9fe06099}
-.rtFert.on{border-color:#c8ff80;box-shadow:0 0 0 2px #9fe06055,0 0 18px #9fe06066;cursor:default}
-.rtFert.max{opacity:.75;cursor:default;border-color:#e3b96488}
-.rtFert.deny{animation:rtDeny .35s ease}
-.rtFertIc{position:relative;flex:none;width:52px;height:52px;border-radius:12px;background:#0b1016;border:1px solid #2c3640;display:grid;place-items:center}
-.rtFertIc>svg{width:76%;height:76%;display:block;filter:drop-shadow(0 2px 2px #000)}
-.rtFert.lk .rtFertIc>svg{filter:grayscale(.8) brightness(.8)}
-.rtFertBag{position:absolute;left:-6px;bottom:-6px;width:24px;height:24px;display:block}.rtFertBag svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 2px #000)}
+.rtFert.on{border-color:#c8ff80;box-shadow:0 0 0 2px #9fe06055,0 0 18px #9fe06066}
+.rtFert.max{opacity:.75;border-color:#e3b96488}
+.rtFertTop{display:flex;gap:12px;align-items:flex-start}
+.rtFertIc{position:relative;flex:none;width:76px;height:76px;border-radius:12px;background:#0b1016;border:1.5px solid #3a4652;display:block}
+.rtFertSack{position:absolute;inset:4px;display:block}.rtFertSack svg{width:100%;height:100%;display:block;filter:drop-shadow(0 2px 2px #000)}
+.rtFertEm{position:absolute;left:50%;top:60%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#f3e6c4;border:1.5px solid #5a3e1c;display:grid;place-items:center}
+.rtFertEm svg{width:80%;height:80%;display:block}
+.rtFert.lk .rtFertEm svg{filter:grayscale(.6)}
 .rtFertTx{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1}
-.rtFertTx>b{font:700 15px var(--f-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rtFertTx>b{font:700 17px/1.15 var(--f-body)}
+.rtFertUn{display:flex;align-items:center;flex-wrap:wrap;gap:4px;font:600 12px/1.2 var(--f-body);color:#ffd76a}
+.rtFertUn i{display:block;width:22px;height:22px}.rtFertUn i svg{width:100%;height:100%;display:block}
+.rtFertUn b{font-weight:700;color:#fff2c8}
+.rtFertFx{display:flex;align-items:center;gap:5px}
+.rtFertFx>svg{width:18px;height:18px;flex:none}
+.rtFertFx em{font:700 16px var(--f-body);font-style:normal;color:#c8ff80;font-variant-numeric:tabular-nums;white-space:nowrap}
 .rtFertLv{display:flex;align-items:center;gap:3px}
+.rtFertLv.big{justify-content:center;padding:4px 0}
 .rtFertLv u{display:block;width:13px;height:7px;border-radius:3px;background:#2a333c;box-shadow:inset 0 0 0 1px #0008;text-decoration:none}
 .rtFertLv u.f{background:linear-gradient(180deg,#c8ff80,#7fc83a);box-shadow:0 0 5px #9fe06088}
-.rtFertLv em{display:flex;align-items:center;gap:3px;margin-left:6px;font:700 12px var(--f-body);font-style:normal;color:#c8ff80;font-variant-numeric:tabular-nums;white-space:nowrap}
-.rtFertLv em svg{width:14px;height:14px;display:block}
-.rtFertRec{display:flex;flex-wrap:wrap;gap:6px 10px}
-.rtFm{display:grid;grid-template-columns:26px auto;grid-template-rows:auto auto;column-gap:5px;align-items:center;color:#ff9a8a}
-.rtFm i{grid-row:1/3;display:block;width:26px;height:26px}.rtFm i svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 2px #000)}
-.rtFm b{font:700 13px/1.1 var(--f-body);font-variant-numeric:tabular-nums}
-.rtFm small{font:600 10.5px/1.1 var(--f-body);color:#9aa4ae;white-space:nowrap}
+.rtFertRec{display:flex;flex-direction:column;gap:6px;padding:0 4px}
+.rtFm{display:flex;align-items:center;gap:8px;color:#ff9a8a}
+.rtFm i{flex:none;display:block;width:28px;height:28px}.rtFm i svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 2px #000)}
+.rtFm b{font:700 17px/1 var(--f-body);font-variant-numeric:tabular-nums;min-width:2.6em}
+.rtFm small{font:600 14px/1.1 var(--f-body);color:#d8ccb0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rtFm.ok{color:#c8ff80}
-.rtFert .rtBar{left:14px;right:14px;bottom:5px}
-.rtFert .rtBar::after{background:linear-gradient(90deg,#9fe060,#e8ff9a);box-shadow:0 0 6px #9fe060}
+.rtFertBot{display:flex;align-items:center;justify-content:flex-end;gap:12px}
+.rtCraft{position:relative;overflow:hidden;flex:1;max-width:170px;padding:9px 14px;border-radius:10px;border:2px solid #e3b964;background:linear-gradient(180deg,#e9c77a,#b8893c);color:#1a1206;font:800 16px var(--f-body);cursor:pointer;box-shadow:0 3px 0 #5a3e1c}
+.rtCraft:hover{filter:brightness(1.08)}
+.rtCraft:active{transform:translateY(2px);box-shadow:0 1px 0 #5a3e1c}
+.rtCraft.no{background:linear-gradient(180deg,#4a5560,#2c343c);border-color:#5f6b76;color:#c8ccd2;box-shadow:0 3px 0 #11161b}
+.rtFert.on .rtCraft{background:linear-gradient(180deg,#2c3a22,#1a2414);border-color:#9fe060;color:#c8ff80;cursor:default}
+.rtCraft.deny{animation:rtDeny .35s ease}
+.rtFertBot .rtCost{display:flex;align-items:center;gap:4px;font:700 16px var(--f-body);color:#efe3c8;font-variant-numeric:tabular-nums}
+.rtFertBot .rtCost i{display:block;width:22px;height:22px}.rtFertBot .rtCost i svg{width:100%;height:100%;display:block}
+.rtCraft .rtBar{left:0;right:0;bottom:0;top:auto;height:4px;border-radius:0}
+.rtCraft .rtBar::after{background:linear-gradient(90deg,#9fe060,#e8ff9a);box-shadow:0 0 6px #9fe060}
 .rtFert:not(.on) .rtBar{display:none}
 .rtTabFert small{color:#c8ff80}
 .rtLock.rtSeed .rtFert{box-shadow:0 6px 24px #000a}
 @media (max-width:720px),(max-height:520px){
   .rtFertGrid{gap:7px;padding:8px 6px 6px}
-  .rtFert{width:232px;padding:7px 9px 12px 7px;gap:8px}
-  .rtFertIc{width:42px;height:42px}
-  .rtFertTx>b{font-size:13px}
-  .rtFm small{display:none}
-  .rtFm{grid-template-columns:22px auto}.rtFm i{width:22px;height:22px}
+  .rtFert{width:236px;padding:8px 9px 9px;gap:6px}
+  .rtFertTop{gap:8px}
+  .rtFertIc{width:52px;height:52px}.rtFertEm{width:22px;height:22px;margin:-11px 0 0 -11px}
+  .rtFertTx{gap:3px}.rtFertTx>b{font-size:14px}.rtFertFx em{font-size:13px}.rtFertUn{font-size:11px}.rtFertUn i{width:18px;height:18px}
+  .rtFertRec{gap:3px}.rtFm i{width:22px;height:22px}.rtFm b{font-size:14px}.rtFm small{font-size:12px}
+  .rtCraft{padding:6px 10px;font-size:14px}.rtFertBot .rtCost{font-size:14px}
 }
+/* 29.11.2026 tutorial: arrow + what to do at the lit-up element in the techtree */
+.rtTag{position:fixed;z-index:60;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none}
+.rtTag.below{transform:translate(-50%,0);flex-direction:column-reverse}
+.rtTag b{padding:5px 12px;border-radius:9px;background:#1a1206ee;border:1.5px solid #ffd76a;color:#fff2c8;font:700 15px var(--f-body);white-space:nowrap;box-shadow:0 4px 14px #000a}
+.rtTag i{display:block;width:28px;height:36px;filter:drop-shadow(0 3px 4px #000c)}
+.rtTag i svg{width:100%;height:100%;display:block;animation:tutBob .8s ease-in-out infinite alternate}
+.rtTag.below i{transform:rotate(180deg)}
 #res .shr{display:grid;grid-template-columns:repeat(2,auto);gap:2px 8px;margin-top:5px;justify-content:end}
 #res .shr .ri{justify-content:flex-end;gap:3px}
 #res .shr .ri span{min-width:1.3em}

@@ -99,6 +99,8 @@ class Game {
     this.tree.onClose = () => { sfx('ui.click'); this.rsAct({ t: 'rsClose' }); };
     this.tree.onOpen = () => { initAudio(); if (this.myRo() > 0 || this.view.snap?.ph !== 'play' || !$('#pause').hidden || this.building) return; sfx('ui.click'); this.input.releaseAll(); this.rsAct({ t: 'rsOpen' }); };
     const panelKey = (m: 'tech' | 'prod') => { if (this.mode === 'idle' || !$('#pause').hidden || !$('#options').hidden || !$('#cheat').hidden) return; const ro = this.myRo(); if (ro === 1) { if (this.tree.mode === m) this.tree.onClose(); else { sfx('ui.click'); this.tree.setMode(m); } } else if (ro === 0) this.tree.openAs(m); };
+    this.tree.canOpen = m => this.tut.allowPanel(m); // 29.11.2026 tutorial: only the window of the current step
+    this.bld.canPress = () => this.tut.allowBuild();
     this.input.onTree = () => panelKey('tech');
     this.input.onProd = () => panelKey('prod'); // 29.11.2026 Produktion: own window
     this.input.onBuild = () => { if (this.mode === 'idle' || !$('#pause').hidden || !$('#options').hidden) return; initAudio(); this.bld.press(); };
@@ -694,11 +696,11 @@ class Game {
     const frozen = this.mode !== 'idle' && !!s && s.ph !== 'over' && (s.ph === 'lvl' || !$('#pause').hidden || !$('#cheat').hidden || this.building || (this.shop.open && s.ts < 1) || (s.me[this.me]?.ro ?? 0) > 0);
     if (this.mode === 'idle' || s?.ph === 'over') this.frozen = false;
     else if (frozen !== this.frozen) { this.frozen = frozen; sfx(frozen ? 'ui.pauseIn' : 'ui.pauseOut'); }
-    if (s && this.mode !== 'idle') { this.hud.update(s, this.me, null); void researchBar; /* 26.11.2026 the XP orb / bar shows XP and the level again (Werkbank progress: sign at the bench) */ this.tree.hint = this.tut.treeHint; this.tree.update(s, this.me, this.view.cfg); { const menu = !$('#pause').hidden || !$('#cheat').hidden || !$('#options').hidden || this.building || this.shop.open || this.tree.open;
+    if (s && this.mode !== 'idle') { this.hud.update(s, this.me, null); void researchBar; /* 26.11.2026 the XP orb / bar shows XP and the level again (Werkbank progress: sign at the bench) */ this.tree.hint = this.tut.treeHint; this.tree.hintTx = this.tut.treeHintTx; this.tree.update(s, this.me, this.view.cfg); { const menu = !$('#pause').hidden || !$('#cheat').hidden || !$('#options').hidden || this.building || this.shop.open || this.tree.open;
         this.bld.update(s, this.me, this.view.cfg, this.view, !menu && !this.lvc.open && !this.tut.pause);
         this.lvc.update(this.view.cfg, !menu && s.ph === 'play' && !this.tut.pause && $('#options').hidden);
         this.tut.update(s, this.me, this.view.cfg, s.me[this.me]?.of?.map(o => o.key) ?? null, menu || this.lvc.open);
-        if (this.sim && this.mode === 'solo') { this.sim.tutPause = this.tut.pause || this.lvc.open; this.sim.tutHold = this.tut.holdWave; } } this.hud.updateWave(s, this.view.cfg.waves, this.view.cfg.dayNight?.dayWaves ?? 0); this.hud.updateAmmo(s, this.me, dt, this.view.playerScreen(), this.view.cfg.hud.ammo); this.syncPhase(s); this.syncShop(s); this.syncRsWho(s); }
+        if (this.sim && this.mode === 'solo') { this.sim.tutPause = this.tut.pause || this.lvc.open; this.sim.tutHold = this.tut.holdWave; this.sim.tutTarget = this.tut.wantTarget; } } this.hud.updateWave(s, this.view.cfg.waves, this.view.cfg.dayNight?.dayWaves ?? 0); this.hud.updateAmmo(s, this.me, dt, this.view.playerScreen(), this.view.cfg.hud.ammo); this.syncPhase(s); this.syncShop(s); this.syncRsWho(s); }
     else { (document.getElementById('ammoPop') as HTMLElement).style.opacity = '0'; this.tut.hide(); if (this.bld.visible || this.bld.ghost) { this.bld.reset(); this.view.setBuildGhost(null); } }
     if (this.building) this.measureBuildInset();
     this.view.frame(dt);

@@ -32,8 +32,11 @@ export class BuildBtn {
   }
   get visible() { return !this.wrap.hidden; }
   /** button / key: show the ghost, or (ghost shown) build */
+  /** 29.11.2026 tutorial: building only in its step */
+  canPress: () => boolean = () => true;
   press() {
     if (this.wrap.hidden) return;
+    if (!this.canPress()) { this.deny(); return; }
     if (!this.ghost) { this.ghost = true; this.onSound('open'); return; }
     if (this.target < 0 || performance.now() - this.sent < 400) { this.deny(); return; }
     this.sent = performance.now(); this.onBuild(this.target); this.ghost = false;

@@ -27,6 +27,8 @@ export class Input {
   private clickLatch = false; private rclickLatch = false; // a click shorter than a frame still fires once
   /** how often each thing was pressed this session (tutorial steps, 24.11.2026) */
   used = { sprint: 0, harvest: 0, prim: 0, sec: 0, nextP: 0, nextS: 0, pick: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+  /** 29.11.2026 (Basti) tutorial: only the shown action works (hold = harvest / work key, fire = weapons, swap = weapon switching); null = all */
+  lock: { hold: boolean; fire: boolean; swap: boolean } | null = null;
   private keysArmed = false;
   private harvLatch = false; // a harvest-key tap shorter than a frame still rakes once
   private pick = 0; private pickS = -1; private cycP = 0; private cycS = 0;
@@ -60,6 +62,7 @@ export class Input {
       if (!a || e.repeat) return;
       if (a === 'sprint') this.used.sprint++;
       else if (a === 'harvest' && this.enabled) { this.harvLatch = true; this.used.harvest++; } // tap = one stroke, held = keeps raking, see intent()
+      else if ((a === 'nextP' || a === 'nextS' || a === 'berry' || SLOT_ACTS.includes(a)) && this.lock && !this.lock.swap) { /* tutorial: no switching */ }
       else if (a === 'nextP' && this.enabled) { this.cycP++; this.used.nextP++; }
       else if (a === 'nextS' && this.enabled) { this.cycS++; this.used.nextS++; }
       else if (a === 'berry' && this.enabled) this.berry++; // shotgun: next berry
@@ -80,13 +83,15 @@ export class Input {
   get isTouch() { return this.mode === 'touch'; }
 
   private down(e: PointerEvent) {
+    if (this.lock && !this.lock.swap && (e.target as HTMLElement)?.closest?.('.berry, #cycBtn')) { e.preventDefault(); return; } // tutorial: no switching
     if ((e.target as HTMLElement)?.closest?.('.berry') && this.enabled) { this.berry++; e.preventDefault(); return; } // shotgun badge: next berry
     if ((e.target as HTMLElement)?.closest?.('#cycBtn') && this.enabled) { this.cycle++; this.setMode('touch'); e.preventDefault(); return; } // touch: tap = next weapon (24.11.2026)
     if (e.pointerType === 'mouse') {
       this.setMode('pc'); this.mouse = { x: e.clientX, y: e.clientY };
       if (this.enabled && (e.target as HTMLElement).id === 'c') {
-        if (e.button === 0) { this.mouseDown = true; this.clickLatch = true; this.used.prim++; }
-        if (e.button === 2) { this.rmbDown = true; this.rclickLatch = true; this.used.sec++; }
+        const nf = !!this.lock && !this.lock.fire; // tutorial: no shooting yet
+        if (e.button === 0) { this.mouseDown = !nf; this.clickLatch = !nf; this.used.prim++; }
+        if (e.button === 2) { this.rmbDown = !nf; this.rclickLatch = !nf; this.used.sec++; }
       }
       return;
     }
@@ -97,6 +102,7 @@ export class Input {
     const sk = t.closest('.skill') as HTMLElement | null;
     if (sk && !sk.hidden) {
       if (this.aim.id !== null) return;
+      if (this.lock && (sk.dataset.skill === 'rake' ? !this.lock.hold : !this.lock.fire)) { e.preventDefault(); return; } // tutorial: only the shown button
       const r = sk.getBoundingClientRect();
       this.startAim(e, sk.dataset.skill as Weapon, r.left + r.width / 2, r.top + r.height / 2, 56, sk);
       e.preventDefault(); return;
@@ -185,6 +191,10 @@ export class Input {
         it.ax = this.aim.x; it.az = this.aim.y; it.aim = true;
         Object.assign(this.view.localAim, { weapon: this.aimW, x: this.aim.x / this.aim.mag, z: this.aim.y / this.aim.mag, show: true });
       }
+    }
+    if (this.lock) { // tutorial: drop what is not shown right now
+      if (it.fire === 'rake' && !this.lock.hold) it.fire = null;
+      else if (it.fire && it.fire !== 'rake' && !this.lock.fire) it.fire = null;
     }
     return it;
   }

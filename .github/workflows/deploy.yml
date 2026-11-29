@@ -41,6 +41,8 @@ jobs:
           # Classic wird im Ordner classic/ weiterentwickelt (eigener Code, eigenes Balancing)
           (cd classic && npm ci && npm run build)
           cp -r classic/dist dist/classic
+          # Offline-Paket (29.11.2026): Zip mit lokalem Server unter /classic/PathOfGardening-offline.zip
+          sh classic/offline-paket/make-zip.sh classic/dist dist/classic/PathOfGardening-offline.zip
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

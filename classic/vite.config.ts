@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildInfo, offlineApp } from './offline.vite';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DESIGN_DIR = path.join(ROOT, 'Game Design & Balancing');
@@ -71,9 +72,14 @@ function designFiles(): Plugin {
   };
 }
 
+const BUILD = buildInfo();
+// Google font of index.html: the offline app caches it too (offline.vite.ts / sw.template.js)
+const FONT_CSS = [...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/href="(https:\/\/fonts\.googleapis\.com\/css2[^"]+)"/g)].map(m => m[1].replace(/&amp;/g, '&'));
+
 export default defineConfig({
   base: './',
-  plugins: [designFiles()],
+  define: { __BUILD__: JSON.stringify(BUILD) },
+  plugins: [designFiles(), offlineApp(BUILD, FONT_CSS)],
   build: {
     target: 'es2020', chunkSizeWarningLimit: 2500,
     // vfx.html = VFX lab (developer tool for skill effects, not linked from the game); haendler.html = merchant model preview; werkbank.html = workbench / pea pistol / wall / dust preview

@@ -35,7 +35,7 @@ export function runBot(cfg: Balancing, o: BotOpts): RunResult {
   const rsPick = () => {
     const ns = rNodes(cfg).filter(n => nodeAvailable(cfg, sim.rs, n.id)), own = new Set(learned().map(w => ammoPool(w) as string));
     const left = rNodes(cfg).filter(n => n.kind !== 'speed' && !nodeAvailable(cfg, sim.rs, n.id) && !sim.rs.done.includes(n.id) && !n.start).length + ns.filter(n => n.kind !== 'speed').length;
-    const sc = (n: typeof ns[number]) => n.kind === 'battery' ? (process.env.BOT_BAT !== '0' && (sim.rs.bp || sim.mycStock >= (cfg.mycel?.battery?.cost ?? 0) * +(process.env.BOT_BAT_K ?? 1.5)) ? 2.2 : -1) // 29.11.2026 Myzellenbatterie when there is Myzel to spare
+    const sc = (n: typeof ns[number]) => n.kind === 'battery' ? (process.env.BOT_BAT !== '0' && (sim.rs.bp || (sim.mycStock >= (cfg.mycel?.battery?.cost ?? 0) * +(process.env.BOT_BAT_K ?? 1.5) && (!sim.chestBat || sim.fields.reduce((a: number, f: any) => a + (f.myc ?? 0), 0) + sim.mycPend < 1 + Math.floor((sim.level - 1) / (cfg.mycel?.levelStep || 5))))) ? 2.2 : -1) // 29.11.2026 Myzellenbatterie: one for the chest, then as many field stages as the Myzel income carries (1 + 1 per levelStep levels)
       : n.kind === 'speed' ? (o.rsSpeed === false ? -1 : left >= 4 && sim.rs.speedLv * 3 < sim.rs.done.length ? 2.5 : -1)
       : n.ref === 'compost' ? (sim.wave >= +(process.env.BOT_SEED ?? 4) - 1 ? 2.8 : .9) // 27.11.2026 Kompostierer: before the next field (no new tree without Dünger)
       : n.kind === 'building' || n.ref === 'sack' || n.ref?.startsWith('sack_') ? -1 // 26.11.2026 the bot does not build mills / lay sacks

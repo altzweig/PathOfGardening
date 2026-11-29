@@ -992,7 +992,7 @@ export class Sim {
     const p = this.player(id), T = this.cfg.research?.trees?.[tree]; if (!p || !T) return false;
     if (fertMode(this.cfg)) { // 27.11.2026 the fertilizer the Kompostierer makes next (any tree below the top level); closes the panel
       if (!fertOpen(this.cfg, this.rs).includes(T.id)) return false;
-      if (this.rs.seed !== T.id) { this.rs.seed = T.id; this.rs.sw = 0; }
+      if (this.rs.seed !== T.id) { if (fertTarget(this.cfg, this.rs) !== T.id) this.rs.sw = 0; this.rs.seed = T.id; } // 29.11.2026 confirming the default one keeps its progress
       if (p.rsUi === 1) { p.rsUi = 0; p.rsLock |= 5; p.rsFert = false; }
       this.emit({ k: 'rsSeed', p: p.id, t: tree }); return true;
     }

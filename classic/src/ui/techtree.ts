@@ -132,7 +132,7 @@ export class TechTree {
     // node click (delegated): only available ones; a mouse drag is no click
     this.canvas.addEventListener('click', e => {
       if (performance.now() - this.dragEnd < 350) return; // end of a drag, no click
-      const fb = (e.target as HTMLElement).closest<HTMLElement>('.rtFert'); if (fb && this.ro === 1) { if (fb.classList.contains('max') || fb.classList.contains('on')) this.deny(fb); else { fb.classList.add('on'); this.onSeed(+fb.dataset.tree!); } return; } // 27.11.2026 choose the fertilizer
+      const fb = (e.target as HTMLElement).closest<HTMLElement>('.rtFert'); if (fb && this.ro === 1) { if (fb.classList.contains('max')) this.deny(fb); else { fb.classList.add('on'); this.onSeed(+fb.dataset.tree!); } /* 29.11.2026 the one already in work can be confirmed too (closes the panel) */ return; } // 27.11.2026 choose the fertilizer
       const sb = (e.target as HTMLElement).closest<HTMLElement>('.rtSeedBtn'); if (sb && this.ro === 1) { if (!sb.classList.contains('on')) { sb.classList.add('on'); this.onSeed(+sb.dataset.tree!); } else this.deny(sb); return; }
       const b = (e.target as HTMLElement).closest<HTMLElement>('.rtNode'); if (!b || this.ro !== 1) return;
       if (b.classList.contains('avail') || b.classList.contains('cur')) { b.classList.add('chosen'); this.onChoose(+b.dataset.i!); }
@@ -295,7 +295,7 @@ export class TechTree {
       const cls = s0 === 'avail' && !paid && !ok ? 'lock' : s0;
       this.bat.hidden = false; this.bat.dataset.i = String(bti); this.bat.className = `rtSpeed rtBat rtNode2 ${cls}${paid ? ' paid' : ''}`; this.bat.dataset.p = '';
       this.bat.setAttribute('aria-label', nodeName(cfg, bt));
-      this.bat.innerHTML = `<i class="rtSpIc">${mini('battery')}</i><span class="rtSpTx"><b>${esc(nodeName(cfg, bt))}</b>${s0 === 'ready' ? `<span class="rtCost rdy">${mini('bulb')}</span>` : `<span class="rtCost"><i>${mini('cd')}</i><span>${tfmt(st.cost * nodeMul(cfg, bt, st) * left)}</span>${paid ? `<i class="rtPaid">${mini('check')}</i>` : `<i>${mini('mycel')}</i><small class="${ok ? '' : 'no'}">${nf(c)}</small>`}</span>`}</span><i class="rtBar"></i>`;
+      this.bat.innerHTML = `<i class="rtSpIc">${mini('battery')}</i><span class="rtSpTx"><b>${esc(nodeName(cfg, bt))}</b>${s0 === 'ready' ? `<span class="rtCost rdy">${mini('bulb')}</span>` : `<span class="rtCost"><i>${mini('cd')}</i><span>${tfmt(st.cost * nodeMul(cfg, bt, st) * left)}</span>${paid ? `<i class="rtPaid">${mini('check')}</i>` : `<i>${mini('mycel')}</i><em class="rtBc${ok ? '' : ' no'}">${nf(c)}</em>`}</span>`}</span><i class="rtBar"></i>`;
     } else this.bat.hidden = true;
     // ---- 27.11.2026 fertilizer tab: one card per plant (what it needs, level, yield) ----
     if (this.tab === FERT && FM) {

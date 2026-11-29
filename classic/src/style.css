@@ -1558,7 +1558,7 @@ body[data-input=touch] #tut.nearBtn.on{transform:translate(0,-50%)}
 @keyframes mycEmpty{to{opacity:.45}}
 .rtBat{border-color:#a060e077;background:linear-gradient(180deg,#2a1840,#140c22);color:#ecd8ff}
 .rtBat .rtSpTx>b{font-size:13px}
-.rtBat .rtCost small{color:#ecd8ff;margin:0 0 0 2px}.rtBat .rtCost small.no{color:#ff8a7a}
+.rtBat .rtBc{font:700 12px var(--f-body);font-style:normal;color:#ecd8ff;margin-left:2px}.rtBat .rtBc.no{color:#ff8a7a}
 .rtBat.lock{filter:grayscale(.6);opacity:.75}
 .rtBat .rtPaid svg{width:13px;height:13px}
 .rtHint{position:relative;z-index:3;outline:3px solid #ffd76a;outline-offset:3px;animation:rtHint 1s ease-in-out infinite alternate}

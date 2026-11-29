@@ -84,7 +84,8 @@ export class Tutorial {
     const rsm = !!s.rs && !!cfg.research, touch = this.input.isTouch;
     this.meId = me; this.holdWave = this.active && rsm && (this.rs === 'field' || this.rs === 'harvest') && !this.cards.length;
     this.treeHint = null;
-    if (this.active && rsm && pr && T) this.rsPanel(pr, cfg); // 29.11.2026 steps inside the techtree panel (the tutorial itself is hidden there)
+    if (this.active && rsm && pr && T) this.rsPanel(s, pr, cfg); // 29.11.2026 steps inside the techtree panel (the tutorial itself is hidden there)
+    this.quiet = menu; // 29.11.2026 no lone "Weiter" over the techtree panel / other screens
     if (!this.active || !T || !pr || (touch && !rsm) || menu || s.ph === 'over') { this.vis(null); this.render(null, ''); return; }
     const u = this.input.used, b = this.base, ps = s.pl.find(p => p.id === me) as any;
     if (rsm) { this.updateResearch(s, pr, ps, cfg, touch); return; }
@@ -150,9 +151,11 @@ export class Tutorial {
   //  soilCard: card mushrooms -> Kompostierer -> Dünger -> new tree, + yield -> shroom (arrow on the nearest wild mushroom, if one is up) -> tree (bulb button)
   /** 29.11.2026 what the techtree panel lights up for the tutorial (TechTree.hint) */
   treeHint: string | null = null;
+  private quiet = false;
   /** panel open during 'open' / 'open2': on to the step inside the panel; light up the Weizendünger / the Weizenfeld */
-  private rsPanel(pr: any, cfg: Balancing) {
-    const ro = pr.ro ?? 0;
+  private rsPanel(s: Snap, pr: any, cfg: Balancing) {
+    const ro = pr.ro ?? 0, ni = rIndex(cfg, T_NODE);
+    if (ni >= 0 && s.rd?.[ni] && this.rs !== 'done') this.go('done'); // Weizenfeld researched (the panel opens again after placing it)
     if (ro === 1 && this.rs === 'open') this.go('fert');
     if (ro === 1 && this.rs === 'open2') this.go('node');
     if (ro === 1 && this.rs === 'fert') this.treeHint = cfg.compost ? 'fert:' + T_TREE : null;
@@ -302,7 +305,7 @@ export class Tutorial {
     this.pause = !!card && this.active;
     this.catcher.classList.toggle('on', !!card);
     this.skip.hidden = !this.active;
-    const nx = this.active && this.rsMode() ? `<button class="tutNext">${esc((this.lastCfg?.tutorial as any)?.next ?? 'Weiter')}<svg viewBox="0 0 20 20"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : '';
+    const nx = this.active && this.rsMode() && !this.quiet ? `<button class="tutNext">${esc((this.lastCfg?.tutorial as any)?.next ?? 'Weiter')}<svg viewBox="0 0 20 20"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : '';
     if (nx && !card) html = (html ? `<span class="tutTx">${html}</span>` : '') + nx; else if (nx) html += `<div class="tutNx">${nx}</div>`;
     const key = (card ? card.where + ':' : 'p:') + html;
     if (card && key !== this.cardShown) { this.cardShown = key; this.cardT0 = performance.now(); }

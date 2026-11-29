@@ -715,7 +715,7 @@ class Game {
     if (placing) {
       show('#levelup', false);
       const pk = placing + stack + (myc ? 'm' : '');
-      if (this.placeShown !== pk) { this.placeShown = pk; $('#placeBar').innerHTML = myc ? `<div class="pic myc">${mini('mycel')}</div>` : `<div class="pic">${pic((stack && pr?.pm !== 2 ? 'up_' : 'field_') + placing)}</div>`; }
+      if (this.placeShown !== pk) { this.placeShown = pk; $('#placeBar').innerHTML = myc ? `<div class="pic myc">${mini(this.view.cfg.mycel?.battery ? 'battery' : 'mycel')}</div>` : `<div class="pic">${pic((stack && pr?.pm !== 2 ? 'up_' : 'field_') + placing)}</div>`; }
       return;
     }
     this.placeShown = null;

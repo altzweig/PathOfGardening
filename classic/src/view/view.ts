@@ -38,7 +38,7 @@ import { FUNGUS_SPORE } from './fungi';
 import { AnimState, Herd } from './herd';
 import { loadNature, natureMesh } from './nature';
 import { setBareRoom } from './world';
-import { buildWorld, setEarthSpots, updateGround, clearEyes, updateEyes, warnEyes, updateFog, syncTorches, updateTorches } from './world';
+import { buildWorld, setChasms, setEarthSpots, updateGround, clearEyes, updateEyes, warnEyes, updateFog, syncTorches, updateTorches } from './world';
 import { GROUND_MAT, rakeHead, sickleModel, handRakeModel } from './models';
 import { dayNow, updateDayNight } from './daynight';
 import { lavaBedMaterial } from './textures';
@@ -563,6 +563,7 @@ export class GameView {
   setConfig(cfg: Balancing) {
     this.rakeW = cfg.rake.diameter; this.merchant.setTalk(cfg.merchant?.talkRadius ?? 2);
     this.cfg = cfg; setEnemyLook(cfg.enemies.look, cfg.enemies.variants); // 28.11.2026: Pilzwesen or animals
+    setChasms(cfg); // 29.11.2026 Schluchten + ground colours
     this.slots = slotPositions(cfg);
     if (!this.slotOverlay.parent) scene.add(this.slotOverlay);
     for (const k in this.aimInd) scene.remove(this.aimInd[k]);

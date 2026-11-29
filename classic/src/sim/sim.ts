@@ -3,6 +3,7 @@
 import { surgeF, MUSHROOMS, MUSH_RARITIES, Balancing, BuildingType, BUILDINGS, ComboId, COMBOS, coopF, ENEMIES, EnemyType, FRUITS, FruitType, isBuilding, isGun, isWeaponFruit, SKILLS, SkillId, Weapon, WEAPONS, AMMO_OF, SOURCE_OF, Berry, BERRIES, isBerry, ammoPool } from '../config';
 import { BSnap, emptyIntent, EF, ESnap, Ev, FiSnap, Intent, MSnap, Offer, Priv, Snap } from './snap';
 import { benchPush, chestPush, clampArena, normMove, sprintStep, walkStep } from './move';
+import { chasmLayout, chasmPush, chasmSteer, inChasm, PLAYER_R } from './chasms';
 import { edgeKey, sackSpot, segDist, type Edge } from './sacks';
 import { applyResearchCfg, fertAfford, fertCost, fertLv, fertMax, fertMode, fertOpen, fertRecipe, fertTarget, fieldUpOf, isPlaceNode, newRState, nodeAvailable, nodeCost, nodeCount, nodeDone, researchCost, rIndex, rNode, rNodes, RState, seedCost, seedMode, seedTarget, segmentOpen, startTree, treeOpen } from './research';
 export { nodeAvailable, nodeDone, researchCost, segmentOpen } from './research';
@@ -969,6 +970,7 @@ export class Sim {
       const a = rand(0, Math.PI * 2), d = Math.sqrt(rand(M.ring[0] ** 2, M.ring[1] ** 2)), x = Math.cos(a) * d, z = Math.sin(a) * d;
       if (this.shrooms.some(o => Math.hypot(o.x - x, o.z - z) < 1.5)) continue;
       if (this.fields.some(f => Math.hypot(f.x - x, f.z - z) < hexR(this.cfg) * 1.1)) continue;
+      if (inChasm(chasmLayout(this.cfg), x, z, .8)) continue; // 29.11.2026 not in or right at a Schlucht
       this.shrooms.push({ id: this.nid++, k, x, z, t0: this.time }); return true;
     }
     return false;
@@ -2195,6 +2197,7 @@ export class Sim {
     vx /= d; vz /= d;
     if (this.walls.length && e.type !== 'toad') [vx, vz] = this.wallAvoid(e, vx, vz, d); // 25.11.2026 walk round Steinkohle posts
     if (this.sacks.length && this.sackSolid(e)) [vx, vz] = this.sackAvoid(e, vx, vz, d); // 26.11.2026 ... and along Mehlsäcke
+    if (!this.sb) [vx, vz] = chasmSteer(chasmLayout(this.cfg), e.x, e.z, vx, vz, e.r + .6, e.r, e.id % 2 ? 1 : -1); // 29.11.2026 slide along Schluchten
     e.face = Math.atan2(vx, vz);
     if (d > stop) { const s = Math.min(speed * dt, d - stop); e.x += vx * s; e.z += vz * s; e.walk += dt * speed * 4; }
     return d;
@@ -2769,6 +2772,7 @@ export class Sim {
     if (p.kb) { const s = Math.min(p.kb.left, 12 * dt); p.x += p.kb.dx * s; p.z += p.kb.dz * s; p.kb.left -= s; if (p.kb.left <= 0) p.kb = null; }
     else walkStep(this.cfg, p, it, mx, mz, ml, sf, dt);
     [p.x, p.z] = this.clampArena(p.x, p.z);
+    if (!this.sb) chasmPush(chasmLayout(this.cfg), p, PLAYER_R); // 29.11.2026 Schluchten: solid edge
     if (this.chestOn) chestPush(p); // the chest is solid
     const bc = this.benchCircle(); if (bc) benchPush(p, bc); // 25.11.2026 so is the Werkbank
     // standing (with the centre) on a field heals it
@@ -2967,7 +2971,8 @@ export class Sim {
     }
     // enemies
     if (this.sb) { if (!this.sb.freeze) this.sbUpdate(dt); } else this.waves(dt);
-    for (const e of [...this.enemies]) if (!e.dead) { if (this.sb?.freeze) this.frozenEnemy(e, dt); else this.updateEnemy(e, dt); }
+    const CH = this.sb ? null : chasmLayout(this.cfg);
+    for (const e of [...this.enemies]) if (!e.dead) { if (this.sb?.freeze) this.frozenEnemy(e, dt); else this.updateEnemy(e, dt); if (CH && !e.dead) chasmPush(CH, e, e.r); }
     const en = this.enemies;
     for (let i = 0; i < en.length; i++) for (let j = i + 1; j < en.length; j++) {
       const a = en[i], b = en[j]; if (this.inTree(a) || this.inTree(b)) continue;
@@ -3274,6 +3279,9 @@ export class Sim {
       if (!p.shopOpen && !p.shopLock && p.alive && p.shop && d <= M.talkRadius) { p.shopOpen = true; this.emit({ k: 'shopOpen', p: p.id }); }
     }
   }
+  private chasmOnRay(a: number, r0: number, r1: number) {
+    const S = chasmLayout(this.cfg); for (let r = r0; r <= r1; r += .4) if (inChasm(S, Math.cos(a) * r, Math.sin(a) * r, 1.2)) return true; return false;
+  }
   /** where the merchant stops: on the ray from the edge towards the centre, just before the first bed he would meet */
   private merchStop(a: number) {
     const ux = Math.cos(a), uz = Math.sin(a), H = hexR(this.cfg), M = this.cfg.merchant!;
@@ -3290,6 +3298,7 @@ export class Sim {
     const M = this.cfg.merchant!; let best = { a: -Math.PI / 2, r: 1e9 };
     for (let k = 0; k < 9; k++) { // candidate directions over the upper half; prefers the one where he gets closest to the centre
       const a = -Math.PI / 2 + (k / 8 - .5) * M.arc * Math.PI / 180 + rand(-.05, .05), r = this.merchStop(a) + rand(0, .8);
+      if (this.chasmOnRay(a, r, M.spawnRadius)) continue; // 29.11.2026 his cart does not drive through a Schlucht
       if (r < best.r) best = { a, r };
     }
     const R = M.spawnRadius, r = this.merchStop(best.a), ux = Math.cos(best.a), uz = Math.sin(best.a);

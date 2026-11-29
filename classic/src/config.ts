@@ -155,6 +155,10 @@ export interface Balancing {
     /** 26.11.2026 research mode: the animals want to destroy the chest (0 HP = lost). hp, regen HP/s by itself, heal HP/s per player working at it, work = m from the centre */
     hp?: number; regen?: number; heal?: number; work?: number;
     /** 27.11.2026 Ausbau: working at the whole chest fills a small bar (times[level] s, last value repeats); every fill +step x hp max HP (additive) */ upgrade?: { step: number; times: number[] } };
+  /** 29.11.2026 Schluchten: glowing cracks at the edge of the garden (layout: sim/chasms.ts, look: view/world.ts) */
+  chasms?: import('./sim/chasms').ChasmCfg & { look?: ChasmLook };
+  /** 29.11.2026 ground colours (painted ground + bed earth) */
+  ground?: { saturation: number; brightness: number; tint: [number, number, number]; /** m: ground fades into the fog from .. to */ fog?: [number, number] };
   /** forest slots outside the garden (only nut trees grow there) */
   forest?: { slots: number; radius: number; angleOffset: number; types: FruitType[] };
   fields: { /** 25.11.2026: false = no building onto a field of the same type (no tile levels); unique = every field type only once */ stacking?: boolean; unique?: boolean; hp: number; rarityHp: number; healPerSecond: number; tillHealField: number; tillHealPlayer: number; tillDuration: number; tillStroke: number; rarityNames: string[]; rarityCost: number[]; rarityProduction: number; neighborBonus: number; /** crop cycle s: grows grow s, then ripe; harvest s of active raking, then grows again */ cycle?: { harvest: number; grow: number; rakeGrow?: number; /** plants per field, one harvested per rake stroke (24.11.2026) */ plants?: number };
@@ -268,4 +272,10 @@ export const coopF = (n: number, exp: number) => Math.pow(Math.max(1, n), exp);
 /** sound mapping (Game Design & Balancing/sounds.yaml); missing file = game stays silent for samples */
 export async function loadSounds(): Promise<any> {
   try { const res = await fetch('./design/sounds.yaml', { cache: 'no-store' }); return res.ok ? YAML.parse(await res.text()) : null; } catch { return null; }
+}
+
+/** 29.11.2026 look of the Schluchten: glow colour gradient (stops 0..1), strengths, hairline cracks */
+export interface ChasmLook {
+  glow: [number, string][]; rock: string; rimGlow: number; rimWidth: number; floorGlow: number; shade: number; shadeWidth: number;
+  hairlines: number; hairGlow: number; pulse: number; dayGlow: number;
 }

@@ -343,6 +343,44 @@ compost:
     blue:  { lila: 3, krake: 2 }        # Heidelbeerdünger -> Beerengewehr
     asp:   { schleim: 2, stern: 1 }     # Spargeldünger -> Spargel-Armbrust
 
+chasms:                    # 29.11.2026 (Basti, Referenzbild) Schluchten: echte Risse im Boden am Gartenrand (Mesh mit Löchern, Wände nach unten extrudiert)
+  on: true                 # aus = alter flacher Boden
+  seed: 7                  # anderes Muster: andere Zahl
+  count: 5                 # Anzahl großer Schluchten (ohne Seitenäste: Gegner bleiben nicht in Taschen hängen; feine Äste nur als Textur)
+  minRadius: 9.5           # m vom Mittelpunkt: frühester Anfang (sonst erst, wo keine Feldplätze mehr im Weg sind)
+  outerRadius: 21.5        # m: bis hierhin (im Nebel)
+  gardenClear: 0.35        # m Abstand zu den Hex-Feldplätzen (über die Ecken hinaus)
+  forestClear: 1.2         # m Abstand zu den Nussbaum-Lichtungen
+  forestOffset: [14, 24]   # Grad neben den Lichtungen
+  width: [1.3, 2.1]        # m größte Breite oben (zufällig im Bereich)
+  bottom: 0.3              # Breite unten = so viel x oben (schräge Wände, von oben sichtbar)
+  depth: 2.4               # m tief
+  wander: 0.45             # m seitliches Zackeln pro Meter
+  maxOffset: 2.4           # m max. seitlich vom geraden Strahl
+  look:
+    glow:                  # Farbverlauf des Leuchtens (0 = tief/dunkel ... 1 = heiß); überwiegend Lila, an einzelnen Stellen gelblich
+      - [0.00, "#2a0b4a"]
+      - [0.38, "#6a22d8"]
+      - [0.62, "#b46cff"]
+      - [0.84, "#ffc978"]
+      - [1.00, "#ffe7b8"]
+    rock: "#54453a"        # Felswände (entsättigtes Dunkelbraun)
+    floorGlow: 1.6         # Leuchtstärke am Grund
+    rimGlow: 0.6           # lila Schein auf dem Boden an der Kante
+    rimWidth: 0.75         # m, so weit reicht der Schein
+    shade: 0.55            # Abdunkeln des Bodens an der Kante (0 = nichts, 1 = schwarz)
+    shadeWidth: 2.2        # m
+    hairlines: 46          # feine Risse (Äste der Schluchten + einzelne im Boden)
+    hairGlow: 0.5          # Leuchten der feinen Risse nahe der Schluchten
+    pulse: 0.18            # langsames Pulsieren des Leuchtens (Anteil)
+    dayGlow: 0.6           # tagsüber so viel vom Nacht-Leuchten
+
+ground:                    # 29.11.2026 (Basti) Bodenfarben stärker entsättigt (gemalter Boden + Erde der Felder)
+  saturation: 0.45         # 1 = Originalfarben, 0 = grau
+  brightness: 0.82         # x Helligkeit
+  tint: [1.0, 0.95, 0.9]   # leicht warmes Braun statt Grau
+  fog: [15, 21]            # m: ab hier geht der Boden in den Nebel über, hier ist er ganz weg (vorher 12,5 / 19; Schluchten sollen sichtbar sein)
+
 forest:                    # Waldplätze außerhalb des Gartens: Lichtungen im Wald hinter dem Buschring. Nur hier wachsen Nussbäume.
   slots: 6                 # so viele Baumplätze (Lichtungen), gleichmäßig rund um den Garten
   radius: 15.6             # m vom Gartenmittelpunkt: im Wald direkt hinter dem Buschring (Garten bis ca. 10 m, Büsche 13-15 m, begehbar bis 18 m)

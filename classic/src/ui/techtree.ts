@@ -4,7 +4,7 @@
 // (main.ts: sim call on the host / solo, net message on a guest). No explanation texts: names, icons and values only.
 import { AMMO_OF, Balancing, FruitType, MUSHROOMS, ResearchNode, SkillId, ammoPool } from '../config';
 import type { Snap } from '../sim/snap';
-import { fertAfford, fertCost, fertLv, fertMax, fertMode, fertRecipe, fieldUpOf, isPlaceNode, isRepeat, nodeAvailable, nodeDone, nodeMul, rNodes, rsFromSnap, seedMode, segmentOpen, treeOpen } from '../sim/research';
+import { fertAfford, fertCost, fertLv, fertMax, fertMode, fertRecipe, fieldUpOf, isPlaceNode, isRepeat, nodeAvailable, nodeDone, nodeMul, rNodes, rsFromSnap, seedMode, segmentOpen, treeOpen, treeShown } from '../sim/research';
 import { fieldArt, fruitIcon, mini, mushIcon, skillIcon } from './icons';
 
 /** 27.11.2026 the fertilizer tab of the panel (Kompostierer) */
@@ -204,7 +204,7 @@ export class TechTree {
   private finish() { if (this.finishSent) return; this.finishSent = true; this.pop.querySelector('.rpGo')?.classList.add('done'); this.onFinish(); }
 
   /** the trees (tabs); without research.trees one tree with every node (old yaml) */
-  private trees(cfg: Balancing) { const T = cfg.research?.trees; return T?.length ? T : [{ id: '', icon: 'pea', segment: 1 }]; }
+  private trees(cfg: Balancing) { const T = cfg.research?.trees?.filter(t => treeShown(cfg, t.id)); return T?.length ? T : [{ id: '', icon: 'pea', segment: 1 }]; } // 29.11.2026 only the switched-on trees
   private inTree(n: ResearchNode, t: string) { return !isRepeat(n) && (t === '' || n.tree === t); }
   /** tab to show when the panel opens: the tree of the idea in work, else the first open tree with something to choose */
   private pickTab(cfg: Balancing, st: RS) {
@@ -221,10 +221,10 @@ export class TechTree {
     const pr = s.me[me], on = !!s.rs && !!cfg.research; this.lastSnap = s;
     document.body.classList.toggle('rsMode', on);
     if (!on) { if (this.ro || !this.root.hidden) this.reset(); return; }
-    const ro = (pr?.ro ?? 0) as number, was = this.ro; this.ro = ro;
+    const ro = (pr?.pn ? 0 : pr?.ro ?? 0) as number, was = this.ro; this.ro = ro; // 29.11.2026 a building window (Bauwerk) is open: not the techtree
     const st = rsFromSnap(cfg, s);
     document.body.classList.toggle('rsOpen', ro > 0);
-    const showBtn = ro === 0 && s.ph === 'play' && !!pr && pr.pc < 0, hasProd = fertMode(cfg) || rNodes(cfg).some(n => n.kind === 'battery');
+    const showBtn = ro === 0 && s.ph === 'play' && !!pr && pr.pc < 0, hasProd = !cfg.research?.show && (fertMode(cfg) || rNodes(cfg).some(n => n.kind === 'battery')); // 29.11.2026 Gebäude-Techtree: production sits in the buildings
     this.btn.hidden = !showBtn; this.prBtn.hidden = !showBtn || !hasProd;
     this.btn.classList.toggle('ready', st.ready);
     if (showBtn && hasProd) { const T0 = cfg.research!.trees ?? []; this.prBtn.classList.toggle('avail', !st.fertT && T0.some(t => fertRecipe(cfg, t.id).length && fertLv(st, t.id) < fertMax(cfg) && fertAfford(cfg, st.stock, t.id))); }
@@ -304,7 +304,7 @@ export class TechTree {
     const PROD = this.mode === 'prod';
     this.root.querySelector('.rtTitle')!.textContent = (PROD ? NR.prod : NR.title) ?? '';
     this.root.querySelector('.rtHi')!.innerHTML = mini(PROD ? 'fert' : 'bulb');
-    this.tabs.hidden = PROD;
+    this.tabs.hidden = PROD || T.length < 2; // 29.11.2026 one tree: no tabs
     this.panel.style.setProperty('--n', L.N + 'px'); this.panel.style.setProperty('--u', L.U + 'px'); this.panel.style.setProperty('--head', L.head + 'px');
     this.panel.classList.toggle('small', L.small);
     // ---- tabs ----

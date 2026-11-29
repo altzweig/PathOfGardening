@@ -35,6 +35,7 @@ export interface PSnap {
   /** 25.11.2026 Werkbank: 1 = hammering at the bench right now (hammer animation + grey dust), 2 = working at the chest (26.11.2026), absent = no */
   bw?: 0 | 1 | 2 | 3; // 3 = composting (27.11.2026)
   pk?: 1; // 28.11.2026 picking a wild mushroom
+  ws?: number; // 29.11.2026 slot of the building worked at (bw 3: Pilzkomposter, Saftpresse, Manufaktur)
 }
 /** level-up card. hint: short explanation under upgrade values; wp: weapon unlock card (big, glowing), its lines are stat chips, fx: special effect */
 export interface Offer { key: string; cat: 'skill' | 'field' | 'plant' | 'misc'; pic: string; title: string; lines: string[]; hint?: string; wp?: string; fx?: string; combo?: string;
@@ -57,6 +58,8 @@ export interface Priv {
   ro?: 0 | 1 | 2; /** 27.11.2026 the panel was opened at the Kompostierer: show the fertilizer tab */ rf?: 1;
   /** 26.11.2026 placing a Myzelle (top-down view, ps = crop fields with room) */
   my?: 0 | 1;
+  /** 29.11.2026 building window open (with ro 1): PANELS index + 1 (1 Pilzkomposter, 2 Saftpresse, 3 Manufaktur, 4 seeds at an empty bed), its slot */
+  pn?: number; pS?: number;
 }
 // enemy: [id, type, x, z, face, hpFrac, shieldFrac, flags, carry, aux, aux2]
 export type ESnap = [number, number, number, number, number, number, number, number, string, number, number];
@@ -131,4 +134,13 @@ export interface Snap {
   // ---- 29.11.2026 Myzel as a resource, Myzellenbatterie ----
   /** team Myzel stock, drain Myzel/s of all fields with Myzellen, 1 = empty (auto harvest rests); rs[8] = battery in work is paid */
   my?: number; md?: number; mz?: number;
+  // ---- 29.11.2026 (Basti) Gebäude-Techtree ----
+  /** seed stock per FRUITS index; fruits the team has had (FRUITS indices); rummage progress 0..1 */
+  sd?: number[]; kn?: number[]; ru?: number;
+  /** Pilzkomposter: [paid 0/1, progress 0..1, mushroom points one Soil costs, points the team has] */
+  so?: number[];
+  /** Saftpresse: juice in work [fruit (FRUITS), weapon (SKILLS), progress 0..1]; juice on the weapons flat [weapon, fruit, times, ...] */
+  jo?: number[]; wj?: number[];
+  /** Myzellenmanufaktur: [battery paid 0/1, progress 0..1] */
+  bt?: number[];
 }

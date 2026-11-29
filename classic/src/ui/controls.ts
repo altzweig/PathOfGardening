@@ -60,7 +60,9 @@ export function pcControls() {
   <!-- 25.11.2026 Werkbank-Techtree: open / close the techtree anywhere -->
   ${kc(600, 636, 'tree', 64, 56)}${icon(bulb(), 684, 638, 40)}${label(722, 674, 'Techtree', 'start', 24)}
   <!-- 29.11.2026 Produktion (own window) + Bauen (ghost of a researched field: show, then set) -->
-  ${kc(640, 562, 'prod', 64, 56)}${icon(mini('fert'), 712, 566, 40)}${label(758, 600, 'Produktion', 'start', 24)}
+  ${kc(600, 562, 'prod', 64, 56)}${icon(fieldArt('compost'), 684, 562, 44)}${label(736, 600, 'Gebäude', 'start', 24)}
+  <!-- 29.11.2026 Gebäude-Techtree: H = Saftpresse from anywhere -->
+  ${kc(840, 562, 'juice', 64, 56)}${icon(fieldArt('press'), 908, 560, 44)}${label(958, 620, 'Saftpresse', 'middle', 20)}
   ${kc(840, 636, 'build', 64, 56)}${icon(fieldArt('wheat'), 908, 636, 44)}${label(958, 690, 'Bauen', 'middle', 20)}
   <!-- mouse: aim + zoom -->
   ${mouseSvg(800, 350, .62, '')}
@@ -101,8 +103,8 @@ export function mobileControls() {
   ${label(870, 228, 'Waffe wechseln', 'middle', 24)}
   <g transform="translate(560 118)"><rect x="-30" y="-30" width="60" height="60" rx="14" fill="#1d252d" stroke="${GOLD}" stroke-width="3"/>${icon(bulb(), -16, -21, 32)}</g>
   ${label(560, 186, 'Techtree', 'middle', 24)}
-  <g transform="translate(450 118)"><rect x="-30" y="-30" width="60" height="60" rx="14" fill="#1d252d" stroke="${GOLD}" stroke-width="3"/>${icon(mini('fert'), -20, -20, 40)}</g>
-  ${label(450, 186, 'Produktion', 'middle', 24)}
+  <g transform="translate(450 118)"><rect x="-30" y="-30" width="60" height="60" rx="14" fill="#1d252d" stroke="${GOLD}" stroke-width="3"/>${icon(fieldArt('press'), -22, -22, 44)}</g>
+  ${label(450, 186, 'Saftpresse', 'middle', 24)}
   <g transform="translate(870 140)"><rect x="-34" y="-34" width="68" height="68" rx="16" fill="#1d252d" stroke="${GOLD}" stroke-width="3"/>${icon(fieldArt('wheat'), -26, -26, 52)}</g>
   ${label(870, 210, 'Bauen', 'middle', 24)}
   ${icon(skillIcon('pea'), 740, 130, 40)}<text x="786" y="158" font-size="26" fill="${MUT}">›</text>
@@ -136,8 +138,8 @@ function mobilePortrait() {
   ${label(540, 560, 'Waffe wechseln', 'end', 28)}
   <g transform="translate(494 96)"><rect x="-30" y="-30" width="60" height="60" rx="14" fill="#1d252d" stroke="${GOLD}" stroke-width="3"/>${icon(bulb(), -16, -21, 32)}</g>
   ${label(494, 160, 'Techtree', 'middle', 24)}
-  <g transform="translate(410 96)"><rect x="-30" y="-30" width="60" height="60" rx="14" fill="#1d252d" stroke="${GOLD}" stroke-width="3"/>${icon(mini('fert'), -20, -20, 40)}</g>
-  ${label(410, 160, 'Produktion', 'middle', 24)}
+  <g transform="translate(410 96)"><rect x="-30" y="-30" width="60" height="60" rx="14" fill="#1d252d" stroke="${GOLD}" stroke-width="3"/>${icon(fieldArt('press'), -22, -22, 44)}</g>
+  ${label(410, 160, 'Saftpresse', 'middle', 24)}
   <g transform="translate(490 500)"><rect x="-34" y="-34" width="68" height="68" rx="16" fill="#1d252d" stroke="${GOLD}" stroke-width="3"/>${icon(fieldArt('wheat'), -26, -26, 52)}</g>
   ${label(400, 508, 'Bauen', 'end', 28)}
   <g transform="translate(480 640)"><circle r="40" fill="#1d252d" stroke="${GOLD}" stroke-width="3"/><g transform="translate(-24 -24) scale(2)">${cyc}</g></g>

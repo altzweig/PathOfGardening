@@ -6,7 +6,7 @@ import { GEO, M, PART, V, decal, part, rand } from './core';
 import { JUICE_HEX, juiceBottle } from './models';
 import { buildingSound } from '../audio';
 import { friedEgg } from './eggfx';
-import { hexGeo } from './beds';
+import { buildBed, hexGeo } from './beds';
 import { mushMesh } from './mushrooms';
 import { BOTTLE_SPOUT, EGG_POS } from '../sim/sim';
 import { CHEST_BASE, CHEST_LID, CHEST_MATS, CHEST_PIVOT, type ChestChunk } from './chestModel';
@@ -385,7 +385,41 @@ function compost(g: THREE.Group, H: number) {
       PART.spawn(V(wp.x + rand(-.3, .3), rand(.75, .95), wp.z + rand(-.25, .25)), V(rand(-.08, .08), rand(.25, .5), rand(-.08, .08)), working && Math.random() < .4 ? 0x9fe060 : 0xd8d2c0, rand(.08, .16), rand(.8, 1.4), { s1: 2.2, a: working ? .45 : .22 }); }
   };
 }
-const MAKERS: Record<BuildingType, (g: THREE.Group, H: number) => (dt: number, now: number, working: boolean, broken: boolean, wx?: number, wz?: number) => void> = { well, mill, press, bakery, hens, kitchen, compost };
+/** 29.11.2026 Myzellenmanufaktur: a glass vat full of violet mycelium threads on a wooden stand, copper coil, a rack of
+ *  finished battery cells next to it. Working: the threads pulse, the coil glints, violet spores rise. */
+function myco(g: THREE.Group, H: number) {
+  pad(g, H);
+  const GLASS = M(0xcfe8ff, { r: .1, tr: true, op: .35, flat: false }), MYC = M(0xb070e0, { e: 0x7a30c0, ei: .25, flat: false }), COPPER = M(0xc07a3a, { m: .6, r: .35 });
+  part(g, GEO.box, WOOD_D, .9, .3, .9, 0, .15, 0);
+  for (const [x, z] of [[-.38, -.38], [.38, -.38], [-.38, .38], [.38, .38]]) part(g, GEO.box, WOOD, .08, .36, .08, x, .18, z);
+  const vat = part(g, GEO.cyl, GLASS, .34, .8, .34, 0, .7, 0); vat.castShadow = false;
+  part(g, GEO.cyl, IRON, .37, .06, .37, 0, .32, 0); part(g, GEO.cyl, IRON, .37, .06, .37, 0, 1.1, 0);
+  const threads = new THREE.Group(); threads.position.y = .7; g.add(threads);
+  for (let i = 0; i < 14; i++) { const t = part(threads, GEO.cyl, MYC, .025, rand(.4, .7), .025, rand(-.18, .18), rand(-.1, .1), rand(-.18, .18), false); t.rotation.set(rand(-.6, .6), 0, rand(-.6, .6)); }
+  part(threads, GEO.sph, MYC, .18, .12, .18, 0, -.3, 0, false);
+  const coil = new THREE.Group(); coil.position.set(0, 1.18, 0); g.add(coil);
+  for (let i = 0; i < 4; i++) part(coil, GEO.cyl, COPPER, .16 - i * .03, .04, .16 - i * .03, 0, i * .07, 0);
+  part(coil, GEO.cyl, COPPER, .02, .35, .02, 0, .3, 0);
+  // rack with finished cells
+  part(g, GEO.box, WOOD_L, .5, .05, .26, .78, .42, .1); part(g, GEO.box, WOOD_D, .05, .42, .26, .55, .21, .1); part(g, GEO.box, WOOD_D, .05, .42, .26, 1.01, .21, .1);
+  for (let i = 0; i < 3; i++) { part(g, GEO.cyl, IRON, .06, .2, .06, .64 + i * .14, .55, .1); part(g, GEO.cyl, MYC, .045, .04, .045, .64 + i * .14, .67, .1); }
+  let k = 0, t = 0, st = 0;
+  return (dt: number, _n: number, working: boolean, broken: boolean) => {
+    k += ((working && !broken ? 1 : 0) - k) * Math.min(1, dt * 4); t += dt * (1 + k * 4);
+    MYC.emissiveIntensity = .2 + k * (.35 + Math.sin(t * 5) * .2);
+    threads.rotation.y += dt * (.15 + k * 1.2); coil.rotation.y = Math.sin(t * 3) * .2 * k;
+    st -= dt; if (!broken && st <= 0) { st = working ? rand(.06, .14) : rand(.8, 1.6); const wp = g.getWorldPosition(V());
+      PART.spawn(V(wp.x + rand(-.15, .15), 1.25, wp.z + rand(-.15, .15)), V(rand(-.06, .06), rand(.2, .45), rand(-.06, .06)), 0xc890ff, rand(.05, .1), rand(.8, 1.4), { s1: 1.6, a: working ? .5 : .25 }); }
+  };
+}
+/** 29.11.2026 Soil vom Pilzkomposter: an empty, freshly raked bed (no plant) waiting for a seed. Walkable, no collider. */
+function soil(g: THREE.Group, H: number) {
+  g.add(buildBed(H, [[0, 0]]));
+  const CLOD = M(0x4a3524, { r: 1 });
+  for (let i = 0; i < 10; i++) { const a = rand(0, 7), r = rand(.15, .7) * H; const c = part(g, GEO.lo, CLOD, rand(.05, .09), .035, rand(.05, .09), Math.cos(a) * r, .03, Math.sin(a) * r, false); c.rotation.y = rand(0, 7); }
+  return () => {};
+}
+const MAKERS: Record<BuildingType, (g: THREE.Group, H: number) => (dt: number, now: number, working: boolean, broken: boolean, wx?: number, wz?: number) => void> = { well, mill, press, bakery, hens, kitchen, compost, myco, soil };
 void cow; void dairy; // 23.11.2026 Kuh + Käserei vorerst ausgebaut (Modelle bleiben fürs Wiedereinbauen)
 
 /** Lager-Truhe (23.11.2026): big wooden chest with iron bands on an earth hex in the garden centre; the lid opens a crack

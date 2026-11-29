@@ -947,3 +947,19 @@ function secondary(R: Rig, dt: number, instant: boolean) {
   const closed = Math.sin(s.blink * Math.PI);
   for (const e of R.eyes) { e.scale.y = 1 - closed * .9; }
 }
+/** 29.11.2026 Thinktank: cross-legged meditation seat, blended in over the leg pose (m 0..1). Call after animateLegs. */
+export function sitPose(R: Rig, m: number) {
+  if (m <= 0) { for (const g of R.legs) { g.hip.rotation.y = g.hip.rotation.z = g.knee.rotation.z = 0; } return; }
+  const e = m * m * (3 - 2 * m), L = (a: number, b: number) => a + (b - a) * e;
+  for (let i = 0; i < 2; i++) {
+    const sd = i ? -1 : 1, g = R.legs[i];
+    g.hip.rotation.x = L(g.hip.rotation.x, -1.38); g.hip.rotation.z = sd * .62 * e; g.hip.rotation.y = sd * .35 * e;
+    g.knee.rotation.x = L(g.knee.rotation.x, 2.45); g.knee.rotation.z = -sd * .5 * e;
+    g.foot.rotation.x = L(g.foot.rotation.x, -.6);
+  }
+  const br = Math.sin(R.t * 1.1);
+  R.pelvis.position.y = L(R.pelvis.position.y, R.th * .32 + .02);
+  R.pelvis.rotation.z = L(R.pelvis.rotation.z, 0); R.pelvis.rotation.y = L(R.pelvis.rotation.y, 0); R.pelvis.position.x = L(R.pelvis.position.x, 0);
+  R.torso.rotation.x = L(R.torso.rotation.x, -.04 + br * .02); R.torso.rotation.y = L(R.torso.rotation.y, 0); R.torso.rotation.z = L(R.torso.rotation.z, 0);
+  R.head.rotation.x = L(R.head.rotation.x, .12 + br * .015); // calm breathing, chin a little down
+}

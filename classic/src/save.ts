@@ -16,7 +16,8 @@ const KEEP = 3;
 /** 2 (26.11.2026): Werkbank-Techtree (rs, walls, rsLvl, rsPend, benchSlot; Player rsUi, rsLock, rsPlace, benchWork). Version 1 is migrated, see migrateV1 */
 /** 3 (26.11.2026): Truhe als Ziel (chestHp), Feld-Upgrades (fieldLv), Myzel-XP (xorbs), Myzellen (mycPend, Field myc), Samen-Suche (rs.trees / seed / sw / lv). Version 2 is migrated, see migrateV2 */
 /** 4 (27.11.2026): Dünger (rs.fert), Wildpilze (shrooms, shStock), Truhen-Ausbau (chestLv, chestUp); the Samen-Suche is gone. Version 3 is migrated, see migrateV3 */
-const VERSION = 4;
+/** 5 (29.11.2026): Gebäude-Techtree (known, seeds, Soil, juice, Manufaktur). Version 4 and older are migrated, see migrateV4 */
+const VERSION = 5;
 
 export interface SaveInfo { id: string; wave: number; level: number; t: number; name: string; started: number; /** co-op game saved by the host: number of players */ coop?: number }
 /** co-op save (25.11.2026): each guest's token, so it gets its own figure back when it joins the loaded game */
@@ -117,7 +118,7 @@ export function saveGame(id: string, started: number, sim: Sim, look: Look, coop
 export function loadGame(id: string, cfg: Balancing): { sim: Sim; look: Look | null; info: SaveInfo; coop?: CoopSeat[] } | null {
   let raw: any;
   try { raw = JSON.parse(localStorage.getItem(KEY(id)) || 'null'); } catch { return null; }
-  if (!raw || (raw.v !== VERSION && raw.v !== 1 && raw.v !== 2 && raw.v !== 3) || !raw.sim) return null;
+  if (!raw || (raw.v !== VERSION && raw.v !== 1 && raw.v !== 2 && raw.v !== 3 && raw.v !== 4) || !raw.sim) return null;
   try {
     const data = decode(raw.sim);
     const sim = new Sim(cfg);
@@ -129,7 +130,7 @@ export function loadGame(id: string, cfg: Balancing): { sim: Sim; look: Look | n
     sim.rewindFor = null;
     (sim as any).wallDirty = true; (sim as any).wallGrid = new Map(); (sim as any).wallLinks = new Map(); // 26.11.2026 rebuilt from walls
     if (raw.v === 1 && !('rs' in data) && sim.rsMode) migrateV1(sim, cfg);
-    if (sim.rsMode) { migrateV2(sim, cfg, data); migrateV3(sim, cfg, data); }
+    if (sim.rsMode) { migrateV2(sim, cfg, data); migrateV3(sim, cfg, data); migrateV4(sim, cfg, data); }
     if (sim.rsMode) sim.startBuildings(); // 29.11.2026 the Kompostierer stands from the start: older saves without one get it
     // 26.11.2026 no research UI open after loading (the UI starts closed); a field that was being placed waits at the bench
     for (const p of sim.players) { sim.rsDrop(p.id); p.rsLock = 0; }
@@ -137,6 +138,17 @@ export function loadGame(id: string, cfg: Balancing): { sim: Sim; look: Look | n
   } catch (e) { console.warn('load', e); return null; }
 }
 
+/** 29.11.2026 version 4 (or older) loaded into the Gebäude-Techtree: buildings standing in the garden count as researched
+ *  (Pilzkomposter, Saftpresse, Manufaktur), every fruit the team has collected or grows counts as known */
+function migrateV4(sim: Sim, cfg: Balancing, data: any) {
+  if ('known' in data) return;
+  const st = sim.rs;
+  for (const n of rNodes(cfg)) if (n.kind === 'building' && n.ref && sim.fields.some(f => f.alive && f.type === n.ref) && !st.done.includes(n.id)) st.done.push(n.id);
+  const kn = new Set<FruitType>(['pea']);
+  for (const f of sim.fields) if (f.alive) kn.add(f.type);
+  for (const p of sim.players) for (const [t, n] of Object.entries(p.collected ?? {})) if ((n as number) > 0) kn.add(t as FruitType);
+  sim.known = [...kn];
+}
 /** 27.11.2026 version 3 (or older) loaded: trees that were already found keep growing, so they get their first Dünger; a seed
  *  search that was running is dropped (its work is gone with the Samen-Suche); mushrooms and the chest Ausbau start fresh */
 function migrateV3(sim: Sim, cfg: Balancing, data: any) {

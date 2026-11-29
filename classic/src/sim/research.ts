@@ -79,7 +79,13 @@ export function segmentOpen(cfg: Balancing, st: RState, seg: number) {
 /** 26.11.2026 Samen-Suche on: trees are opened by finding seeds at the chest instead of the segment rules */
 export const seedMode = (cfg: Balancing) => !!cfg.research?.seeds && !!cfg.research?.trees?.length;
 /** 27.11.2026 Dünger: trees are opened by their fertilizer (made from wild mushrooms at the Kompostierer) */
-export const fertMode = (cfg: Balancing) => !!cfg.compost && !!cfg.research?.trees?.length;
+export const fertMode = (cfg: Balancing) => !!cfg.compost && cfg.compost.mode !== 'soil' && !!cfg.research?.trees?.length;
+/** 29.11.2026 (Basti) Pilzkomposter: the composter makes Soil (an empty bed) from mushrooms */
+export const soilMode = (cfg: Balancing) => !!cfg.compost && cfg.compost.mode === 'soil' && !!cfg.compost.soil;
+/** 29.11.2026 (Basti) Gebäude-Techtree: a tree is switched on (research.show lists them; no list = all) */
+export const treeShown = (cfg: Balancing, id: string | undefined) => { const S = cfg.research?.show; return !S || (!!id && S.includes(id)); };
+/** 29.11.2026 a node of a switched-off tree (nodes without a tree: Myzellenbatterie, Forschungstempo stay as they are) */
+export const nodeShown = (cfg: Balancing, n: ResearchNode | null | undefined) => !!n && (n.tree ? treeShown(cfg, n.tree) : !(cfg.research?.show && n.kind === 'speed')); // 29.11.2026 Gebäude-Techtree: no Forschungstempo
 /** mushrooms one level of a tree's fertilizer costs, as [mushroom index, amount] */
 export function fertRecipe(cfg: Balancing, tree: string): [number, number][] {
   const R = cfg.compost?.recipes?.[tree] ?? {};
@@ -121,6 +127,8 @@ export function nodeAvailable(cfg: Balancing, st: RState, id: string) {
   const n = rNode(cfg, id); if (!n) return false;
   if (!isRepeat(n) && nodeDone(cfg, st, id)) return false;
   if (n.kind === 'battery' && !cfg.mycel?.battery) return false;
+  if (!nodeShown(cfg, n)) return false; // 29.11.2026 switched-off tree (weapons, upgrades, fields)
+  if (n.kind === 'battery' && cfg.research?.show) return false; // 29.11.2026 Myzellenbatterien: in the Myzellenmanufaktur now
   if ((seedMode(cfg) || fertMode(cfg)) && n.tree ? !treeOpen(cfg, st, n.tree) : !segmentOpen(cfg, st, n.segment)) return false;
   return (n.needs ?? []).every(k => nodeDone(cfg, st, k));
 }

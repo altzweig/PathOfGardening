@@ -46,7 +46,7 @@ import { dayNow, updateDayNight } from './daynight';
 import { lavaBedMaterial } from './textures';
 import { buildBed } from './beds';
 import { MerchantFx, merchantReset, merchantWarm } from './merchant';
-import { Rig, animateArms, animateLegs, disposeFarmer } from './farmer';
+import { Rig, animateArms, animateLegs, disposeFarmer, sitPose } from './farmer';
 import { carryApply, carryRestore } from './carry';
 import { Look, cleanLook, lookKey } from '../look';
 import { FlourFX } from './flourfx';
@@ -77,7 +77,7 @@ interface PView { /** weapon on the back (0) .. in the hand (1), smoothed from s
   /** 25.11.2026 Werkbank-Techtree: Erbsenpistole (+ ms of the last shot), Weizen-Schrotflinte, Steinkohle cabbage in the hand (+ ms of the last post),
    *  hammer at the bench: pivot + model, swing phase, work blend 0..1, hit point on the bench top (world), dust slot */
   pea?: PeaPistol; peaT?: number; wgun?: { g: THREE.Group; anim: THREE.Group }; wallH?: THREE.Group; wallT?: number;
-  ham?: { pivot: THREE.Group; h: ReturnType<typeof createHammer> }; hph?: number; bwk?: number; hx?: number; hz?: number; dustI?: number; lean?: number; /** 26.11.2026 what the hammer works on: 1 bench, 2 chest */ bwAt?: number; /** 28.11.2026 bending down to a mushroom 0..1 */ pkk?: number }
+  ham?: { pivot: THREE.Group; h: ReturnType<typeof createHammer> }; hph?: number; bwk?: number; hx?: number; hz?: number; dustI?: number; lean?: number; /** 26.11.2026 what the hammer works on: 1 bench, 2 chest */ bwAt?: number; /** 28.11.2026 bending down to a mushroom 0..1 */ pkk?: number; /** 29.11.2026 meditation breath phase */ hph2?: number }
 interface Corpse { v: EView; t: number }
 interface EView { g: THREE.Group; P: EnemyParts; type: EnemyType; elite: boolean; key: string; st: AnimState; s: ESnap; x: number; z: number; squash: number; carry: string; ind?: THREE.Mesh; ph?: number }
 /** missed cranberry lying on the ground (hot = Hot-Cran combo) */
@@ -378,6 +378,19 @@ export class GameView {
   confirmSlot = -1;
   /** type of the living field on a slot (null = free or dead) */
   fieldTypeAt(slot: number): FruitType | null { const v = this.fields.get(slot); return v && v.alive ? FRUITS[v.type] : null; }
+  /** 29.11.2026 Gebäude-Techtree: what the player can open next to him (Thinktank = techtree, Pilzkomposter, Saftpresse,
+   *  Manufaktur, an empty bed = seeds), nearest first within maxD m */
+  bldTargets(px: number, pz: number, maxD: number) {
+    const out: { k: 'tree' | 'comp' | 'press' | 'myco' | 'seed'; slot: number; x: number; z: number; y: number; d: number }[] = [];
+    const add = (k: typeof out[number]['k'], slot: number, x: number, z: number, y: number) => { const d = Math.hypot(px - x, pz - z); if (d <= maxD) out.push({ k, slot, x, z, y, d }); };
+    if (this.bench && this.cfg.research?.tank) add('tree', this.bench.slot, this.bench.x, this.bench.z, 2.1);
+    for (const [slot, v] of this.fields) { if (!v.alive || !v.bld || ((v.flags ?? 0) & 1)) continue;
+      const k = v.ftype === 'compost' ? 'comp' : v.ftype === 'press' ? 'press' : v.ftype === 'myco' ? 'myco' : v.ftype === 'soil' ? 'seed' : null;
+      if (k) add(k, slot, v.x, v.z, k === 'seed' ? .7 : 1.9); }
+    return out.sort((a, b) => a.d - b.d);
+  }
+  /** world point -> CSS px (null behind the camera) */
+  toScreen(x: number, y: number, z: number) { const v = V(x, y, z).project(camera); if (v.z > 1) return null; return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }
   slotFromScreen(cx: number, cy: number) {
     const nx = cx / innerWidth * 2 - 1, ny = -(cy / innerHeight) * 2 + 1;
     const o = camera.position, d = V(nx, ny, .5).unproject(camera).sub(o).normalize(); if (d.y >= 0) return -1;
@@ -777,7 +790,7 @@ export class GameView {
     if (!sl) return;
     if (!this.bench) {
       const g = new THREE.Group(); g.position.set(sl.x, 0, sl.z); g.add(buildBed(hexR(this.cfg), []));
-      const wb = createWorkbench({ xpColor: XP_GOLD }); g.add(wb.group); this.dyn.add(g);
+      const wb = createWorkbench({ xpColor: XP_GOLD, tank: !!this.cfg.research?.tank }); g.add(wb.group); this.dyn.add(g);
       this.bench = { g, wb, slot: s.bn!, x: sl.x, z: sl.z };
     }
     const wb = this.bench.wb, rs = s.rs, cur = rs?.[0] ?? -1, node = cur >= 0 ? rNodes(this.cfg)[cur] : undefined; // 26.11.2026 index into the expanded node list (upgrade chains)
@@ -1328,6 +1341,7 @@ export class GameView {
       case 'seed': { burst(V(0, 1, 0), 0x9fe060, 30, 2.4, .1, .8); decal(0, 0, 0x9fe060, .3, .8, { ring: true, add: true, grow: 2, op: .8 }); this.onSeed(e.t); break; }
       // ---- 27.11.2026 Wildpilze, Dünger, Truhen-Ausbau ----
       case 'shPick': { const c = MUSH_HEX[MUSHROOMS[e.m]] ?? 0xffffff; burst(V(e.x, .3, e.z), c, 12, 1.8, .08, .5); burst(V(e.x, .15, e.z), 0x6a5238, 6, 1.2, .1, .4); break; }
+      case 'juiceFx': { const c = [0x6f8a34, 0x9fdcff, 0xd0203a, 0xffe44a, 0xff7a20, 0xb8f070][e.f] ?? 0xffffff; burst(V(e.x, .8, e.z), c, 10, 1.6, .08, .4); break; } // 29.11.2026 Saft-Debuff
       case 'fert': { const v = this.fields.get(e.s); if (v) { burst(V(v.x, 1, v.z), 0x9fe060, 26, 2.2, .1, .8); decal(v.x, v.z, 0x9fe060, .3, .8, { ring: true, add: true, grow: 1.6, op: .8 }); } break; }
       case 'chestUp': { burst(V(0, 1, 0), 0xffd860, 34, 2.6, .1, .9); decal(0, 0, 0xffd860, .3, .9, { ring: true, add: true, grow: 2, op: .8 }); this.chestKick = 1; this.chestUpT = 1.2; break; }
       case 'myz': { // auto harvest: lightning onto the next plant
@@ -1466,11 +1480,15 @@ export class GameView {
     v.walk = lerp(v.walk, s.al ? clamp(spd / 2.2, 0, 1) : 0, 1 - Math.exp(-dt * 10));
     // 25.11.2026 Werkbank: hammering player steps up to the bench top (visual only, <= ~.5 m) and faces the spot the hammer hits
     if (s.bw) v.bwAt = s.bw; // 26.11.2026 1 = Werkbank, 2 = chest (heal / seed search): same hammer, other spot
-    const atChest = v.bwAt !== 1, cf = v.bwAt === 3 ? this.compField() : null, B0 = v.bwAt === 3 ? (cf ? { x: cf.x, z: cf.z } : null) : atChest ? (this.chest ? { x: 0, z: 0 } : null) : this.bench;
+    const atChest = v.bwAt !== 1, cf = v.bwAt === 3 ? this.workField(s) : null, B0 = v.bwAt === 3 ? (cf ? { x: cf.x, z: cf.z } : null) : atChest ? (this.chest ? { x: 0, z: 0 } : null) : this.bench;
+    const med = v.bwAt === 1 && !!this.cfg.research?.tank; // 29.11.2026 Thinktank: sits down beside the tank and meditates
     const bw = !!s.bw && !!s.al && !!B0;
     v.bwk = clamp((v.bwk ?? 0) + (bw ? dt : -dt) * 5, 0, 1);
     let px = v.x, pz = v.z, workRot: number | null = null;
-    if (B0 && v.bwk > 0) {
+    if (B0 && v.bwk > 0 && med) { // seat to the right of the tank (BENCH_WORK_SPOT), facing it
+      const e = v.bwk * v.bwk * (3 - 2 * v.bwk); v.hx = B0.x + .2; v.hz = B0.z;
+      px = lerp(v.x, B0.x + 1.08, e); pz = lerp(v.z, B0.z + .1, e); if (bw) workRot = -Math.PI / 2;
+    } else if (B0 && v.bwk > 0) {
       const B = B0, lx = v.x - B.x, lz = v.z - B.z, hx = clamp(lx, atChest ? -.5 : -.55, atChest ? .5 : .55), hz = clamp(lz, atChest ? -.32 : -.2, atChest ? .32 : .2); // nearest point of the bench top / chest
       let dx = lx - hx, dz = lz - hz; const L = Math.hypot(dx, dz);
       if (L < .05) { const l2 = Math.hypot(lx, lz) || 1; dx = lx / l2; dz = lz / l2; } else { dx /= L; dz /= L; }
@@ -1570,7 +1588,14 @@ export class GameView {
   /** 25.11.2026 Werkbank: hammer in the +x hand, blows at ~2 per second (hammerSwing), each landing knocks the bench, puffs the
    *  grey dust in front of the player and plays a blow; saw / screw noises run in a loose cycle (audio.benchWork) */
   private animHammer(v: PView, dt: number, bw: boolean) {
-    const s = v.s, cf = v.bwAt === 3 ? this.compField() : null, B = v.bwAt === 3 ? (cf ? { wb: { hit: () => { cf.shake = Math.max(cf.shake, .5); } } } : null) : v.bwAt === 2 ? (this.chest ? { wb: { hit: () => { this.chestKick = Math.max(this.chestKick, .45); } } } : null) : this.bench;
+    if (v.bwAt === 1 && this.cfg.research?.tank) { // 29.11.2026 Thinktank: no hammer, calm golden motes rise from the meditating player
+      benchWork('p' + v.s.id, false, v.x, v.z, 1); if (v.ham) v.ham.pivot.visible = false; v.hph = 0; v.lean = 0;
+      if (bw && this.bench) { const p0 = v.hph2 ?? 0, p1 = p0 + dt * .5; v.hph2 = p1 % 64; if (Math.floor(p0) < Math.floor(p1)) this.bench.wb.hit(.35);
+        if (Math.random() < dt * 5) PART.spawn(V(v.g.position.x + rand(-.25, .25), rand(.6, 1.1), v.g.position.z + rand(-.25, .25)), V(rand(-.05, .05), rand(.25, .45), rand(-.05, .05)), XP_GOLD, rand(.03, .06), rand(1, 1.6), { a: .7 }); }
+      if (v.dustI !== undefined) this.benchDust.set(v.dustI, v.x, 0, v.z, false, .75);
+      return;
+    }
+    const s = v.s, cf = v.bwAt === 3 ? this.workField(s) : null, B = v.bwAt === 3 ? (cf ? { wb: { hit: () => { cf.shake = Math.max(cf.shake, .5); } } } : null) : v.bwAt === 2 ? (this.chest ? { wb: { hit: () => { this.chestKick = Math.max(this.chestKick, .45); } } } : null) : this.bench;
     if (v.dustI === undefined) { const used = new Set([...this.players.values()].map(q => q.dustI)); for (let i = 0; i < DUST_CAP; i++) if (!used.has(i)) { v.dustI = i; break; } }
     benchWork('p' + s.id, bw, v.hx ?? v.x, v.hz ?? v.z, 1);
     if (bw && !v.ham) {
@@ -1598,6 +1623,7 @@ export class GameView {
     if (!v.g.visible) return;
     const R = v.rig, s = v.s;
     animateLegs(R, dt, s.wk, v.walk);
+    const sit = v.bwAt === 1 && this.cfg.research?.tank && s.al ? v.bwk ?? 0 : 0; sitPose(R, sit); // 29.11.2026 Thinktank: meditates cross-legged
     R.torso.rotation.y += v.twist || 0; // rake stroke: upper body turns with the swing
     const ham = v.ham?.pivot.visible ? v.ham : null;
     if (ham) R.torso.rotation.x += (v.lean ?? 0) * (v.bwk ?? 0); // hammering: leans over the bench
@@ -1631,6 +1657,7 @@ export class GameView {
       t0 = v.rake.localToWorld(V(0, 0, .2 / sz)); t1 = v.rake.localToWorld(V(0, 0, .44 / sz));
     }
     if (v.wand.visible && !(F && F.gun.visible) && !(v.xbow && v.xbow.g.visible) && !(v.cw && v.cw.g.visible)) t1 = v.wandGrip.localToWorld(V(0, -.01, .0));
+    if (sit > .4) { const py = R.pelvis.position.y + .06; t0 = v.g.localToWorld(V(.13, py, .17)); t1 = v.g.localToWorld(V(-.13, py, .17)); } // hands resting on the knees
     animateArms(R, dt, s.wk, [t0, t1]);
   }
   /** combo weapon in the hand (rebuilt when the combo changes), recoil / slam animation */
@@ -1854,6 +1881,8 @@ export class GameView {
     if (!this.shroomPool) { this.shroomPool = new ShroomPool(scene, this.cfg.mushrooms?.life ?? 120); this.shroomPool.sparkle = (x, y, z, c) => PART.spawn(V(x, y, z), V(0, .25, 0), c, .05, .7, { a: .8 }); }
     return this.shroomPool;
   }
+  /** 29.11.2026 the building a player works at (bw 3): its slot comes with the snapshot, the composter as fallback */
+  private workField(s: { ws?: number }) { const f = s.ws !== undefined && s.ws >= 0 ? this.fields.get(s.ws) : undefined; return f && f.alive ? f : this.compField(); }
   private compField() { for (const v of this.fields.values()) if (v.ftype === 'compost' && v.alive) return v; return null; }
   private compBusy(v: FieldView) { void v; return !!this.snap?.pl.some(p => p.bw === 3 && p.al); }
   /** 27.11.2026 chips in the world (no text): over the composter the fertilizer in work with its mushrooms (have / need) and the
@@ -1862,7 +1891,7 @@ export class GameView {
     const s = this.snap, me = this.players.get(this.me), cfg = this.cfg, T = cfg.research?.trees ?? [];
     this.chestUpT = Math.max(0, this.chestUpT - dt);
     // composter
-    const cf = s && cfg.compost && !this.placing && s.ph === 'play' ? this.compField() : null, ti = s?.rs?.[6] ?? -1, tree = T[ti];
+    const cf = s && cfg.compost && cfg.compost.mode !== 'soil' && !this.placing && s.ph === 'play' ? this.compField() : null, ti = s?.rs?.[6] ?? -1, tree = T[ti];
     const nearC = !!cf && !!me && Math.hypot(me.x - cf.x, me.z - cf.z) < 4.5;
     const pc = cf && tree && nearC ? this.worldScreen(cf.x, 2.05, cf.z) : null;
     if (pc && s && tree) {

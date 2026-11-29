@@ -39,6 +39,16 @@ names:
     levelUp: Level      # 29.11.2026 Überschrift der Level-Auswahl (A / B)
     prod: Produktion    # 29.11.2026 eigenes Fenster (Dünger + Myzellenbatterie), getrennt vom Techtree
     build: Bauen        # 29.11.2026 Knopf für ein fertig erforschtes Feld (Geist beim Herumlaufen)
+    tank: Thinktank     # 29.11.2026 (Basti) Startgebäude statt Werkbank: alter Panzer, daneben meditieren = forschen
+    soil: Soil          # 29.11.2026 (Basti) Pilzkomposter macht aus Pilzen Soil = ein neues leeres Beet
+    seeds: Samen        # 29.11.2026 Samenvorrat (aus der Truhe)
+    plant: Pflanzen     # 29.11.2026 Knopf im Samen-Fenster am leeren Beet
+    compost: Pilzkomposter
+    press: Saftpresse
+    juice: Saft
+    myco: Myzellenmanufaktur
+    interval: Intervall
+    fruit: Frucht
   upgrades:          # 26.11.2026 Namen der Upgrade-Knoten im Techtree (Schlüssel = Waffe_Upgrade, sonst gilt der Teil nach "_")
     dmg: Schaden
     rng: Reichweite
@@ -126,7 +136,9 @@ names:
     cow: Kuh am Pfahl
     dairy: Käserei
     kitchen: Spiegeleierei
-    compost: Kompostierer   # 27.11.2026
+    compost: Pilzkomposter  # 27.11.2026 Kompostierer, 29.11.2026 (Basti) Pilzkomposter (macht Soil statt Dünger)
+    myco: Myzellenmanufaktur  # 29.11.2026 (Basti) baut Myzellenbatterien
+    soil: Leeres Beet         # 29.11.2026 (Basti) Soil aus dem Pilzkomposter: hier wird ein gefundener Samen gepflanzt
   items:             # Waren (Name im Inventar / Vorratsliste rechts oben)
     blue: Blaubeeren
     black: Brombeeren
@@ -325,6 +337,16 @@ chest:                     # 23.11.2026 Lager-Truhe in der Mitte (Erd-Hexfeld): 
   work: 0                  # m vom Mittelpunkt, in denen man an der Truhe arbeitet (vorher 1.6); 0 = keine Interaktion
   battery:
     regen: 2               # HP/s, solange eine Myzellenbatterie in der Truhe liegt (Truhe 400 HP: von 0 auf voll in ca. 3:20 min)
+  # 29.11.2026 (Basti, Diagramm) Starttruhe durchwühlen: Aktion halten an der Truhe, alle time s ein Fund. Gewichte in Prozent:
+  #  known = eine bekannte Frucht, fresh = eine neue Frucht (noch nie gehabt; sind alle bekannt: eine bekannte), three = 3 bekannte Früchte,
+  #  seed = ein Samen einer Pflanze, die man noch nie als Samen hatte (sind alle gefunden: ein beliebiger aus der Liste).
+  #  Früchte landen im Vorrat des Wühlenden (= Munition/Nahrung, Saftpresse), Samen im Samenvorrat des Teams (am leeren Beet pflanzen).
+  rummage:
+    time: 2
+    work: 1.6              # m vom Mittelpunkt der Truhe
+    weights: { known: 60, fresh: 20, three: 10, seed: 10 }
+    fruits: [pea, wheat, cab, chili, lemon, blue, black, cran, asp]   # Früchte, die drin liegen können (Erbse ist von Anfang an bekannt)
+    seeds: [wheat, cab, chili, lemon, blue, black, cran, asp, pea]    # Samen, die drin liegen können
 
 # ---------------------------------------------------------------------
 #  27.11.2026 (Basti) Wildpilze, Kompostierer und Dünger
@@ -355,6 +377,12 @@ mushrooms:
     stern:   { rarity: epic }       # Sternmorchel: goldene Wabenmorchel mit pinkem Leuchten
 
 compost:
+  # 29.11.2026 (Basti) Pilzkomposter: macht aus Pilzen Soil (ein neues, leeres Beet) statt Dünger. Bauen-Knopf (B) setzt es als Geist,
+  # am leeren Beet pflanzt man einen gefundenen Samen (Taste G / Tippen). mode: fert = alter Dünger-Ablauf (recipes unten).
+  # Kosten in Pilz-Punkten: jeder Pilz zählt nach Seltenheit (points), die gewöhnlichsten werden zuerst verbraucht.
+  # cost + step je schon gemachtem Soil (das 1. Beet 6 Punkte, das 2. 8 ...), time s Arbeit am Komposter (1 Spieler).
+  mode: soil
+  soil: { cost: 6, step: 2, time: 10, points: { common: 1, uncommon: 2, rare: 3, epic: 5 } }
   work: 1.6                # m vom Mittelpunkt des Kompostierers: hier wird kompostiert (Aktion halten)
   touch: 0.9               # (nicht mehr benutzt: 29.11.2026 Basti, Dünger-Wahl nur noch im Techtree-Fenster)
   times: [10, 15, 20, 23, 25]   # s Arbeit für Stufe 1..5 eines Düngers (1 Spieler), flacht ab
@@ -484,6 +512,8 @@ buildings:
   bakery:  { minLevel: 5, needs: { flour: 1, water: 1 }, time: 5, makes: bread }        # Bäckerei: Mehl + Wasser -> Brot
   # dairy:   { minLevel: 6, needs: { milk: 3 }, time: 6, makes: cheese }                  # Käserei: 3 Milch -> Käse
   compost: { makes: compost }                                                      # 27.11.2026 Kompostierer: stellt nichts her, was herumliegt; Regeln unter compost:
+  myco:    { makes: myco }                                                         # 29.11.2026 (Basti) Myzellenmanufaktur: baut Myzellenbatterien (Regeln unter mycel.battery)
+  soil:    { makes: soil, hp: 100 }                                                # 29.11.2026 (Basti) leeres Beet (Soil): wartet auf einen Samen, Leben wie ein Feld
   kitchen: { minLevel: 5, needs: { egg: 1 }, time: 3, amount: 3, makes: fegg }      # 23.11.2026 Spiegeleierei (statt Küche): 1 Ei -> 3 Spiegeleier (Munition der Spiegeleischleuder)
 
 # Waren beim Einsammeln: xp (x xp.gain) und heal (Leben) sofort, die Ware landet außerdem im Inventar (zum Einlegen in Gebäude).
@@ -1063,6 +1093,26 @@ juice:
   fill: 60             # s aktives Pressen einer Beere, bis ihr Balken voll ist
   step: 0.01           # je voller Balken: +1 % Wirkungsdauer des passenden Effekts (Preiselbeere Bleeding, Blaubeere Freeze, Brombeere Thorns)
   names: { cran: Bleeding, blue: Freeze, black: Thorns }
+  # 29.11.2026 (Basti) Saftpresse neu: presst Saft aus Früchten, der Saft gibt EINER Waffe einen Debuff (jede Waffe hat höchstens einen).
+  #  Taste H / Knopf in der Ecke / Tippen auf die Presse öffnet das Fenster: Frucht wählen (vorgewählt = erste bekannte Frucht der Liste), Herstellen
+  #  zieht `cost` Früchte aus dem eigenen Vorrat ab, dann `time` s Aktion halten an der Presse. Der Debuff wirkt bei einem Treffer höchstens alle
+  #  interval s (je Spieler und Waffe); denselben Saft n-mal auf die Waffe: interval / n (8 -> 4 -> 2,67 -> 2 -> 1,6 -> 1,33 ...).
+  #  Ein anderer Saft ersetzt den alten (wieder bei 8 s). Kohl ist die 6. Frucht -> Gift (Basti nannte 5 Effekte für 6 Früchte).
+  #  Wirkung wie bei den alten Waffen: Dornen = Dornenfessel (skills.black), Frost = Einfrieren (skills.blue.freeze), Blutung (skills.cran),
+  #  Blitz = Schock-Kette (combos.shock, power = Anteil des Trefferschadens je Tick), Brennen = Feuer (skills.chili, power = Stärke), Gift = Kohlgift (skills.cab).
+  mode: weapon
+  cost: 8
+  time: 8
+  interval: 8
+  fruits: [black, blue, cran, lemon, chili, cab]
+  effects:
+    black: { fx: thorns }
+    blue:  { fx: frost }
+    cran:  { fx: bleed }
+    lemon: { fx: shock, power: 0.4 }
+    chili: { fx: burn, power: 1 }
+    cab:   { fx: poison, power: 1 }
+  fxNames: { thorns: Dornen, frost: Frost, bleed: Blutung, shock: Blitz, burn: Brennen, poison: Gift }
 
 # 24.11.2026 (Basti): HÄNDLER statt automatischem Werkstatt-Shop. Alle everyLevels Level kommt nach dem Wellenende
 # (die Tiere laufen weg) ein Händler mit Holzwagen vom Gartenrand bis kurz vor das erste Beet. Beim Ankommen und Gehen ist er
@@ -1184,6 +1234,13 @@ tutorial:
   rsPickNode: "Getreidefeld erforschen"
   rsBuild: "Getreidefeld bauen"
   rsBuildOk: "Platz wählen und bestätigen"
+  # 29.11.2026 (Basti) Gebäude-Techtree: Truhe durchwühlen -> Thinktank -> Pilzkomposter erforschen (meditieren) -> bauen
+  rsWalkChest: "Lauf zur Truhe"
+  rsRummage: "Halten zum Durchwühlen"
+  rsWalkTank: "Lauf zum Thinktank"
+  rsMeditate: "Halten zum Meditieren"
+  rsPickBld: "Pilzkomposter erforschen"
+  rsBuildBld: "Pilzkomposter bauen"
   cards:
     bench: { title: "Werkbank", idea: "Idee wählen", hold: "Halten", get: "Neues Feld + Waffe" }
     soil: { title: "Pilze & Dünger", open: "Dünger wählen", pick: "Pflücken", compost: "Kompostierer", fert: "Dünger", tree: "Weizenfeld" }
@@ -1441,21 +1498,28 @@ research:
   dropFruit: pea           # besiegte Tiere lassen das fallen (vorher: Beere der nächsten Schrotflinte)
   buildingNeeds:           # 26.11.2026 Gebäude im Forschungsspiel (ohne Brunnen): Bäckerei backt aus Mehl allein Brot
     bakery: { flour: 2 }
-  bench:                   # Werkbank: feste Kachel neben der Truhe, nicht bebaubar, fest wie die Truhe
-    slot: [0, -1]          # Hexplatz [q, r] (oben links neben der Truhe); das Erbsenfeld liegt rechts (arena.startField)
-    radius: 0.75           # m, fester Kreis (Spieler laufen nicht hindurch; Tiere schon)
+  # 29.11.2026 (Basti) Thinktank statt Werkbank: ein alter, verrosteter Panzer mit Löchern, steht weiter weg. Aktion halten daneben:
+  # die Figur setzt sich hin und meditiert, dabei läuft die Forschung (gleiche Regeln wie vorher an der Werkbank).
+  tank: true
+  bench:                   # Werkbank / Thinktank: feste Kachel, nicht bebaubar, fest wie die Truhe
+    slot: [1, -3]          # 29.11.2026 Thinktank weiter weg (3. Ring oben); Werkbank war [0, -1] oben links neben der Truhe
+    radius: 0.95           # m, fester Kreis (Spieler laufen nicht hindurch; Tiere schon)
     touch: 0.35            # m vom Rand: "läuft gegen die Werkbank" -> Abhol-Popup (fertige Idee) (29.11.2026: keine Auswahl mehr)
-    work: 1.6              # m vom Mittelpunkt: hier wird gearbeitet (Aktion halten)
+    work: 1.9              # m vom Mittelpunkt: hier wird gearbeitet / meditiert (Aktion halten)
     # 29.11.2026 (Basti) Auswahl nur noch über das Techtree-Fenster (Glühbirne / Taste), gegen die Werkbank laufen öffnet nichts mehr zur Auswahl.
     # Fertige Ideen werden weiter an der Werkbank abgeholt (Popup "Fertigstellen").
-  startBuildings:          # 29.11.2026 (Basti) erste Technologie = Weizenfeld: der Kompostierer steht von Anfang an (Dünger für Weizen -> Pilze sammeln -> kompostieren)
-    - { type: compost, slot: [-1, 0] }   # Hexplatz [q, r] links neben der Truhe
+  # startBuildings:        # 29.11.2026 (Basti) erste Technologie = Weizenfeld: der Kompostierer stand von Anfang an. Seit dem Gebäude-Techtree (29.11.2026 abends) nicht mehr:
+  #   - { type: compost, slot: [-1, 0] }   # Hexplatz [q, r] links neben der Truhe
+  # 29.11.2026 (Basti) Gebäude-Techtree: im Thinktank schaltet man nur noch Gebäude frei (Baum "bau"). Die anderen Bäume (Waffen, Upgrades,
+  # Felder) bleiben unten stehen, sind aber aus. Zum Zurückholen: Zeile show auskommentieren (und compost.mode: fert, startBuildings wieder an).
+  show: [bau]
   segments:                # Segment öffnet, sobald so viele Felder (inkl. Gebäude) / Waffen aus den Segmenten "from" erforscht sind (Startknoten zählen nicht)
     - { id: 1 }
     - { id: 2, needFields: 1, needWeapons: 1, from: [1] }
     - { id: 3, needWeapons: 1, from: [2] }
   # 26.11.2026 Einzelbäume (Basti): ein kleiner Baum pro Frucht, oben als Reiter mit Frucht-Icon. Ein Baum öffnet mit seinem Segment.
   trees:
+    - { id: bau,   icon: compost, segment: 1 }   # 29.11.2026 (Basti) Gebäude: Pilzkomposter -> Saftpresse -> Myzellenmanufaktur
     - { id: pea,   icon: pea,   segment: 1 }
     - { id: wheat, icon: wheat, segment: 1 }
     - { id: cab,   icon: cab,   segment: 1 }
@@ -1468,6 +1532,10 @@ research:
   # Gleiche Upgrades liegen hintereinander (count -> Kette id.1 ... id.count), unterschiedliche parallel untereinander. Ids der alten Knoten bleiben (Spielstände).
   nodes:
     # - { id: speed,   kind: speed,  segment: 1, row: 0, col: 0 }   # Forschungstempo: 26.11.2026 raus, das Charakterlevel erhöht jetzt das Tempo (levelSpeed)
+    # --- 29.11.2026 (Basti) Gebäude (Thinktank): eine Kette, time = s Meditation (1 Spieler, vor dem Level-Tempo) ---
+    - { id: g_compost, kind: building, ref: compost, tree: bau, segment: 1, row: 0, col: 0, time: 30 }                        # Pilzkomposter: Pilze -> Soil (neues Beet)
+    - { id: g_press,   kind: building, ref: press,   tree: bau, segment: 1, row: 1, col: 0, time: 45, needs: [g_compost] }    # Saftpresse: Saft -> Debuff auf eine Waffe
+    - { id: g_myco,    kind: building, ref: myco,    tree: bau, segment: 1, row: 2, col: 0, time: 60, needs: [g_press] }      # Myzellenmanufaktur: Myzellenbatterien
     # --- Erbse ---
     - { id: f_pea,   kind: field,  ref: pea,   tree: pea, segment: 1, row: 0, col: 0, start: true }       # Erbsenfeld
     - { id: u_fld_pea, kind: upgrade, ref: fld_pea, count: 5, tree: pea, segment: 1, row: 1, col: 0, needs: [f_pea] }   # 26.11.2026 Feld-Upgrade: Zykluszeit x0,8 je Stufe

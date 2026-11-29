@@ -16,6 +16,11 @@ export class Input {
   onTree: () => void = () => {};
   /** 29.11.2026 Produktion key (panel) and Bauen key (ghost of a researched field: show / set) */
   onProd: () => void = () => {};
+  /** 29.11.2026 Saftpresse window (H, from anywhere) */
+  onJuice: () => void = () => {};
+  /** 29.11.2026 tap / click on a building in the world: true = it opened (the click does not shoot) */
+  pickBld: (x: number, y: number, touch: boolean) => boolean = () => false;
+  private tap: { id: number; x: number; y: number; t: number } | null = null;
   onBuild: () => void = () => {};
   /** Alt: show the key of every slot on the weapon bar (default off) */
   onKeysToggle: () => void = () => {};
@@ -69,6 +74,7 @@ export class Input {
       else if (a === 'cheat') this.onCheat();
       else if (a === 'tree') this.onTree();
       else if (a === 'prod') this.onProd();
+      else if (a === 'juice') this.onJuice();
       else if (a === 'build') this.onBuild();
       else { const i = SLOT_ACTS.indexOf(a); if (i >= 0 && this.enabled) { this.pick++; this.pickS = i; this.used.pick[i]++; } }
     });
@@ -89,6 +95,7 @@ export class Input {
     if (e.pointerType === 'mouse') {
       this.setMode('pc'); this.mouse = { x: e.clientX, y: e.clientY };
       if (this.enabled && (e.target as HTMLElement).id === 'c') {
+        if (e.button === 0 && this.pickBld(e.clientX, e.clientY, false)) return; // 29.11.2026 clicked a building next to the player
         const nf = !!this.lock && !this.lock.fire; // tutorial: no shooting yet
         if (e.button === 0) { this.mouseDown = !nf; this.clickLatch = !nf; this.used.prim++; }
         if (e.button === 2) { this.rmbDown = !nf; this.rclickLatch = !nf; this.used.sec++; }
@@ -98,6 +105,7 @@ export class Input {
     this.setMode('touch');
     if (!this.enabled) return;
     const t = e.target as HTMLElement;
+    this.tap = t.id === 'c' || !(t.closest('button') || t.closest('.ov') || t.closest('.skill')) ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null; // 29.11.2026 a short tap may open a building
     if (t.closest('button') || t.closest('.ov')) return;
     const sk = t.closest('.skill') as HTMLElement | null;
     if (sk && !sk.hidden) {
@@ -146,6 +154,7 @@ export class Input {
     }
   }
   private up(e: PointerEvent) {
+    { const q = this.tap; if (q && q.id === e.pointerId) { this.tap = null; if (e.type === 'pointerup' && performance.now() - q.t < 350 && Math.hypot(e.clientX - q.x, e.clientY - q.y) < 14) this.pickBld(e.clientX, e.clientY, true); } }
     if (e.pointerType === 'mouse') return;
     this.free.delete(e.pointerId);
     if (this.pinch && (e.pointerId === this.pinch.a || e.pointerId === this.pinch.b)) this.pinch = null;

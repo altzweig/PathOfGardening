@@ -33,6 +33,8 @@ names:
     fert: Dünger          # 27.11.2026 Kompostierer
     yield: Ertrag
     mycel: Myzelle        # 26.11.2026
+    battery: Myzellenbatterie   # 29.11.2026 an der Werkbank herstellen
+    levelUp: Level      # 29.11.2026 Überschrift der Level-Auswahl (A / B)
   upgrades:          # 26.11.2026 Namen der Upgrade-Knoten im Techtree (Schlüssel = Waffe_Upgrade, sonst gilt der Teil nach "_")
     dmg: Schaden
     rng: Reichweite
@@ -267,12 +269,28 @@ xp:
   # 26.11.2026 (Basti) Forschungsspiel: XP nur noch als Myzel-XP aus besiegten Tieren (gelb-lila leuchtende Kugeln), Ernte gibt keine XP mehr.
   orbs: { perKill: 3, boss: 60, magnet: 2.6, speed: 9, life: 40, maxPer: 4 }   # XP je Tier (x enemies.xpScale-Verlauf / xpScale.base, Elite x elite.xpMultiplier), Boss; Kugeln fliegen ab magnet m zum Spieler, liegen life s, max. maxPer Kugeln je Tier
   hpPerLevel: 5            # +5 max. Leben je Level über 1 (alle Spieler, das Level gilt fürs ganze Team)
-  mycelEvery: 3            # alle 3 Level eine Myzelle (siehe mycel:)
+  mycelEvery: 0            # 29.11.2026 (Basti) raus: Level-up gibt keine Myzelle mehr (vorher alle 3 Level eine), stattdessen levelChoice; Myzellenbatterien an der Werkbank (mycel.battery)
 
 mycel:                     # 26.11.2026 (Basti) Myzellen: Batterie für ein Feld, max. 5 je Feld, nicht in Werkbank, Truhe oder Gebäude
   max: 5
   times: [30, 20, 15, 12, 10]   # s, in denen ein reifes Feld mit 1..5 Myzellen sich selbst aberntet (Pflanze für Pflanze, gleichmäßig verteilt; Feld-Upgrades verkürzen das mit)
   flash: 0.5               # s gelber Blitz mit lila Glühen auf der Pflanze, dann ploppt die Frucht heraus
+  # 29.11.2026 (Basti) Myzel als Ressource: die Myzel-Kugeln besiegter Tiere geben XP UND Myzel (Team-Vorrat, oben im HUD).
+  # Felder mit Myzellen verbrauchen es laufend wie Energie (je Myzelle im Feld = je Stufe), auch zwischen den Wellen. Vorrat leer = keine Autoernte.
+  # Myzellenbatterie = eine Myzelle: an der Werkbank herstellen (Techtree oben), kostet beim Start einmal battery.cost Myzel, dann battery.time s hämmern;
+  # danach setzt man sie in ein Feld (+1 Stufe) oder in die Truhe (repariert sie langsam, siehe chest).
+  # Sim-Balancing (tools/balance/mycel-income.ts): Ertrag am Anfang reicht für 1 Feld auf Stufe 1, je 5 Level für 1 Feld mehr.
+  # Bot-Messung 29.11.2026 (12 Läufe): ohne Stufen-Bonus bleibt der Ertrag über alle Level fast gleich (ca. 1 Myzel/s ab Level 3, Level 1-5 im Mittel 0,88/s),
+  # weil die XP-Kurve mit den Wellen mitwächst. Damit je 5 Level ein Feld mehr läuft, zählt das Myzel je XP alle levelStep Level einmal mehr.
+  perXp: 1                 # Myzel je XP einer Kugel (Level 1-5)
+  levelStep: 5             # Level 6-10: x2, 11-15: x3, 16-20: x4 ...
+  drain: 0.85              # Myzel/s je Myzelle in einem Feld (Feld auf Stufe 2 = 1,7/s); knapp unter dem Ertrag von Level 1-5
+  battery: { cost: 60, time: 20 }   # Myzel beim Start der Herstellung, s Arbeit an der Werkbank (1 Spieler)
+
+levelChoice:               # 29.11.2026 (Basti) Level-up: zwei Möglichkeiten zur Auswahl, Inhalte definiert Basti später (noch ohne Wirkung)
+  options:
+    - { key: a, title: "A" }
+    - { key: b, title: "B" }
 
 arena:
   radius: 18               # m, begehbarer Bereich (16.11.2026: 15 -> 18, man kann bis in den Wald hinein laufen)
@@ -334,7 +352,7 @@ mushrooms:
 
 compost:
   work: 1.6                # m vom Mittelpunkt des Kompostierers: hier wird kompostiert (Aktion halten)
-  touch: 0.9               # m: wer so nah kommt, ohne dass ein Dünger gewählt ist, bekommt die Dünger-Auswahl
+  touch: 0.9               # (nicht mehr benutzt: 29.11.2026 Basti, Dünger-Wahl nur noch im Techtree-Fenster)
   times: [10, 15, 20, 23, 25]   # s Arbeit für Stufe 1..5 eines Düngers (1 Spieler), flacht ab
   max: 5                   # Stufen je Dünger
   yield: 0.2               # +20 % Ertrag der Pflanze je Düngerstufe (Chance auf doppelte Ernte, Stufe 5 = immer doppelt)
@@ -1146,9 +1164,13 @@ tutorial:
   rsWork: "Halten zum Hämmern"
   rsShroom: "Halten zum Pflücken"
   rsTree: "Techtree"
+  rsOpen: "Techtree öffnen"     # 29.11.2026 (Basti) Tutorial: Techtree-Fenster öffnen -> Weizendünger wählen -> Pilze sammeln -> kompostieren -> Weizenfeld erforschen
+  rsFert: "Weizendünger"
+  rsCompost: "Halten zum Kompostieren"
+  rsField: "Weizenfeld"
   cards:
     bench: { title: "Werkbank", idea: "Idee wählen", hold: "Halten", get: "Neues Feld + Waffe" }
-    soil: { title: "Pilze & Dünger", pick: "Pflücken", compost: "Kompostierer", fert: "Dünger", tree: "Neue Felder, mehr Ernte" }
+    soil: { title: "Pilze & Dünger", open: "Dünger wählen", pick: "Pflücken", compost: "Kompostierer", fert: "Dünger", tree: "Weizenfeld" }
   genus: { pea: f, wshot: f, wall: f, blue: n, black: p, flour: m, pan: f, sling: f, asp: f, cran: p, cab: f, lemon: m, chili: m, wheat: f, jam: m, cole: f, sour: m, lance: f, cabboom: f, shock: f }
 
 weaponSlots:               # Waffen neben der Harke
@@ -1405,8 +1427,12 @@ research:
   bench:                   # Werkbank: feste Kachel neben der Truhe, nicht bebaubar, fest wie die Truhe
     slot: [0, -1]          # Hexplatz [q, r] (oben links neben der Truhe); das Erbsenfeld liegt rechts (arena.startField)
     radius: 0.75           # m, fester Kreis (Spieler laufen nicht hindurch; Tiere schon)
-    touch: 0.35            # m vom Rand: "läuft gegen die Werkbank" -> Abhol-Popup (fertige Idee) bzw. Auswahl (keine Forschung)
+    touch: 0.35            # m vom Rand: "läuft gegen die Werkbank" -> Abhol-Popup (fertige Idee) (29.11.2026: keine Auswahl mehr)
     work: 1.6              # m vom Mittelpunkt: hier wird gearbeitet (Aktion halten)
+    # 29.11.2026 (Basti) Auswahl nur noch über das Techtree-Fenster (Glühbirne / Taste), gegen die Werkbank laufen öffnet nichts mehr zur Auswahl.
+    # Fertige Ideen werden weiter an der Werkbank abgeholt (Popup "Fertigstellen").
+  startBuildings:          # 29.11.2026 (Basti) erste Technologie = Weizenfeld: der Kompostierer steht von Anfang an (Dünger für Weizen -> Pilze sammeln -> kompostieren)
+    - { type: compost, slot: [-1, 0] }   # Hexplatz [q, r] links neben der Truhe
   segments:                # Segment öffnet, sobald so viele Felder (inkl. Gebäude) / Waffen aus den Segmenten "from" erforscht sind (Startknoten zählen nicht)
     - { id: 1 }
     - { id: 2, needFields: 1, needWeapons: 1, from: [1] }
@@ -1432,7 +1458,8 @@ research:
     - { id: u_pea_dmg, kind: upgrade, ref: pea_dmg, count: 5, tree: pea, segment: 1, row: 0, col: 2, needs: [w_pea] }
     - { id: u_pea_rng, kind: upgrade, ref: pea_rng, count: 5, tree: pea, segment: 1, row: 1, col: 2, needs: [w_pea] }
     - { id: u_pea_cd,  kind: upgrade, ref: pea_cd,  count: 5, tree: pea, segment: 1, row: 2, col: 2, needs: [w_pea] }
-    - { id: b_compost, kind: building, ref: compost, tree: pea, segment: 1, row: 3, col: 1, needs: [f_pea], time: 20 }   # 27.11.2026 Kompostierer: Pilze -> Dünger (öffnet die anderen Bäume)
+    - { id: b_compost, kind: building, ref: compost, tree: pea, segment: 1, row: 3, col: 1, needs: [f_pea], time: 20, start: true }   # 27.11.2026 Kompostierer: Pilze -> Dünger (öffnet die anderen Bäume). 29.11.2026 steht von Anfang an (research.startBuildings)
+    - { id: bat, kind: battery, segment: 1, row: 0, col: 0 }   # 29.11.2026 Myzellenbatterie: oben im Techtree, beliebig oft, Kosten/Zeit in mycel.battery
     # --- Weizen (Basti: Weizenfeld -> Körnerpistole und Mühle, Mühle -> Mehlsäcke und Bäckerei; die Schrotflinte bleibt als dritter Ast) ---
     - { id: f_wheat, kind: field,  ref: wheat, tree: wheat, segment: 1, row: 0, col: 0 }                                # Weizenfeld
     - { id: u_fld_wheat, kind: upgrade, ref: fld_wheat, count: 5, tree: wheat, segment: 1, row: 1, col: 0, needs: [f_wheat] }   # 26.11.2026 Feld-Upgrade: Zykluszeit x0,8 je Stufe

@@ -8,7 +8,7 @@ const store = new Map<string, string>();
 import { Sim } from '../../src/sim/sim';
 import { saveGame, loadGame } from '../../src/save';
 import { MUSHROOMS } from '../../src/config';
-import { fertCost, fertRecipe, fertTarget, nodeAvailable, rNodes, rsFromSnap, treeOpen } from '../../src/sim/research';
+import { fertCost, fertRecipe, fertTarget, nodeAvailable, nodeDone, rNodes, rsFromSnap, treeOpen } from '../../src/sim/research';
 
 let seed = 11; Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const cfg = YAML.parse(fs.readFileSync('Game Design & Balancing/balancing.yaml', 'utf8'));
@@ -40,9 +40,9 @@ S.shrooms.length = 0;
 
 // composter: researched in the first tree, placed, then fertilizer by work
 const nc = rNodes(cfg).find(n => n.ref === 'compost')!;
-ok(!!nc && nc.tree === 'pea' && nodeAvailable(cfg, S.rs, nc.id), 'Kompostierer im Erbsenbaum erforschbar');
+ok(!!nc && nc.tree === 'pea' && nodeDone(cfg, S.rs, nc.id) && S.compostField()?.slot === S.slots.findIndex((s: any) => s.q === cfg.research.startBuildings[0].slot[0] && s.r === cfg.research.startBuildings[0].slot[1]), 'Kompostierer steht von Anfang an (29.11.2026) auf seinem Platz');
 ok(!treeOpen(cfg, S.rs, 'wheat') && !nodeAvailable(cfg, S.rs, 'f_wheat'), 'Weizenbaum gesperrt ohne Dünger');
-S.rs.done.push(nc.id); const slot = S.placeSlots('compost')[0]; S.placeField(slot, 'compost'); const cf = S.fields.find((f: any) => f.type === 'compost');
+const cf = S.fields.find((f: any) => f.type === 'compost');
 ok(!!cf && S.compostField() === cf, 'Kompostierer steht');
 ok(fertTarget(cfg, S.rs) === 'wheat', `ohne Wahl: nächster gesperrter Baum (${fertTarget(cfg, S.rs)})`);
 p.rsLock = 4; hold(cf.x + 1.2, cf.z, 2); ok(S.rs.sw === 0 && !p.compWork, 'ohne Pilze keine Arbeit');
@@ -63,6 +63,7 @@ ok(S.rs.fert.pea === C.max && near(S.doubleChance(pea) - y0, C.yield * C.max, 1e
 ok(!S.chooseSeed(p.id, pi), 'volle Stufe ist nicht mehr wählbar');
 
 // chest (29.11.2026 Basti): no interaction any more; repairs itself slowly only with a Myzellenbatterie inside
+S.enemies.length = 0; S.wavePause = true; S.waveT = 999; // no animals at the chest while it is measured
 const hp = cfg.chest.hp; S.chestHp = hp - 50; p.x = 5; p.z = 5; it(null); for (let i = 0; i < 60; i++) S.update(1 / 30);
 ok(near(S.chestHp, hp - 50, .01), 'ohne Batterie heilt die Truhe nicht von selbst');
 hold(0, 1, 5); ok(near(S.chestHp, hp - 50, .01) && !p.chestWork && S.chestLv === 0, 'keine Arbeit / kein Ausbau an der Truhe');

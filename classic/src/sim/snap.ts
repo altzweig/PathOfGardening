@@ -126,4 +126,7 @@ export interface Snap {
   /** team stock per MUSHROOMS index; fertilizer level per research.trees index; rs[6] = fertilizer in work (tree index), rs[7] its progress;
    *  cv[2] = chest level (Ausbau), cv[3] = progress 0..1 of the next one */
   sm?: number[]; fe?: number[];
+  // ---- 29.11.2026 Myzel as a resource, Myzellenbatterie ----
+  /** team Myzel stock, drain Myzel/s of all fields with Myzellen, 1 = empty (auto harvest rests); rs[8] = battery in work is paid */
+  my?: number; md?: number; mz?: number;
 }

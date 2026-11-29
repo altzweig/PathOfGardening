@@ -42,6 +42,8 @@ for (let i = 0; i < 3; i++) S.cheat(p.id, 'level', 1);
 ok(S.level === 4 && S.maxHp === hp0 + 3 * cfg.xp.hpPerLevel, `Stufe ${S.level}, Leben ${hp0} -> ${S.maxHp}`);
 ok(S.rs.lv === 4, 'Forschungstempo folgt der Stufe');
 S.update(1 / 30);
+ok(S.mycPend === 0 && S.phase === 'play', '29.11.2026: Level-up gibt keine Myzelle mehr');
+S.cheat(p.id, 'mycel.add', 1); S.mycStock = 1000; S.update(1 / 30); // a Myzellenbatterie (see batterie-test.ts), Myzel for the drain
 let sn = S.snapshot();
 ok(sn.ph === 'lvl' && sn.me[p.id].my === 1 && sn.me[p.id].ps.length > 0, `Myzelle: Platzier-Ansicht (${sn.me[p.id].ps?.length} Felder)`);
 S.place(p.id, pea.slot); S.update(1 / 30);
@@ -62,7 +64,7 @@ ok(zaps > 1, `${zaps} Blitze, Früchte ${fruits0} -> ${S.fruits.length}`);
 const xp0 = S.xp, lv0 = S.level; const e = S.spawnEnemy ? null : null; void e;
 S.dropOrbs({ x: 1, z: 1, boss: false, elite: false, type: 'raccoon' }); ok(S.xorbs.length > 0, `${S.xorbs.length} Myzel-XP-Kugeln`);
 p.x = 1; p.z = 1; for (let i = 0; i < 90; i++) S.update(1 / 30);
-ok(S.xorbs.length === 0 && (S.xp > xp0 || S.level > lv0), `Kugeln eingesammelt (XP ${xp0} -> ${S.xp})`);
+ok(S.xorbs.length === 0 && (S.xp > xp0 || S.level > lv0) && S.mycStock > 0, `Kugeln eingesammelt (XP ${xp0} -> ${S.xp}, Myzel ${S.mycStock.toFixed(0)})`);
 
 // chest at 0 = lost
 const S2: any = new Sim(cfg); S2.addPlayer(0, 0); S2.update(.1); S2.hurtChest({ lunge: 0, id: 1 }, 1e9); ok(S2.phase === 'over', 'Truhe zerstört = verloren');

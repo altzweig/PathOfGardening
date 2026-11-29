@@ -35,7 +35,8 @@ export function runBot(cfg: Balancing, o: BotOpts): RunResult {
   const rsPick = () => {
     const ns = rNodes(cfg).filter(n => nodeAvailable(cfg, sim.rs, n.id)), own = new Set(learned().map(w => ammoPool(w) as string));
     const left = rNodes(cfg).filter(n => n.kind !== 'speed' && !nodeAvailable(cfg, sim.rs, n.id) && !sim.rs.done.includes(n.id) && !n.start).length + ns.filter(n => n.kind !== 'speed').length;
-    const sc = (n: typeof ns[number]) => n.kind === 'speed' ? (o.rsSpeed === false ? -1 : left >= 4 && sim.rs.speedLv * 3 < sim.rs.done.length ? 2.5 : -1)
+    const sc = (n: typeof ns[number]) => n.kind === 'battery' ? (process.env.BOT_BAT !== '0' && (sim.rs.bp || (sim.mycStock >= (cfg.mycel?.battery?.cost ?? 0) * +(process.env.BOT_BAT_K ?? 1.5) && (!sim.chestBat || sim.fields.reduce((a: number, f: any) => a + (f.myc ?? 0), 0) + sim.mycPend < 1 + Math.floor((sim.level - 1) / (cfg.mycel?.levelStep || 5))))) ? 2.2 : -1) // 29.11.2026 Myzellenbatterie: one for the chest, then as many field stages as the Myzel income carries (1 + 1 per levelStep levels)
+      : n.kind === 'speed' ? (o.rsSpeed === false ? -1 : left >= 4 && sim.rs.speedLv * 3 < sim.rs.done.length ? 2.5 : -1)
       : n.ref === 'compost' ? (sim.wave >= +(process.env.BOT_SEED ?? 4) - 1 ? 2.8 : .9) // 27.11.2026 Kompostierer: before the next field (no new tree without Dünger)
       : n.kind === 'building' || n.ref === 'sack' || n.ref?.startsWith('sack_') ? -1 // 26.11.2026 the bot does not build mills / lay sacks
       : n.kind === 'upgrade' && n.ref?.startsWith('fld_') ? (own.has(n.ref.slice(4)) || n.ref.slice(4) === 'pea' ? +(process.env.BOT_FLD ?? 1.6) - (n.lv ?? 1) * .05 : .3) // 26.11.2026 Feld-Upgrades of its ammo fields
@@ -111,8 +112,10 @@ export function runBot(cfg: Balancing, o: BotOpts): RunResult {
     if (sim.phase === 'lvl') {
       if (p.mycPlace) { // 26.11.2026 Myzelle: into the ammo field of its best gun with the fewest Myzellen (pea first)
         const own = new Set(learned().map(w => ammoPool(w) as string)), ok = sim.mycSlots();
-        const best = ok.map(i => sim.fieldAt(i)!).sort((a, b) => ((own.has(b.type) ? 10 : 0) + (b.type === 'pea' ? 1 : 0) - (b.myc ?? 0) * 2) - ((own.has(a.type) ? 10 : 0) + (a.type === 'pea' ? 1 : 0) - (a.myc ?? 0) * 2))[0];
-        if (best) { sim.place(p.id, best.slot); res.picks['myc:' + best.type] = (res.picks['myc:' + best.type] || 0) + 1; } else { p.mycPlace = false; p.picked = true; (sim as any).checkAllPicked(); }
+        const best = ok.map(i => sim.fieldAt(i)!).filter(Boolean).sort((a, b) => ((own.has(b.type) ? 10 : 0) + (b.type === 'pea' ? 1 : 0) - (b.myc ?? 0) * 2) - ((own.has(a.type) ? 10 : 0) + (a.type === 'pea' ? 1 : 0) - (a.myc ?? 0) * 2))[0];
+        const cs = sim.chestSlot(), chestFirst = ok.includes(cs) && sim.chestHp < sim.chestMax * .6; // 29.11.2026 battery into a hurt chest
+        if (chestFirst || (!best && ok.includes(cs))) { sim.place(p.id, cs); res.picks['myc:chest'] = (res.picks['myc:chest'] || 0) + 1; }
+        else if (best) { sim.place(p.id, best.slot); res.picks['myc:' + best.type] = (res.picks['myc:' + best.type] || 0) + 1; } else { p.mycPlace = false; p.picked = true; (sim as any).checkAllPicked(); }
         continue;
       }
       if (p.placing) { const i = pickSlot(); if (i >= 0) sim.place(p.id, i); else { p.placing = null; p.picked = true; (sim as any).checkAllPicked(); } }

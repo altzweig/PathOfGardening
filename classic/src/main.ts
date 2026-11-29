@@ -14,6 +14,7 @@ import { mobileControls, pcControls } from './ui/controls';
 import { Act, bind as bindKey, resetKeys } from './input/keys';
 import { Tutorial } from './ui/tutorial';
 import { TechTree, researchBar } from './ui/techtree';
+import { LevelChoice } from './ui/levelchoice';
 import { SettingsPages, TAB_ICONS, Tab, disp, fpsFrame, loadSettings } from './ui/settings';
 import { creditsHtml } from './ui/credits';
 import { startOffline, watchCoop } from './offline';
@@ -49,6 +50,7 @@ class Game {
   bulbs = new Bulbs();
   shop = new WerkstattUI(this.bulbs);
   tree = new TechTree(); // 25.11.2026 Werkbank-Techtree: panel, pickup popup, HUD button
+  lvc = new LevelChoice(); // 29.11.2026 level-up: A / B (no effect yet)
   private frozen = false; // pause / level-up state, for the slow-down + speed-up sounds
   me = 0;
   // co-op (25.11.2026 Koop-Netcode): fixed simulation ticks, snapshots between them drawn interpolated
@@ -77,6 +79,7 @@ class Game {
       else if (e.k === 'merchCome') { play('merchBell'); this.hud.toast(this.view.cfg.names?.merchant ?? '', 'merch'); }
       else if (e.k === 'merchReady') { play('merchBell', .6); play('idea'); }
       else if (e.k === 'mycel' && e.p === this.me) this.input.releaseAll(); // 26.11.2026 Myzelle: straight into the top-down view
+      else if (e.k === 'lvUp' && this.view.snap?.rs && this.view.cfg.levelChoice) this.lvc.push(e.lv); // 29.11.2026 level-up choice A / B
     };
     this.view.onSeed = tree => { // 26.11.2026 seed found at the chest: the new tree's fruit pops up briefly (no text)
       const T = this.view.cfg.research?.trees?.[tree]; if (!T) return;
@@ -86,6 +89,8 @@ class Game {
     };
     this.input.onPause = () => { if (!$('#options').hidden && this.mode === 'idle') { this.closeOptions(); return; } if (this.building) { this.exitBuild(); return; } if (this.shop.open) { this.closeShop(); return; } if (this.myRo() > 0 && $('#pause').hidden && $('#options').hidden) { this.tree.onClose(); return; } this.togglePause(); };
     // 25.11.2026 Werkbank-Techtree: choose / finish / close / open go the same way as pick / buy / place (sim on the host, message from a guest)
+    this.lvc.onOpen = () => { this.input.releaseAll(); sfx('ui.levelup'); };
+    this.lvc.onPick = () => sfx('ui.confirm'); // 29.11.2026 no effect yet (Basti defines A / B later)
     this.tree.onChoose = node => { sfx('ui.confirm'); this.rsAct({ t: 'rsChoose', node }); };
     this.tree.onSeed = tree => { sfx('ui.confirm'); this.rsAct({ t: 'rsSeed', tree }); };
     this.tree.onFinish = () => { initAudio(); sfx('ui.ideaClaim'); this.rsAct({ t: 'rsFinish' }); };
@@ -132,7 +137,7 @@ class Game {
   /** garden behind the menus */
   idle() {
     this.mode = 'idle'; this.sim = new Sim(this.cfg); this.view.reset(); this.view.me = -1; this.view.smooth = false;
-    this.input.enabled = false; show('#hud', false); this.tree.reset();
+    this.input.enabled = false; show('#hud', false); this.tree.reset(); this.lvc.reset();
   }
   private wire() {
     const click = (id: string, f: () => void) => $(id).addEventListener('click', () => { initAudio(); ambient(true); sfx('ui.click'); f(); });
@@ -327,7 +332,7 @@ class Game {
   }
   enterGame() {
     this.exitBuild(); this.startCheats = false;
-    only(null); show('#hud'); this.hud.reset(); this.tree.reset(); this.tut.reset(); this.bulbs.reset(); this.shop.reset(); this.hud.names = (this.view.cfg.names.items ?? {}) as Record<string, string>; this.view.reset(); this.view.me = this.me;
+    only(null); show('#hud'); this.hud.reset(); this.tree.reset(); this.lvc.reset(); this.tut.reset(); this.bulbs.reset(); this.shop.reset(); this.hud.names = (this.view.cfg.names.items ?? {}) as Record<string, string>; this.view.reset(); this.view.me = this.me;
     this.input.enabled = true; this.luShownFor = ''; this.overShown = false; this.syncBuildBtn();
     try { if (this.input.isTouch && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); } catch { /* ignore */ }
     try { (navigator as any).wakeLock?.request('screen').catch(() => {}); } catch { /* ignore */ }
@@ -681,9 +686,10 @@ class Game {
     const frozen = this.mode !== 'idle' && !!s && s.ph !== 'over' && (s.ph === 'lvl' || !$('#pause').hidden || !$('#cheat').hidden || this.building || (this.shop.open && s.ts < 1) || (s.me[this.me]?.ro ?? 0) > 0);
     if (this.mode === 'idle' || s?.ph === 'over') this.frozen = false;
     else if (frozen !== this.frozen) { this.frozen = frozen; sfx(frozen ? 'ui.pauseIn' : 'ui.pauseOut'); }
-    if (s && this.mode !== 'idle') { this.hud.update(s, this.me, null); void researchBar; /* 26.11.2026 the XP orb / bar shows XP and the level again (Werkbank progress: sign at the bench) */ this.tree.update(s, this.me, this.view.cfg); { const menu = !$('#pause').hidden || !$('#cheat').hidden || !$('#options').hidden || this.building || this.shop.open || this.tree.open;
-        this.tut.update(s, this.me, this.view.cfg, s.me[this.me]?.of?.map(o => o.key) ?? null, menu);
-        if (this.sim && this.mode === 'solo') { this.sim.tutPause = this.tut.pause; this.sim.tutHold = this.tut.holdWave; } } this.hud.updateWave(s, this.view.cfg.waves, this.view.cfg.dayNight?.dayWaves ?? 0); this.hud.updateAmmo(s, this.me, dt, this.view.playerScreen(), this.view.cfg.hud.ammo); this.syncPhase(s); this.syncShop(s); this.syncRsWho(s); }
+    if (s && this.mode !== 'idle') { this.hud.update(s, this.me, null); void researchBar; /* 26.11.2026 the XP orb / bar shows XP and the level again (Werkbank progress: sign at the bench) */ this.tree.hint = this.tut.treeHint; this.tree.update(s, this.me, this.view.cfg); { const menu = !$('#pause').hidden || !$('#cheat').hidden || !$('#options').hidden || this.building || this.shop.open || this.tree.open;
+        this.lvc.update(this.view.cfg, !menu && s.ph === 'play' && !this.tut.pause && $('#options').hidden);
+        this.tut.update(s, this.me, this.view.cfg, s.me[this.me]?.of?.map(o => o.key) ?? null, menu || this.lvc.open);
+        if (this.sim && this.mode === 'solo') { this.sim.tutPause = this.tut.pause || this.lvc.open; this.sim.tutHold = this.tut.holdWave; } } this.hud.updateWave(s, this.view.cfg.waves, this.view.cfg.dayNight?.dayWaves ?? 0); this.hud.updateAmmo(s, this.me, dt, this.view.playerScreen(), this.view.cfg.hud.ammo); this.syncPhase(s); this.syncShop(s); this.syncRsWho(s); }
     else { (document.getElementById('ammoPop') as HTMLElement).style.opacity = '0'; this.tut.hide(); }
     if (this.building) this.measureBuildInset();
     this.view.frame(dt);
@@ -712,7 +718,7 @@ class Game {
     if (placing) {
       show('#levelup', false);
       const pk = placing + stack + (myc ? 'm' : '');
-      if (this.placeShown !== pk) { this.placeShown = pk; $('#placeBar').innerHTML = myc ? `<div class="pic myc">${mini('mycel')}</div>` : `<div class="pic">${pic((stack && pr?.pm !== 2 ? 'up_' : 'field_') + placing)}</div>`; }
+      if (this.placeShown !== pk) { this.placeShown = pk; $('#placeBar').innerHTML = myc ? `<div class="pic myc">${mini(this.view.cfg.mycel?.battery ? 'battery' : 'mycel')}</div>` : `<div class="pic">${pic((stack && pr?.pm !== 2 ? 'up_' : 'field_') + placing)}</div>`; }
       return;
     }
     this.placeShown = null;

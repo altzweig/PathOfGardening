@@ -91,7 +91,7 @@ export interface EnemyCfg {
 }
 /** 25.11.2026 Werkbank-Techtree: one node of the tree. kind field: ref = FruitType of the field; weapon: ref = SkillId; speed: Forschungstempo (repeatable).
  *  needs: all of these must be researched (AND); start: researched from the beginning; segment / row / col: layout of the tree (row 0 = top row) */
-export interface ResearchNode { id: string; kind: 'field' | 'building' | 'weapon' | 'upgrade' | 'speed'; /** 26.11.2026 upgrade ref fld_<fruit> = field upgrade (cycle time) */ ref?: string; segment: number; row: number; col: number; needs?: string[]; start?: boolean;
+export interface ResearchNode { id: string; kind: 'field' | 'building' | 'weapon' | 'upgrade' | 'speed' | 'battery'; /** 26.11.2026 upgrade ref fld_<fruit> = field upgrade (cycle time) */ ref?: string; segment: number; row: number; col: number; needs?: string[]; start?: boolean;
   /** 26.11.2026 Einzelbäume: the tree (tab) the node belongs to (research.trees id); upgrade: count = how many in a row (expanded into a chain id.1 .. id.count),
    *  after expanding: lv = place in the chain (1..count), chain = id of the yaml entry */
   tree?: string; count?: number; lv?: number; chain?: string; /** 27.11.2026 own research time in s (instead of research.times of its kind) */ time?: number }
@@ -107,6 +107,7 @@ export interface ResearchCfg {
   /** fruit the animals drop (was: the berry of the nearest shotgun) */ dropFruit?: FruitType;
   /** Werkbank: hex slot [q, r] next to the chest; solid circle radius m; "runs against it" = within touch m of its edge; works (hold the harvest action) within work m of its centre */
   bench: { slot: [number, number]; radius: number; touch: number; work: number };
+  /** 29.11.2026 buildings standing from the start (e.g. the Kompostierer) on a fixed hex slot [q, r] */ startBuildings?: { type: FruitType; slot: [number, number] }[];
   segments: ResearchSegment[]; nodes: ResearchNode[];
   /** 26.11.2026 Einzelbäume: tabs (one tree per fruit) */ trees?: ResearchTree[];
   /** upgrade nodes: cost x upgradeCost x (1 + upgradeGrowth)^(place in chain - 1); a finished upgrade counts as upgradeCount ideas for costGrowth */
@@ -134,7 +135,7 @@ export interface Balancing {
   /** Cheat-Optionen (24.11.2026): ammo a weapon unlocked by cheat starts with */
   cheats?: { ammo?: number };
   names: { /** notification when the merchant comes (24.11.2026) */ merchant?: string; skills: Record<Weapon, string>; plants: Partial<Record<FruitType, string>>; fields: Partial<Record<FruitType, string>>; items?: Partial<Record<FruitType, string>>; tea: string; care: string; hints?: Record<string, string>; effects?: Partial<Record<Weapon, string>>; combos?: Partial<Record<ComboId, string>>; comboFx?: Partial<Record<ComboId, string>>;
-    /** 25.11.2026 Techtree-UI: names in the panel / pickup popup (title, speed, kind labels, button, level) */ research?: Partial<Record<'title' | 'speed' | 'field' | 'weapon' | 'finish' | 'level' | 'hp' | 'building' | 'upgrade' | 'repair' | 'cost' | 'seed' | 'mycel' | 'fert' | 'yield', string>>; /** 27.11.2026 */ mushrooms?: Partial<Record<MushId, string>>; rarities?: Partial<Record<MushRarity, string>>; /** 26.11.2026 upgrade node names (offer key) */ upgrades?: Record<string, string> };
+    /** 25.11.2026 Techtree-UI: names in the panel / pickup popup (title, speed, kind labels, button, level) */ research?: Partial<Record<'title' | 'speed' | 'field' | 'weapon' | 'finish' | 'level' | 'hp' | 'building' | 'upgrade' | 'repair' | 'cost' | 'seed' | 'mycel' | 'fert' | 'yield' | 'battery' | 'levelUp', string>>; /** 27.11.2026 */ mushrooms?: Partial<Record<MushId, string>>; rarities?: Partial<Record<MushRarity, string>>; /** 26.11.2026 upgrade node names (offer key) */ upgrades?: Record<string, string> };
   player: { hp: number; speed: number; respawnBase: number; respawnPerDeath: number; pickupRadius: number; pickupPerTier: number; magnetRadius: number; magnetSpeed: number; /** s to draw the weapon from the back / put it back (24.11.2026) */ drawTime?: number;
     /** 24.11.2026 sprint (Shift) with stamina, energy shield before HP, enemy damage multiplier on players */
     sprint?: { speed: number; duration: number; regen: number; regenDelay: number; exhausted: number }; shield?: { hp: number; regen: number; regenDelay: number }; damageTaken?: number };
@@ -147,7 +148,11 @@ export interface Balancing {
     orbs?: { perKill: number; boss: number; magnet: number; speed: number; life: number; maxPer: number };
     hpPerLevel?: number; mycelEvery?: number };
   /** 26.11.2026 Myzellen: up to max in a crop field; a ripe field harvests itself plant by plant in times[n - 1] s (n = Myzellen), flash s of lightning before each fruit */
-  mycel?: { max: number; times: number[]; flash: number };
+  mycel?: { max: number; times: number[]; flash: number;
+    /** 29.11.2026 Myzellen as a team resource: perXp Myzel per XP of a Myzel orb, drain Myzel/s per Myzelle in a field (stage), battery = cost + research time at the Werkbank */
+    perXp?: number; /** every levelStep team levels perXp counts once more (Lv 1-5 x1, 6-10 x2 ...) */ levelStep?: number; drain?: number; battery?: { cost: number; time: number } };
+  /** 29.11.2026 level-up: choice between two options (effects defined later) */
+  levelChoice?: { options: { key: string; title: string }[] };
   arena: { radius: number; fieldSize: number; fieldSlots: number; startFields: number; /** 23.11.2026: choose one of these start fields (instead of startFields blueberry fields) */ startChoice?: Berry[];
     /** 25.11.2026 research mode: the one start field and its hex slot [q, r] (neighbour of the chest) */ startField?: { type: FruitType; slot: [number, number] } };
   /** Lager-Truhe in the centre (23.11.2026): holds all resources of the players; raccoons steal from it (max thieves on a circle around it) */
@@ -227,8 +232,8 @@ export interface Balancing {
   /** visual parameters (flour cloud / fire carpet shader), no gameplay effect */
   fx?: { flour?: Partial<Record<'layers' | 'height' | 'noiseScale' | 'swirl' | 'density' | 'speckle' | 'speckleSize' | 'color', number>>; fire?: Partial<Record<'edgeWidth' | 'flameHeight' | 'flameSpeed' | 'intensity' | 'burnOut' | 'sparks' | 'haze' | 'hazeHeight', number>> };
   /** step-by-step hints from the start of a game (24.11.2026), see balancing.yaml */
-  tutorial?: { harvest: string; attack: string; switch: string; secondary: string; hp: string; shield: string; xp: string; stamina: string; lvNew: string; lvBuild: string; lvNeighbour: string; lvWeapon: string; /** 26.11.2026 Werkbank-Techtree start (…Touch: phone wording) */ /** 28.11.2026 show don't tell: short words only, Weiter button, two picture cards */ next?: string; rsHold?: string; rsTap?: string; rsTapTouch?: string; rsChoose?: string; rsWork?: string; rsShroom?: string; rsTree?: string;
-    cards?: { bench?: { title?: string; idea?: string; hold?: string; get?: string }; soil?: { title?: string; pick?: string; compost?: string; fert?: string; tree?: string } }; genus?: Record<string, 'm' | 'f' | 'n' | 'p'> };
+  tutorial?: { harvest: string; attack: string; switch: string; secondary: string; hp: string; shield: string; xp: string; stamina: string; lvNew: string; lvBuild: string; lvNeighbour: string; lvWeapon: string; /** 26.11.2026 Werkbank-Techtree start (…Touch: phone wording) */ /** 28.11.2026 show don't tell: short words only, Weiter button, two picture cards */ next?: string; rsHold?: string; rsTap?: string; rsTapTouch?: string; rsChoose?: string; rsWork?: string; rsShroom?: string; rsTree?: string; /** 29.11.2026 */ rsOpen?: string; rsFert?: string; rsCompost?: string; rsField?: string;
+    cards?: { bench?: { title?: string; idea?: string; hold?: string; get?: string }; soil?: { title?: string; pick?: string; compost?: string; fert?: string; tree?: string; open?: string } }; genus?: Record<string, 'm' | 'f' | 'n' | 'p'> };
   /** max weapons; primary / secondary: which group of the 10-slot bar a weapon goes to (24.11.2026) */
   weaponSlots?: { max: number; primary?: SkillId[]; secondary?: SkillId[] };
   /** 23.11.2026: tiles offered as hex fields on every level-up (besides the chosen start field); weights per type */

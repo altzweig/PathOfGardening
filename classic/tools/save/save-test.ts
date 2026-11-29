@@ -59,7 +59,7 @@ store.set('pog-classic.save.c', JSON.stringify(raw));
 const types = xs.fields.filter(f => f.alive).map(f => f.type), learned = Object.keys(xs.players[0].skills).filter(k => (xs.players[0].skills as any)[k].learned);
 L = loadGame('c', cfg)!; ok(!!L && L.sim.rsMode, `alter Stand (v1, Welle ${xs.wave}, Felder ${types}, Waffen ${learned}) als Forschungsspiel geladen`);
 const m = L.sim; ok(m.benchSlot >= 0 && !m.fieldAt(m.benchSlot) && m.slots[m.benchSlot].bench === true, `Werkbank auf Slot ${m.benchSlot} frei`);
-ok(m.fields.length === xs.fields.length, 'keine Felder verloren');
+ok(m.fields.filter((f: any) => f.type !== 'compost').length === xs.fields.filter((f: any) => f.type !== 'compost').length && m.fields.some((f: any) => f.type === 'compost'), 'keine Felder verloren, Kompostierer dazu (29.11.2026 steht von Anfang an)');
 ok(m.rs.done.length > 0 && m.rs.n === m.rs.done.length, `erforscht: ${m.rs.done}`);
 ok(m.players[0].skills.pea.learned && m.players[0].ammo.pea > 0, 'Erbsenpistole bekommen');
 ok(m.rsPend.join() === 'pea', 'Erbsenfeld wartet an der Werkbank');

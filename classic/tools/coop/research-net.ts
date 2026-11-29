@@ -68,23 +68,23 @@ ok(guestSnap!.rs?.[0] === node && guestSnap!.me[GID]?.ro === 0, `Gast sieht gew�
 it = { ...it, fire: 'rake' }; step(NC.simHz * 3); settle();
 ok(gp().bw === 1, `Hammer beim Gast (pl.bw = ${gp().bw})`);
 ok((guestSnap!.rp?.[node] ?? 0) > 0 && Math.abs((guestSnap!.rp![node]) - (hostSnap!.rp![node])) < .05, `Fortschritt beim Gast rp = ${guestSnap!.rp?.[node]} (Host ${hostSnap!.rp?.[node]})`);
-for (let t = 0; t < 200 * NC.simHz && !sim.rs.ready; t++) step();
+for (let t = 0; t < 200 * NC.simHz && !sim.rsPend.length; t++) step();
 it = { ...it, fire: null }; settle();
-ok(guestSnap!.rs?.[1] === 1, 'Idee fertig (rs[1]) beim Gast');
-// walk away and back in: pickup popup (ro 2), pause, rs[5] = guest
-walkTo(bench.x + 3, bench.z, .2); walkTo(bench.x, bench.z, .2); settle();
-ok(guestSnap!.me[GID]?.ro === 2 && guestSnap!.rs?.[5] === GID, `Abhol-Popup beim Gast (m.ro = ${guestSnap!.me[GID]?.ro}, rs[5] = ${guestSnap!.rs?.[5]}) – Mitspieler sieht Glühbirne + Name`);
-ok(sim.rsPause, 'Spiel pausiert');
-sim.finishIdea(GID); settle();
-ok(guestSnap!.ph === 'lvl' && (guestSnap!.me[GID]?.pc ?? -1) >= 0 && (guestSnap!.me[GID]?.ps?.length ?? 0) > 0, `Fertigstellen -> Platzier-Modus beim Gast (ph ${guestSnap!.ph}, pc ${guestSnap!.me[GID]?.pc}, ${guestSnap!.me[GID]?.ps?.length} Plätze)`);
-// connection lost while placing: the field waits at the bench (rsPend), the game goes on
+// 29.11.2026 a researched field finishes on its own: no popup, no pause, it waits for the Bauen button (bq / bp)
+ok(guestSnap!.ph === 'play' && guestSnap!.me[GID]?.ro === 0 && guestSnap!.rs?.[0] === -1 && same(guestSnap!.rd, hostSnap!.rd), `Feld fertig ohne Popup (ph ${guestSnap!.ph}, ro ${guestSnap!.me[GID]?.ro})`);
+ok(guestSnap!.bq?.length === 1 && (guestSnap!.bp?.length ?? 0) > 0 && same(guestSnap!.bp, hostSnap!.bp), `Bauen-Knopf beim Gast: ${guestSnap!.bq} (${guestSnap!.bp?.length} Plätze)`);
+// connection lost: the field stays (it is the team's)
 sim.rsDrop(GID); step(3);
-ok(sim.phase === 'play' && sim.rsPend.length === 1, `Verbindungsabbruch beim Platzieren: Spiel läuft weiter, Feld wartet (rsPend ${sim.rsPend})`);
-walkTo(bench.x + 3, bench.z, .2); walkTo(bench.x, bench.z, .2); settle();
-ok(guestSnap!.ph === 'lvl' && (guestSnap!.me[GID]?.pc ?? -1) >= 0, 'Werkbank anlaufen -> Feld wieder im Platzier-Modus');
-sim.place(GID, guestSnap!.me[GID]!.ps![0]); settle();
-ok(guestSnap!.ph === 'play' && same(guestSnap!.rd, hostSnap!.rd) && guestSnap!.fi.length === hostSnap!.fi.length, `Feld steht (Felder ${guestSnap!.fi.length}), rd gleich, Panel offen (m.ro ${guestSnap!.me[GID]?.ro})`);
-sim.closeResearch(GID); settle();
+ok(sim.phase === 'play' && sim.rsPend.length === 1, `Verbindungsabbruch: Feld wartet weiter (rsPend ${sim.rsPend})`);
+// too far away: refused; walk next to a fitting slot: built (ToHost rsBuild -> sim.buildAt)
+const bs = guestSnap!.bp!.map(i => (sim as any).slots[i]).sort((a: any, b: any) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+const tgt = bs[0], ti = (sim as any).slots.indexOf(tgt);
+walkTo(tgt.x - 7, tgt.z, .3);
+ok(Math.hypot(sim.player(GID)!.x - tgt.x, sim.player(GID)!.z - tgt.z) > 4 && !sim.buildAt(GID, ti), 'zu weit weg: nicht gebaut');
+walkTo(tgt.x + .5, tgt.z, .2); settle();
+const fi1 = sim.fields.length;
+ok(sim.buildAt(GID, ti), 'neben dem Platz: gebaut'); settle();
+ok(guestSnap!.ph === 'play' && !guestSnap!.bq && guestSnap!.fi.length === fi1 + 1 && guestSnap!.fi.length === hostSnap!.fi.length, `Feld steht beim Gast (Felder ${guestSnap!.fi.length}), Knopf weg`);
 // Steinkohle: give the wall, sprint a line
 sim.cheat(GID, 'research.all', 1); settle();
 ok(same(guestSnap!.rd, hostSnap!.rd) && gp().aw !== undefined, `Alles erforscht: rd gleich (${guestSnap!.rd?.filter(Boolean).length} Knoten)`);

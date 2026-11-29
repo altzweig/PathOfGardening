@@ -107,6 +107,7 @@ export interface ResearchCfg {
   /** fruit the animals drop (was: the berry of the nearest shotgun) */ dropFruit?: FruitType;
   /** Werkbank: hex slot [q, r] next to the chest; solid circle radius m; "runs against it" = within touch m of its edge; works (hold the harvest action) within work m of its centre */
   bench: { slot: [number, number]; radius: number; touch: number; work: number };
+  /** 29.11.2026 Bauen: max distance m from the player to the centre of the slot the ghost stands on */ buildReach?: number;
   /** 29.11.2026 buildings standing from the start (e.g. the Kompostierer) on a fixed hex slot [q, r] */ startBuildings?: { type: FruitType; slot: [number, number] }[];
   segments: ResearchSegment[]; nodes: ResearchNode[];
   /** 26.11.2026 Einzelbäume: tabs (one tree per fruit) */ trees?: ResearchTree[];
@@ -135,7 +136,7 @@ export interface Balancing {
   /** Cheat-Optionen (24.11.2026): ammo a weapon unlocked by cheat starts with */
   cheats?: { ammo?: number };
   names: { /** notification when the merchant comes (24.11.2026) */ merchant?: string; skills: Record<Weapon, string>; plants: Partial<Record<FruitType, string>>; fields: Partial<Record<FruitType, string>>; items?: Partial<Record<FruitType, string>>; tea: string; care: string; hints?: Record<string, string>; effects?: Partial<Record<Weapon, string>>; combos?: Partial<Record<ComboId, string>>; comboFx?: Partial<Record<ComboId, string>>;
-    /** 25.11.2026 Techtree-UI: names in the panel / pickup popup (title, speed, kind labels, button, level) */ research?: Partial<Record<'title' | 'speed' | 'field' | 'weapon' | 'finish' | 'level' | 'hp' | 'building' | 'upgrade' | 'repair' | 'cost' | 'seed' | 'mycel' | 'fert' | 'yield' | 'battery' | 'levelUp', string>>; /** 27.11.2026 */ mushrooms?: Partial<Record<MushId, string>>; rarities?: Partial<Record<MushRarity, string>>; /** 26.11.2026 upgrade node names (offer key) */ upgrades?: Record<string, string> };
+    /** 25.11.2026 Techtree-UI: names in the panel / pickup popup (title, speed, kind labels, button, level) */ research?: Partial<Record<'title' | 'speed' | 'field' | 'weapon' | 'finish' | 'level' | 'hp' | 'building' | 'upgrade' | 'repair' | 'cost' | 'seed' | 'mycel' | 'fert' | 'yield' | 'battery' | 'levelUp' | 'prod' | 'build', string>>; /** 27.11.2026 */ mushrooms?: Partial<Record<MushId, string>>; rarities?: Partial<Record<MushRarity, string>>; /** 26.11.2026 upgrade node names (offer key) */ upgrades?: Record<string, string> };
   player: { hp: number; speed: number; respawnBase: number; respawnPerDeath: number; pickupRadius: number; pickupPerTier: number; magnetRadius: number; magnetSpeed: number; /** s to draw the weapon from the back / put it back (24.11.2026) */ drawTime?: number;
     /** 24.11.2026 sprint (Shift) with stamina, energy shield before HP, enemy damage multiplier on players */
     sprint?: { speed: number; duration: number; regen: number; regenDelay: number; exhausted: number }; shield?: { hp: number; regen: number; regenDelay: number }; damageTaken?: number };

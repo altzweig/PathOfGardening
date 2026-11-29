@@ -102,6 +102,8 @@ export interface Snap {
   rp?: number[];
   /** hex slot index of the Werkbank (slotPositions order), -1 none */
   bn?: number;
+  /** 29.11.2026 researched fields / buildings waiting to be built (FRUITS index, first = next), and the slots the first one may go on */
+  bq?: number[]; bp?: number[];
   /** Steinkohle posts: [id, x, z, hp, maxHp], oldest first; posts closer than skills.wall.linkDist are connected (the view draws the links) */
   wl?: number[][];
   /** 26.11.2026 Mehlsäcke stacks: [id, midpoint x, z, angle of the edge line (atan2 dx, dz), hp, maxHp], oldest first; a stack is a field side long */

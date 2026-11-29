@@ -1584,3 +1584,33 @@ body[data-input=touch] #tut.nearBtn.on{transform:translate(0,-50%)}
 @keyframes offDl{50%{transform:translateY(3px)}}
 .mi.offline{opacity:.35;pointer-events:none;text-decoration:line-through}
 #credView .credBuild{font-size:13px;opacity:.7;margin:0 0 10px;letter-spacing:.04em}
+/* 29.11.2026 Techtree / Produktion: two buttons; Bauen: researched field as a ghost, confirm + cancel while walking */
+#prBtn svg{width:24px;height:24px;display:block}
+#prBtn.avail{border-color:#9ad860;box-shadow:0 0 10px 1px #9ad86088}
+body[data-input=touch] #prBtn{width:44px;height:44px}
+#rsTree.prod .rtTabs{display:none}
+#rsTree.prod .rtHead .rtTitle{flex:1}
+#bdWrap{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom,0px));display:flex;gap:12px;align-items:center;pointer-events:none;z-index:5}
+#bdWrap[hidden]{display:none}
+#bdWrap button{pointer-events:auto;position:relative;touch-action:none}
+#bdWrap button[hidden]{display:none}
+.bdBtn{width:68px;height:68px;border-radius:16px;border:2px solid var(--gold);background:radial-gradient(circle at 40% 30%,#3a434c,#12181e 80%);display:grid;place-items:center;cursor:pointer;padding:0;animation:bdPulse 1.1s ease-in-out infinite alternate}
+.bdBtn .bdIc{width:52px;height:52px;display:block}
+.bdBtn .bdIc svg,#bdYes .bdIc svg{width:100%;height:100%;display:block}
+@keyframes bdPulse{from{box-shadow:0 0 0 #ffd86a00}to{box-shadow:0 0 16px 4px #ffd86acc}}
+.bdN{position:absolute;right:-7px;top:-7px;min-width:22px;height:22px;border-radius:11px;background:#e3b964;color:#1a1206;font:800 13px/22px var(--f-body);padding:0 5px}
+#bdWrap .pcBtn{width:72px;height:60px}
+#bdYes{display:flex;gap:2px;align-items:center;justify-content:center}
+#bdYes svg{width:28px;height:28px}
+#bdYes .bdIc{width:30px;height:30px;display:block}
+#bdYes.off{filter:grayscale(1) brightness(.7);box-shadow:0 4px 0 #333}
+#bdYes.deny{animation:bdDeny .3s}
+@keyframes bdDeny{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+body[data-input=touch] #bdWrap{left:auto;right:calc(22px + env(safe-area-inset-right,0px));transform:none;bottom:calc(222px + env(safe-area-inset-bottom,0px))}
+body.rsOpen #bdWrap,body.shopOn #bdWrap{visibility:hidden}
+@media (prefers-reduced-motion:reduce){.bdBtn{animation:none}}
+#prBtn.tutHi,#bdWrap button.tutHi{position:relative;overflow:visible}
+#prBtn.tutHi::after,#bdWrap button.tutHi::after{content:"";position:absolute;inset:-9px;border-radius:14px;border:3px solid #ffd76a;pointer-events:none;animation:tutRing 1.1s ease-out infinite}
+#rsTree.prod .rtTitle,#rsTree.prod .rtHi{display:block}
+#rsTree.prod .rtHi svg{width:24px;height:24px}
+@media (max-height:500px){body[data-input=touch] #bdWrap{right:calc(250px + env(safe-area-inset-right,0px));bottom:calc(34px + env(safe-area-inset-bottom,0px))}}

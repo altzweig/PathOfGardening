@@ -770,3 +770,11 @@ Nach Bastis Referenzbild (dunkler, steiniger Boden, an den Rändern tiefe Risse 
 - **Pause:** `waves.pauseStart` 15 -> 60 s (Händlerpause bleibt Anfahrt + `merchant.stay`).
 - **Wellendauer:** `durationStart` 20 -> 48, `durationPerWave` 1,0 -> 2,4. Mit `countdownAfter` 20 dauert Welle 1 jetzt 68 s, Welle 24 ca. 2 min, Welle 48 ca. 3 min (vorher 40-87 s).
 - **Spawn-Takt bleibt gleich** (`gapStart` 6): längere Wellen bringen mehr Gruppen, also mehr Gegner je Welle (Gegnerzahl nie senken). Getestet (Bot, 40 Läufe, seed 1): nur Pause 60 s -> Median Welle 36 statt 21; Takt mitgestreckt (gleiche Gegnerzahl) -> Median 43 und 22 % Siege, viel zu leicht. Gleicher Takt -> Median 21 wie vorher, ca. doppelt so viele Kills, der Bot levelt schneller (Level 12 statt 7 bei Welle 8), erster Boss um Welle 19.
+
+## Techtree und Produktion getrennt, Felder per Bauen-Knopf (29.11.2026, Basti)
+- **Zwei Knöpfe, zwei Fenster:** Glühbirne (Taste F) = Techtree mit den Frucht-Bäumen. Düngersack (Taste G) = Produktion mit den Dünger-Karten und der Myzellenbatterie. Am Kompostierer geht direkt die Produktion auf. Der alte Dünger-Reiter im Techtree ist weg.
+- **Feld fertig = fertig:** Ist ein Feld oder Gebäude erforscht, wird es ohne Abhol-Popup und ohne Pause freigeschaltet und wartet (`rsPend`, im Snapshot `bq`). Waffen und Upgrades holt man weiter mit dem Popup ab.
+- **Bauen-Knopf (Taste B):** zeigt das Feld. Drücken = Geist auf dem passenden Platz, der dem Spieler am nächsten ist (höchstens `research.buildReach` 3 m bis zur Platzmitte), alle passenden Plätze bekommen einen feinen Rand. Man läuft weiter herum, der Geist wandert mit. Dabei wird der Knopf zu Bestätigen (Haken + Feld) und Abbrechen (X, auch Esc). Kein Platz in Reichweite = Geist rot, Bestätigen grau. Mehrere wartende Felder: Zahl am Knopf, eins nach dem anderen.
+- **Koop:** die wartenden Felder gehören dem Team, jeder kann sie bauen (Nachricht `rsBuild`, der Host prüft Platz und Abstand). Wer die Verbindung verliert, verliert nichts.
+- **Bot:** läuft zum besten Platz und baut (6 Läufe seed 1: Median Welle 19 wie main).
+- **Code:** `src/ui/build.ts` (Knopf + Geist-Ziel), `GameView.setBuildGhost`, `Sim.autoFinish` / `buildAt`, `ui/techtree.ts` (mode tech/prod), Tests `tools/coop/research-net.ts`, `tools/save/save-test.ts`.

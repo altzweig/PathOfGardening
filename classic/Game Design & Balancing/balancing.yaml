@@ -35,6 +35,8 @@ names:
     mycel: Myzelle        # 26.11.2026
     battery: Myzellenbatterie   # 29.11.2026 an der Werkbank herstellen
     levelUp: Level      # 29.11.2026 Überschrift der Level-Auswahl (A / B)
+    prod: Produktion    # 29.11.2026 eigenes Fenster (Dünger + Myzellenbatterie), getrennt vom Techtree
+    build: Bauen        # 29.11.2026 Knopf für ein fertig erforschtes Feld (Geist beim Herumlaufen)
   upgrades:          # 26.11.2026 Namen der Upgrade-Knoten im Techtree (Schlüssel = Waffe_Upgrade, sonst gilt der Teil nach "_")
     dmg: Schaden
     rng: Reichweite
@@ -1395,6 +1397,7 @@ fx:
 #  Kosten der nächsten Idee (s Arbeit mit 1 Spieler) = baseTime x (1 + costGrowth)^erforschte Ideen / (1 + speedPerLevel)^Forschungstempo-Stufe
 # ---------------------------------------------------------------------
 research:
+  buildReach: 3.0          # 29.11.2026 Bauen: das erforschte Feld geht als Geist auf den passenden Platz, dessen Mitte höchstens so viele m vom Spieler weg ist
   baseTime: 15             # s aktive Arbeit für die erste Idee (1 Spieler). 26.11.2026 Bot: 25 -> 15 (Kohlfeld kam erst in Welle ~13, jetzt ~6; Kohlmine Welle 15 -> 10)
   costGrowth: 0.20         # +20 % je erforschter Idee (Startknoten zählen nicht; Upgrades zählen upgradeCount)
   speedPerLevel: 0.25      # Forschungstempo: +25 % Tempo je Stufe (beliebig oft erforschbar)

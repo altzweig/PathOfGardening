@@ -128,6 +128,13 @@ export function runBot(cfg: Balancing, o: BotOpts): RunResult {
     }
     // ---- 25.11.2026 Werkbank: pick up a finished idea, choose the next one ----
     if (rsMode && p.rsUi === 2) { const n = sim.rs.cur; if (sim.finishIdea(p.id)) { res.picks['rs:' + n] = (res.picks['rs:' + n] || 0) + 1; if (n && n !== 'speed') res.rsAt[n] = sim.wave; const R = rNodes(cfg).find(x => x.id === n); if (R?.ref) want.add(R.ref); } else sim.closeResearch(p.id); continue; }
+    // 29.11.2026 Bauen: a researched field waits in rsPend -> the bot walks there (teleport) and builds it on its best slot
+    if (rsMode && sim.rsPend.length && sim.phase === 'play' && p.alive) {
+      const t = sim.rsPend[0], n = rNodes(cfg).find(x => x.ref === t && (x.kind === 'field' || x.kind === 'building'));
+      p.placing = t; (p as any).placeMode = 'any'; const i = pickSlot(); p.placing = null;
+      if (i >= 0) { p.x = slots[i].x; p.z = slots[i].z; if (sim.buildAt(p.id, i)) { if (n) { res.picks['rs:' + n.id] = (res.picks['rs:' + n.id] || 0) + 1; res.rsAt[n.id] = sim.wave; } want.add(t); } } else sim.rsPend.shift();
+      continue;
+    }
     // (26.11.2026: nothing left to choose -> look again in 5 s; before, open + close looped forever without a sim step)
     if (rsMode && !sim.rs.cur && !sim.rs.ready && !p.rsUi && sim.phase === 'play' && sim.time >= rsIdle) sim.openResearch(p.id);
     if (rsMode && p.rsUi === 1) { const n = rsPick(); if (!n || !sim.chooseResearch(p.id, n.id)) { sim.closeResearch(p.id); rsIdle = sim.time + 5; } continue; }

@@ -4,7 +4,7 @@
 // (main.ts: sim call on the host / solo, net message on a guest). No explanation texts: names, icons and values only.
 import { AMMO_OF, Balancing, FruitType, MUSHROOMS, ResearchNode, SkillId, ammoPool } from '../config';
 import type { Snap } from '../sim/snap';
-import { fertAfford, fertCost, fertLv, fertMax, fertMode, fertRecipe, fieldUpOf, isPlaceNode, nodeAvailable, nodeDone, nodeMul, rNodes, rsFromSnap, seedMode, segmentOpen, treeOpen } from '../sim/research';
+import { fertAfford, fertCost, fertLv, fertMax, fertMode, fertRecipe, fieldUpOf, isPlaceNode, isRepeat, nodeAvailable, nodeDone, nodeMul, rNodes, rsFromSnap, seedMode, segmentOpen, treeOpen } from '../sim/research';
 import { fieldArt, fruitIcon, mini, mushIcon, skillIcon } from './icons';
 
 /** 27.11.2026 the fertilizer tab of the panel (Kompostierer) */
@@ -57,12 +57,14 @@ export function upInfo(cfg: Balancing, key: string, lv = 1): { icon: string; txt
 export function nodeName(cfg: Balancing, n: ResearchNode) {
   const N = cfg.names;
   if (n.kind === 'speed') return N.research?.speed ?? 'Forschungstempo';
+  if (n.kind === 'battery') return N.research?.battery ?? 'Myzellenbatterie';
   if (isPlaceNode(n)) return (N.fields as Record<string, string>)[n.ref ?? ''] ?? n.ref ?? n.id;
   if (n.kind === 'upgrade') return upName(cfg, n.ref ?? '');
   return (N.skills as Record<string, string>)[n.ref ?? ''] ?? n.ref ?? n.id;
 }
 export function nodeIcon(n: ResearchNode, cfg?: Balancing) {
   if (n.kind === 'upgrade') return cfg ? upInfo(cfg, n.ref ?? '', n.lv).icon : mini('up');
+  if (n.kind === 'battery') return mini('battery');
   return n.kind === 'speed' ? mini('tempo') : isPlaceNode(n) ? fieldArt(n.ref ?? '') : skillIcon(n.ref ?? '');
 }
 
@@ -84,6 +86,10 @@ export class TechTree {
   onClose: () => void = () => {};
   onOpen: () => void = () => {};
   private root: HTMLElement; private panel: HTMLElement; private scroll: HTMLElement; private canvas: HTMLElement; private pop: HTMLElement; private tabs: HTMLElement; private speed: HTMLButtonElement;
+  /** 29.11.2026 Myzellenbatterie in the header (made at the bench, costs Myzel once) */
+  private bat: HTMLButtonElement;
+  /** 29.11.2026 tutorial: element to light up in the panel ('fert:<tree id>' = fertilizer card, 'node:<node id>', 'bat') */
+  hint: string | null = null; private hintShown = '';
   private btn: HTMLButtonElement;
   private key = ''; private popKey = ''; private ro = 0; private lay: ReturnType<TechTree['layout']> | null = null;
   /** 26.11.2026 Einzelbäume: tree shown (tab), chosen by the player (kept while the panel is open) */
@@ -95,12 +101,16 @@ export class TechTree {
     const hud = $('#hud');
     this.root = document.createElement('div'); this.root.id = 'rsTree'; this.root.hidden = true;
     this.root.innerHTML = `<div class="rtPanel" role="dialog"><div class="rtHead"><i class="rtHi">${mini('bulb')}</i><b class="rtTitle"></b><div class="rtTabs" role="tablist"></div>
-      <button class="rtSpeed"></button>
+      <button class="rtSpeed"></button><button class="rtSpeed rtBat" hidden></button>
       <button class="rtClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button></div>
       <div class="rtScroll"><div class="rtCanvas"></div></div></div>`;
     hud.appendChild(this.root);
     this.panel = this.root.querySelector('.rtPanel')!; this.scroll = this.root.querySelector('.rtScroll')!; this.canvas = this.root.querySelector('.rtCanvas')!;
-    this.tabs = this.root.querySelector('.rtTabs')!; this.speed = this.root.querySelector('.rtSpeed')!;
+    this.tabs = this.root.querySelector('.rtTabs')!; this.speed = this.root.querySelector('.rtSpeed')!; this.bat = this.root.querySelector('.rtBat')!;
+    this.bat.addEventListener('click', () => {
+      if (this.ro !== 1) return; const i = +(this.bat.dataset.i ?? -1);
+      if (i >= 0 && (this.bat.classList.contains('avail') || this.bat.classList.contains('cur'))) { this.bat.classList.add('chosen'); this.onChoose(i); } else this.deny(this.bat);
+    });
     this.pop = document.createElement('div'); this.pop.id = 'rsPop'; this.pop.hidden = true; hud.appendChild(this.pop);
     // HUD button (phone + mouse): opens the panel anywhere; next to the pause button
     this.btn = document.createElement('button'); this.btn.className = 'ibtn'; this.btn.id = 'rsBtn'; this.btn.hidden = true; this.btn.setAttribute('aria-label', 'Techtree');
@@ -166,6 +176,9 @@ export class TechTree {
     });
   }
   get open() { return this.ro > 0; }
+  private lastSnap: Snap | null = null;
+  /** 29.11.2026 the team has the Myzel for a battery (or the one in work is paid already) */
+  private batOk(cfg: Balancing, s: Snap | null) { return !!s && (!!s.rs?.[8] || (s.my ?? 0) >= (cfg.mycel?.battery?.cost ?? 0)); }
   reset() { this.key = ''; this.popKey = ''; this.ro = 0; this.tab = ''; this.tabPicked = false; this.root.hidden = true; this.pop.hidden = true; this.btn.hidden = true; document.body.classList.remove('rsMode', 'rsOpen'); }
 
   private deny(b: HTMLElement) { b.classList.remove('deny'); void b.offsetWidth; b.classList.add('deny'); }
@@ -173,10 +186,10 @@ export class TechTree {
 
   /** the trees (tabs); without research.trees one tree with every node (old yaml) */
   private trees(cfg: Balancing) { const T = cfg.research?.trees; return T?.length ? T : [{ id: '', icon: 'pea', segment: 1 }]; }
-  private inTree(n: ResearchNode, t: string) { return n.kind !== 'speed' && (t === '' || n.tree === t); }
+  private inTree(n: ResearchNode, t: string) { return !isRepeat(n) && (t === '' || n.tree === t); }
   /** tab to show when the panel opens: the tree of the idea in work, else the first open tree with something to choose */
   private pickTab(cfg: Balancing, st: RS) {
-    const T = this.trees(cfg), ns = rNodes(cfg), cur = ns.find(n => n.id === st.cur && n.kind !== 'speed');
+    const T = this.trees(cfg), ns = rNodes(cfg), cur = ns.find(n => n.id === st.cur && !isRepeat(n));
     if (cur) return cur.tree ?? T[0].id;
     if (this.tab && (this.tab === FERT || T.some(t => t.id === this.tab))) return this.tab;
     const av = T.find(t => ns.some(n => this.inTree(n, t.id) && n.kind !== 'upgrade' && nodeAvailable(cfg, st, n.id))) ?? T.find(t => ns.some(n => this.inTree(n, t.id) && nodeAvailable(cfg, st, n.id)));
@@ -185,7 +198,7 @@ export class TechTree {
 
   /** every frame (cheap when nothing changed) */
   update(s: Snap, me: number, cfg: Balancing) {
-    const pr = s.me[me], on = !!s.rs && !!cfg.research;
+    const pr = s.me[me], on = !!s.rs && !!cfg.research; this.lastSnap = s;
     document.body.classList.toggle('rsMode', on);
     if (!on) { if (this.ro || !this.root.hidden) this.reset(); return; }
     const ro = (pr?.ro ?? 0) as number, was = this.ro; this.ro = ro;
@@ -194,7 +207,9 @@ export class TechTree {
     this.btn.hidden = !(ro === 0 && s.ph === 'play' && !!pr && pr.pc < 0);
     this.btn.classList.toggle('ready', st.ready);
     if (ro === 0) { this.root.hidden = true; this.pop.hidden = true; this.finishSent = false; this.tabPicked = false; return; }
-    if (was === 0 && pr?.rf && fertMode(cfg)) { this.tab = FERT; this.tabPicked = true; this.key = ''; this.scroll.scrollLeft = 0; this.scroll.scrollTop = 0; } // 27.11.2026 opened at the Kompostierer
+    const hintTab = this.hint?.startsWith('fert:') && fertMode(cfg) ? FERT : this.hint?.startsWith('node:') ? rNodes(cfg).find(n => n.id === this.hint!.slice(5))?.tree ?? null : null;
+    if (hintTab && !this.tabPicked && this.tab !== hintTab) { this.tab = hintTab; this.tabPicked = true; this.key = ''; this.wantFront = true; this.scroll.scrollLeft = 0; this.scroll.scrollTop = 0; } // 29.11.2026 tutorial: open where it points
+    else if (was === 0 && pr?.rf && fertMode(cfg)) { this.tab = FERT; this.tabPicked = true; this.key = ''; this.scroll.scrollLeft = 0; this.scroll.scrollTop = 0; } // 27.11.2026 opened at the Kompostierer
     else if (was === 0) { this.wantFront = true; this.tab = this.pickTab(cfg, st); this.key = ''; }
     else if (!this.tabPicked) { const t = this.pickTab(cfg, st); if (t !== this.tab) { this.tab = t; this.key = ''; this.wantFront = true; } } // follows the idea in work until the player picks a tab
     this.root.hidden = false;
@@ -202,7 +217,7 @@ export class TechTree {
     // panel structure (rebuilt only when the tree state, the tab or the screen size changes)
     const L = this.layout(cfg);
     (st as any).seedIdx = s.rs?.[6] ?? -1;
-    const key = `${L.key}|${this.tab}|${(s.rd ?? []).join('')}|${st.cur}|${st.ready ? 1 : 0}|${st.speedLv}|${st.n}|${(s.rt ?? []).join(',')}|${s.rs?.[6] ?? -1}|${s.lv}|${(s.sm ?? []).join(',')}|${(s.fe ?? []).join(',')}`;
+    const key = `${L.key}|${this.tab}|${(s.rd ?? []).join('')}|${st.cur}|${st.ready ? 1 : 0}|${st.speedLv}|${st.n}|${(s.rt ?? []).join(',')}|${s.rs?.[6] ?? -1}|${s.lv}|${(s.sm ?? []).join(',')}|${(s.fe ?? []).join(',')}|${s.rs?.[8] ?? 0}|${this.batOk(cfg, s) ? 1 : 0}`;
     if (key !== this.key) { const sl = this.scroll.scrollLeft, sy = this.scroll.scrollTop; this.key = key; this.build(cfg, st, L); this.scroll.scrollLeft = sl; this.scroll.scrollTop = sy; }
     // progress of every node (another player may be hammering while this one looks)
     const ns = rNodes(cfg);
@@ -217,6 +232,10 @@ export class TechTree {
     { const sb = this.canvas.querySelector<HTMLElement>('.rtSeedBtn.on'); if (sb) { const sp = st.seedP; sb.style.setProperty('--p', sp.toFixed(3)); const c = sb.querySelector('.rtCost span'); if (c) c.textContent = tfmt(st.seedCost * (1 - sp)); } }
     { const tb = this.tabs.querySelector<HTMLElement>('.rtTab.cur'); if (tb) { const ci = s.rs![0] ?? -1; tb.style.setProperty('--p', (Math.min(1, s.rp?.[ci] ?? 0)).toFixed(3)); } }
     if (this.wantFront && this.scroll.clientWidth) { this.wantFront = false; this.toFront(cfg, st); }
+    // 29.11.2026 tutorial hint: the element it points at glows
+    { const h = this.hint ?? ''; if (h !== this.hintShown || !this.root.querySelector('.rtHint') !== !h) { this.hintShown = h; this.root.querySelectorAll('.rtHint').forEach(e => e.classList.remove('rtHint'));
+      const el = !h ? null : h === 'bat' ? this.bat : h.startsWith('fert:') ? this.canvas.querySelector<HTMLElement>(`.rtFert[data-tree="${(cfg.research?.trees ?? []).findIndex(t => t.id === h.slice(5))}"]`) : this.canvas.querySelector<HTMLElement>(`.rtNode[data-i="${rNodes(cfg).findIndex(n => n.id === h.slice(5))}"]`);
+      if (el) { el.classList.add('rtHint'); if (this.scroll.contains(el)) { const sc = this.scroll; if (el.offsetTop + el.offsetHeight > sc.scrollTop + sc.clientHeight || el.offsetTop < sc.scrollTop) sc.scrollTop = Math.max(0, el.offsetTop - 20); } } } }
     // pickup popup
     if (ro === 2) {
       const ci = s.rs![0] ?? -1, n = ns[ci];
@@ -269,11 +288,20 @@ export class TechTree {
       this.speed.dataset.p = ''; this.speed.setAttribute('aria-label', nodeName(cfg, sp));
       this.speed.innerHTML = `<i class="rtSpIc">${mini('tempo')}<b class="rtBadge lv">${st.speedLv}</b></i><span class="rtSpTx"><b>${nf(tempo * 100)} %</b>${s0 === 'ready' ? `<span class="rtCost rdy">${mini('bulb')}</span>` : `<span class="rtCost"><small>+${nf(R.speedPerLevel * 100)} %</small><i>${mini('cd')}</i><span>${tfmt(st.cost * (1 - Math.min(1, (st.work[sp.id] ?? 0) / st.cost)))}</span></span>`}</span><i class="rtBar"></i>`;
     } else this.speed.hidden = true;
+    // ---- 29.11.2026 Myzellenbatterie (header): Myzel cost once, then hammer at the bench ----
+    const bt = all.find(n => n.kind === 'battery'), bti = bt ? all.indexOf(bt) : -1;
+    if (bt && cfg.mycel?.battery) {
+      const s0 = this.state(cfg, st, bt), paid = !!st.bp, ok = this.batOk(cfg, this.lastSnap), c = cfg.mycel.battery.cost, left = 1 - Math.min(1, (st.work[bt.id] ?? 0) / (st.cost * nodeMul(cfg, bt, st)));
+      const cls = s0 === 'avail' && !paid && !ok ? 'lock' : s0;
+      this.bat.hidden = false; this.bat.dataset.i = String(bti); this.bat.className = `rtSpeed rtBat rtNode2 ${cls}${paid ? ' paid' : ''}`; this.bat.dataset.p = '';
+      this.bat.setAttribute('aria-label', nodeName(cfg, bt));
+      this.bat.innerHTML = `<i class="rtSpIc">${mini('battery')}</i><span class="rtSpTx"><b>${esc(nodeName(cfg, bt))}</b>${s0 === 'ready' ? `<span class="rtCost rdy">${mini('bulb')}</span>` : `<span class="rtCost"><i>${mini('cd')}</i><span>${tfmt(st.cost * nodeMul(cfg, bt, st) * left)}</span>${paid ? `<i class="rtPaid">${mini('check')}</i>` : `<i>${mini('mycel')}</i><small class="${ok ? '' : 'no'}">${nf(c)}</small>`}</span>`}</span><i class="rtBar"></i>`;
+    } else this.bat.hidden = true;
     // ---- 27.11.2026 fertilizer tab: one card per plant (what it needs, level, yield) ----
     if (this.tab === FERT && FM) {
       const C = this.canvas, cards = (R.trees ?? []).map((t, i) => fertRecipe(cfg, t.id).length ? this.fertCard(cfg, st, i) : '').join('');
       this.panel.style.setProperty('--cw', (L.small ? 0 : 780) + 'px');
-      C.style.width = '100%'; C.style.height = 'auto'; C.innerHTML = `<div class="rtFertGrid">${cards}</div>`; this.nodeEls = sp ? [this.speed] : [];
+      C.style.width = '100%'; C.style.height = 'auto'; C.innerHTML = `<div class="rtFertGrid">${cards}</div>`; this.nodeEls = [...(sp ? [this.speed] : []), ...(bt ? [this.bat] : [])];
       return;
     }
     // ---- the tree of the selected tab ----
@@ -357,7 +385,7 @@ export class TechTree {
       }
     }
     C.innerHTML = html;
-    this.nodeEls = [...C.querySelectorAll<HTMLElement>('.rtNode'), ...(sp ? [this.speed] : [])];
+    this.nodeEls = [...C.querySelectorAll<HTMLElement>('.rtNode'), ...(sp ? [this.speed] : []), ...(bt ? [this.bat] : [])];
   }
   /** 27.11.2026 one fertilizer: plant, level pips, yield per level, the mushrooms one level takes (have / need), time. on = in work at the Kompostierer */
   private fertCard(cfg: Balancing, st: RS, ti: number) {
@@ -391,6 +419,9 @@ export class TechTree {
       const k = 1 + cfg.research!.speedPerLevel, a = Math.pow(k, st.speedLv), b = a * k;
       kind = NR.speed ?? '';
       stats = [chip(mini('tempo'), `+${nf(cfg.research!.speedPerLevel * 100)} %`), chip(mini('cd'), `${nf(a * 100)} % → <em>${nf(b * 100)} %</em>`), chip(`<b class="rpLv">${st.speedLv + 1}</b>`, `${NR.level ?? ''} ${st.speedLv} → <em>${st.speedLv + 1}</em>`)];
+    } else if (n.kind === 'battery') { // 29.11.2026 Myzellenbatterie: into a field (+1 stage) or the chest
+      kind = NR.mycel ?? ''; kcls = 'field';
+      stats = [chip(mini('mycel'), `+1`, NR.mycel), chip(mini('chest'), mini('repair'), NR.repair)];
     } else if (n.kind === 'building') { // 26.11.2026 Mühle / Bäckerei: what goes in, what comes out, how long
       const B = (cfg.buildings as any)[n.ref ?? ''] ?? {};
       kind = NR.building ?? ''; kcls = 'field';

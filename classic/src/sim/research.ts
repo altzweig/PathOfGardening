@@ -11,8 +11,12 @@ export interface RState { cur: string | null; work: Record<string, number>; done
   /** 26.11.2026 Samen-Suche: trees found (start tree not listed), tree chosen for the search (null = next locked one), s of work done on it, character level (research speed) */
   trees: string[]; seed: string | null; sw: number; lv: number;
   /** 27.11.2026 Dünger: level per tree id (level 1 opens the tree, every level raises the yield of its plant); seed = fertilizer chosen at the composter, sw = s of work on it */
-  fert: Record<string, number> }
-export const newRState = (): RState => ({ cur: null, work: {}, done: [], speedLv: 0, ready: false, n: 0, trees: [], seed: null, sw: 0, lv: 1, fert: {} });
+  fert: Record<string, number>;
+  /** 29.11.2026 Myzellenbatterie: its Myzel cost (mycel.battery.cost) is paid for the one in work */
+  bp?: boolean }
+export const newRState = (): RState => ({ cur: null, work: {}, done: [], speedLv: 0, ready: false, n: 0, trees: [], seed: null, sw: 0, lv: 1, fert: {}, bp: false });
+/** 29.11.2026 nodes that are never "done" and can be researched again and again (Forschungstempo, Myzellenbatterie) */
+export const isRepeat = (n: ResearchNode | null | undefined) => !!n && (n.kind === 'speed' || n.kind === 'battery');
 
 /** the yaml nodes with every upgrade chain expanded (cached per config object) */
 const EXP = new WeakMap<object, ResearchNode[]>();
@@ -63,7 +67,7 @@ export function applyResearchCfg(cfg: Balancing) {
 
 /** researched: start node or finished (Forschungstempo is never "done", it can always be researched again) */
 export function nodeDone(cfg: Balancing, st: RState, id: string) {
-  const n = rNode(cfg, id); if (!n || n.kind === 'speed') return false;
+  const n = rNode(cfg, id); if (!n || isRepeat(n)) return false;
   return !!n.start || isDone(cfg, st, id);
 }
 /** segment open: its rule (research.segments) is met by researched non-start nodes of the segments in `from` */
@@ -115,7 +119,8 @@ export function seedCost(cfg: Balancing, st: RState) { const S = cfg.research?.s
 /** can be chosen now: not researched yet (Forschungstempo: always), its tree / segment is open and every node in needs is researched */
 export function nodeAvailable(cfg: Balancing, st: RState, id: string) {
   const n = rNode(cfg, id); if (!n) return false;
-  if (n.kind !== 'speed' && nodeDone(cfg, st, id)) return false;
+  if (!isRepeat(n) && nodeDone(cfg, st, id)) return false;
+  if (n.kind === 'battery' && !cfg.mycel?.battery) return false;
   if ((seedMode(cfg) || fertMode(cfg)) && n.tree ? !treeOpen(cfg, st, n.tree) : !segmentOpen(cfg, st, n.segment)) return false;
   return (n.needs ?? []).every(k => nodeDone(cfg, st, k));
 }
@@ -133,6 +138,7 @@ export const fieldUpOf = (n: ResearchNode | null | undefined) => n && n.kind ===
  *  of that weapon already researched, field upgrades + fieldUpStep per level of the field); old flow: 1 for fields etc., upgrades cheaper */
 export function nodeMul(cfg: Balancing, n: ResearchNode | null | undefined, st?: RState) {
   const R = cfg.research!, T = R?.times;
+  if (n?.kind === 'battery') return n.time ?? cfg.mycel?.battery?.time ?? 20; // 29.11.2026 Myzellenbatterie
   if (T && n) {
     if (n.time && n.kind !== 'upgrade') return n.time;
     if (n.kind === 'weapon') return T.weapon;
@@ -158,16 +164,16 @@ export const nodeProgress = (cfg: Balancing, st: RState, id: string, players = 1
 /** what a finished node adds to the cost exponent (upgrades less, Forschungstempo per speedCounts) */
 export function nodeCount(cfg: Balancing, n: ResearchNode) {
   const R = cfg.research!;
-  return n.kind === 'upgrade' ? R.upgradeCount ?? 1 : n.kind === 'speed' ? (R.speedCounts !== false ? 1 : 0) : 1;
+  return n.kind === 'upgrade' ? R.upgradeCount ?? 1 : n.kind === 'speed' ? (R.speedCounts !== false ? 1 : 0) : n.kind === 'battery' ? 0 : 1;
 }
 
 /** UI side (25.11.2026): the research state as far as the snapshot carries it (work rebuilt from the progress fractions); cost = base cost */
 export function rsFromSnap(cfg: Balancing, s: Snap): RState & { popup: number; cost: number; seedP: number; seedCost: number; /** 27.11.2026 fertilizer in work (tree id), mushroom stock */ fertT: string | null; stock: number[] } {
   const ns = rNodes(cfg), rs = s.rs ?? [-1, 0, 0, 0, 1, -1], cost = rs[4] || 1, T = cfg.research?.trees ?? [];
   const work: Record<string, number> = {}, done: string[] = [];
-  ns.forEach((n, i) => { if (s.rd?.[i] && !n.start && n.kind !== 'speed') done.push(n.id); });
+  ns.forEach((n, i) => { if (s.rd?.[i] && !n.start && !isRepeat(n)) done.push(n.id); });
   const trees = (s.rt ?? []).map(i => T[i]?.id).filter((x): x is string => !!x);
-  const st: RState = { cur: rs[0] >= 0 ? ns[rs[0]]?.id ?? null : null, work, done, speedLv: rs[2] ?? 0, ready: !!rs[1], n: rs[3] ?? 0, trees, seed: (rs[6] ?? -1) >= 0 ? T[rs[6]]?.id ?? null : null, sw: 0, lv: s.lv ?? 1, fert: Object.fromEntries(T.map((t, i) => [t.id, s.fe?.[i] ?? 0])) };
+  const st: RState = { cur: rs[0] >= 0 ? ns[rs[0]]?.id ?? null : null, work, done, speedLv: rs[2] ?? 0, ready: !!rs[1], n: rs[3] ?? 0, trees, seed: (rs[6] ?? -1) >= 0 ? T[rs[6]]?.id ?? null : null, sw: 0, lv: s.lv ?? 1, fert: Object.fromEntries(T.map((t, i) => [t.id, s.fe?.[i] ?? 0])), bp: !!rs[8] };
   ns.forEach((n, i) => { const p = s.rp?.[i] ?? 0; if (p > 0) work[n.id] = p * cost * nodeMul(cfg, n, st); });
   const sc = fertMode(cfg) && st.seed ? fertCost(cfg, st, st.seed) : seedCost(cfg, st), sp = rs[7] ?? 0; st.sw = sp * sc;
   return { ...st, popup: rs[5] ?? -1, cost, seedP: sp, seedCost: sc, fertT: st.seed, stock: s.sm ?? [] };

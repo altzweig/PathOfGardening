@@ -10,6 +10,8 @@ import type { Snap } from '../sim/snap';
 import type { Input } from '../input/input';
 import { keyLabel, keys as KB, SLOT_ACTS } from '../input/keys';
 import { bulb, fieldArt, fruitIcon, mini, mushIcon, skillIcon } from './icons';
+import { fertAfford, fertRecipe, rIndex } from '../sim/research';
+import { MUSHROOMS } from '../config';
 
 const ART: Record<string, [string, string]> = { m: ['zum', 'den'], f: ['zur', 'die'], n: ['zum', 'das'], p: ['zu den', 'die'] };
 const LS = 'pog-classic.tutorial';
@@ -18,8 +20,11 @@ export function tutorialOn() { return ON; }
 export function setTutorialOn(on: boolean) { ON = on; try { localStorage.setItem(LS, on ? '1' : '0'); } catch { /* no storage */ } }
 
 type Where = 'hp' | 'xp' | 'mid' | 'top';
-type RStep = 'field' | 'harvest' | 'shoot' | 'benchCard' | 'bench' | 'choose' | 'work' | 'pickup' | 'soilCard' | 'shroom' | 'tree' | 'done';
-const RORDER: RStep[] = ['field', 'harvest', 'shoot', 'benchCard', 'bench', 'choose', 'work', 'pickup', 'soilCard', 'shroom', 'tree', 'done'];
+// 29.11.2026 (Basti) the first technology is the Weizenfeld, chosen in the techtree panel only: Weizendünger -> mushrooms -> Kompostierer -> Weizenfeld
+type RStep = 'field' | 'harvest' | 'shoot' | 'soilCard' | 'open' | 'fert' | 'shroom' | 'compost' | 'benchCard' | 'open2' | 'node' | 'work' | 'pickup' | 'done';
+const RORDER: RStep[] = ['field', 'harvest', 'shoot', 'soilCard', 'open', 'fert', 'shroom', 'compost', 'benchCard', 'open2', 'node', 'work', 'pickup', 'done'];
+/** the tree whose fertilizer the tutorial makes first, the field it researches then */
+const T_TREE = 'wheat', T_NODE = 'f_wheat';
 /** what the tutorial shows besides the text: at = arrow onto this world point (high: above a building, foe: red), walk = where to walk, hi = highlighted HUD part */
 interface Vis { at?: { x: number; z: number } | null; high?: boolean; foe?: boolean; walk?: { x: number; z: number } | null; hi?: 'harvest' | 'shoot' | 'bulb' | null }
 const esc = (x: string) => x.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
@@ -78,6 +83,8 @@ export class Tutorial {
     if (this.active && !ON) this.stop(); // switched off in the pause menu
     const rsm = !!s.rs && !!cfg.research, touch = this.input.isTouch;
     this.meId = me; this.holdWave = this.active && rsm && (this.rs === 'field' || this.rs === 'harvest') && !this.cards.length;
+    this.treeHint = null;
+    if (this.active && rsm && pr && T) this.rsPanel(pr, cfg); // 29.11.2026 steps inside the techtree panel (the tutorial itself is hidden there)
     if (!this.active || !T || !pr || (touch && !rsm) || menu || s.ph === 'over') { this.vis(null); this.render(null, ''); return; }
     const u = this.input.used, b = this.base, ps = s.pl.find(p => p.id === me) as any;
     if (rsm) { this.updateResearch(s, pr, ps, cfg, touch); return; }
@@ -141,6 +148,16 @@ export class Tutorial {
   //  shoot: the same with the pea pistol (touch button / left click), arrow on the nearest animal
   //  benchCard: card Werkbank (idea -> hold -> new field + weapon) -> bench (arrow) -> choose (bulb) -> work (hold) -> pickup (arrow)
   //  soilCard: card mushrooms -> Kompostierer -> Dünger -> new tree, + yield -> shroom (arrow on the nearest wild mushroom, if one is up) -> tree (bulb button)
+  /** 29.11.2026 what the techtree panel lights up for the tutorial (TechTree.hint) */
+  treeHint: string | null = null;
+  /** panel open during 'open' / 'open2': on to the step inside the panel; light up the Weizendünger / the Weizenfeld */
+  private rsPanel(pr: any, cfg: Balancing) {
+    const ro = pr.ro ?? 0;
+    if (ro === 1 && this.rs === 'open') this.go('fert');
+    if (ro === 1 && this.rs === 'open2') this.go('node');
+    if (ro === 1 && this.rs === 'fert') this.treeHint = cfg.compost ? 'fert:' + T_TREE : null;
+    if (ro === 1 && this.rs === 'node') this.treeHint = 'node:' + T_NODE;
+  }
   private rs: RStep = 'field';
   private rsAm = -1; private rsDone0 = -1; private rsT0 = 0; private rsSm = -1;
   /** solo: the countdown to wave 1 waits while the player walks to the field and harvests */
@@ -160,10 +177,9 @@ export class Tutorial {
     const pi = SKILLS.indexOf('pea'), am = pr.am?.[pi] ?? 0, cost = pr.co?.[pi] ?? 3, rs = s.rs!, ro = pr.ro ?? 0, nd = (s.rd ?? []).reduce((a: number, x: number) => a + x, 0);
     if (this.rsDone0 < 0) { this.rsDone0 = nd; this.rsT0 = performance.now(); }
     if (this.rsAm < 0) this.rsAm = am;
-    const ideaDone = nd > this.rsDone0, el = (performance.now() - this.rsT0) / 1000;
+    const el = (performance.now() - this.rsT0) / 1000;
     const pea = s.fi.find(f => FRUITS[f[1]] === 'pea'), fXZ = pea ? this.view.slotXZ(pea[0]) : null, bXZ = s.bn !== undefined && s.bn >= 0 ? this.view.slotXZ(s.bn) : null;
     const H = cfg.arena.fieldSize / 2, near = (p: { x: number; z: number } | null, r: number) => !!p && Math.hypot(ps.x - p.x, ps.z - p.z) < r;
-    if (ideaDone && RORDER.indexOf(this.rs) < RORDER.indexOf('soilCard')) this.go('soilCard');
     this.holdWave = this.rs === 'field' || this.rs === 'harvest';
     // --- the steps ---
     if (this.rs === 'field') {
@@ -175,7 +191,7 @@ export class Tutorial {
       else { this.rsAm = Math.min(this.rsAm, am); const far = !near(fXZ, H + 1.6); return this.show({ at: fXZ, walk: far ? fXZ : null, hi: far ? null : 'harvest' }, far ? '' : this.holdTxt(tx('rsHold'), touch)); }
     }
     if (this.rs === 'shoot') {
-      if (am < this.rsAm - cost + .5) this.go('benchCard');
+      if (am < this.rsAm - cost + .5) this.go('soilCard');
       else {
         this.rsAm = Math.max(this.rsAm, am);
         if (am < cost) return this.show({ at: fXZ, walk: near(fXZ, H + 1.6) ? null : fXZ, hi: 'harvest' }, this.holdTxt(tx('rsHold'), touch));
@@ -184,33 +200,38 @@ export class Tutorial {
         return this.show({ at: en, foe: true, hi: 'shoot' }, touch ? `<b>${tx('rsTap')}</b>` : `<i class="tutMouse">${MOUSE}</i><b>${tx('rsTap')}</b>`);
       }
     }
-    if (this.rs === 'benchCard') { this.cards.push({ html: this.benchCard(cfg, touch), where: 'mid' }); this.go('bench'); this.vis(null); return; }
-    if (this.rs === 'bench') {
-      if (ro > 0 || rs[0] >= 0) this.go('choose');
-      else return this.show({ at: bXZ, walk: near(bXZ, 2.6) ? null : bXZ, high: true }, '');
+    // 29.11.2026 Weizendünger -> mushrooms -> Kompostierer -> Weizenfeld (choosing only in the techtree panel)
+    const TR = cfg.research?.trees ?? [], wi = TR.findIndex(t => t.id === T_TREE), fertOk = wi >= 0 && (s.fe?.[wi] ?? 0) >= 1, ni = rIndex(cfg, T_NODE), fieldDone = ni >= 0 && !!s.rd?.[ni];
+    if (fieldDone && this.rs !== 'done') this.go('done');
+    else if ((fertOk || !cfg.compost) && RORDER.indexOf(this.rs) >= RORDER.indexOf('soilCard') && RORDER.indexOf(this.rs) < RORDER.indexOf('benchCard')) this.go('benchCard');
+    if (this.rs === 'soilCard') { this.cards.push({ html: this.soilCard(cfg, touch), where: 'mid' }); this.go('open'); this.vis(null); return; }
+    if (this.rs === 'open' || this.rs === 'open2') return this.show({ hi: ro ? null : 'bulb' }, ro ? '' : `<i class="tutIco">${bulb()}</i><b>${tx('rsOpen')}</b>`);
+    if (this.rs === 'fert') this.go('shroom'); // the panel was closed again (Weizendünger chosen, or it is the next one anyway)
+    if (this.rs === 'shroom') {
+      const stock = s.sm ?? [];
+      if (fertAfford(cfg, stock, T_TREE)) this.go('compost');
+      else {
+        const need = new Set(fertRecipe(cfg, T_TREE).filter(([i, n]) => (stock[i] ?? 0) < n).map(([i]) => i));
+        let m: { x: number; z: number } | null = null, bd = 1e9;
+        for (const r of s.sh ?? []) { if (r[5] === 1 || (need.size && !need.has(r[1]))) continue; const d = Math.hypot(r[2] - ps.x, r[3] - ps.z); if (d < bd) { bd = d; m = { x: r[2], z: r[3] }; } }
+        const ic = [...need].map(i => `<i class="tutIco">${mushIcon(MUSHROOMS[i])}</i>`).join('');
+        if (!m) return this.show({}, ic);
+        const far = bd > (cfg.mushrooms?.reach ?? 1.8); return this.show({ at: m, walk: far ? m : null, hi: far ? null : 'harvest' }, far ? ic : this.holdTxt(tx('rsShroom'), touch));
+      }
     }
-    if (this.rs === 'choose') {
-      if (rs[0] >= 0) this.go('work');
-      else return this.show({ hi: ro ? null : 'bulb' }, ro ? '' : `<i class="tutIco">${bulb()}</i><b>${tx('rsChoose')}</b>`);
+    if (this.rs === 'compost') {
+      const cf = s.fi.find(f => FRUITS[f[1]] === 'compost'), cXZ = cf ? this.view.slotXZ(cf[0]) : null;
+      if (!fertAfford(cfg, s.sm ?? [], T_TREE) && !fertOk) this.go('shroom');
+      else { const far = !near(cXZ, (cfg.compost?.work ?? 1.6) - .1); return this.show({ at: cXZ, walk: far ? cXZ : null, high: true, hi: far || ps.bw ? null : 'harvest' }, far || ps.bw ? '' : this.holdTxt(tx('rsCompost'), touch)); }
     }
+    if (this.rs === 'benchCard') { this.cards.push({ html: this.benchCard(cfg, touch), where: 'mid' }); this.go('open2'); this.vis(null); return; }
+    if (this.rs === 'node') { if (rs[0] === ni) this.go('work'); else this.go('open2'); return this.show({}, ''); } // panel closed: chosen, or open it again
     if (this.rs === 'work') {
-      if (rs[1]) this.go('pickup');
+      if (rs[0] !== ni && !rs[1]) this.go('open2');
+      else if (rs[1]) this.go('pickup');
       else { const far = !near(bXZ, 2.6); return this.show({ at: bXZ, walk: far ? bXZ : null, high: true, hi: far || ps.bw ? null : 'harvest' }, far || ps.bw ? '' : this.holdTxt(tx('rsWork'), touch)); }
     }
     if (this.rs === 'pickup') return this.show({ at: ro === 2 || rs[0] < 0 ? null : bXZ, walk: ro === 2 || near(bXZ, 2.6) ? null : bXZ, high: true }, '');
-    if (this.rs === 'soilCard') { this.cards.push({ html: this.soilCard(cfg, touch), where: 'mid' }); this.go('shroom'); this.vis(null); return; }
-    if (this.rs === 'shroom') {
-      const tot = (s.sm ?? []).reduce((a, x) => a + x, 0);
-      if (this.rsSm < 0) this.rsSm = tot;
-      let m: { x: number; z: number } | null = null, bd = 1e9;
-      for (const r of s.sh ?? []) { if (r[5] === 1) continue; const d = Math.hypot(r[2] - ps.x, r[3] - ps.z); if (d < bd) { bd = d; m = { x: r[2], z: r[3] }; } }
-      if (tot > this.rsSm || !m) this.go('tree');
-      else { const far = bd > (cfg.mushrooms?.reach ?? 1.8); return this.show({ at: m, walk: far ? m : null, hi: far ? null : 'harvest' }, far ? '' : this.holdTxt(tx('rsShroom'), touch)); }
-    }
-    if (this.rs === 'tree') {
-      if (ro > 0 || el > 8) this.go('done');
-      else return this.show({ hi: 'bulb' }, `<i class="tutIco">${bulb()}</i><b>${tx('rsTree')}</b>`);
-    }
     this.vis(null); this.swDone = true; this.step = 'done';
     this.prompt(''); this.checkEnd();
   }
@@ -225,9 +246,9 @@ export class Tutorial {
   private soilCard(cfg: Balancing, touch: boolean) {
     const C = (cfg.tutorial as any)?.cards?.soil ?? {}, hold = touch ? `<i class="tutBtnG">${skillIcon('rake')}</i>` : `<kbd class="tutHoldK">${esc(keyLabel(KB.harvest))}</kbd>`;
     return `<div class="tutT">${esc(C.title ?? 'Pilze & Dünger')}</div><div class="tutFlow">` +
-      step(`<span class="tutPair"><i>${mushIcon('champ')}</i><i>${mushIcon('stein')}</i><i>${mushIcon('pfiff')}</i></span>`, '') + ARR + step(hold, C.pick) + ARR +
-      step(`<i>${fruitIcon('compost')}</i>`, C.compost) + ARR + step(`<i>${mini('fert')}</i>`, C.fert) + ARR +
-      step(`<span class="tutPair"><i>${fieldArt('cab')}</i><i>${fieldArt('chili')}</i></span>`, C.tree) + '</div>';
+      step(`<i>${bulb()}</i>`, C.open) + ARR + step(`<span class="tutPair"><i>${mini('fert')}</i><i>${fruitIcon(T_TREE)}</i></span>`, C.fert) + ARR +
+      step(`<span class="tutPair"><i>${mushIcon('champ')}</i><i>${mushIcon('stein')}</i></span>`, C.pick) + ARR + step(`<span class="tutPair"><i>${fruitIcon('compost')}</i>${hold}</span>`, C.compost) + ARR +
+      step(`<i>${fieldArt(T_TREE)}</i>`, C.tree) + '</div>';
   }
   // ---- overlays: arrow on a world point, arrow at the player towards where to walk, move stick / W A S D demo, highlighted HUD part ----
   private show(o: Vis, html: string) { this.vis(o); this.prompt(html); }

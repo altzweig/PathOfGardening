@@ -130,6 +130,7 @@ export function loadGame(id: string, cfg: Balancing): { sim: Sim; look: Look | n
     (sim as any).wallDirty = true; (sim as any).wallGrid = new Map(); (sim as any).wallLinks = new Map(); // 26.11.2026 rebuilt from walls
     if (raw.v === 1 && !('rs' in data) && sim.rsMode) migrateV1(sim, cfg);
     if (sim.rsMode) { migrateV2(sim, cfg, data); migrateV3(sim, cfg, data); }
+    if (sim.rsMode) sim.startBuildings(); // 29.11.2026 the Kompostierer stands from the start: older saves without one get it
     // 26.11.2026 no research UI open after loading (the UI starts closed); a field that was being placed waits at the bench
     for (const p of sim.players) { sim.rsDrop(p.id); p.rsLock = 0; }
     return { sim, look: raw.look ?? null, info: raw.info, coop: Array.isArray(raw.coop) ? raw.coop : undefined };

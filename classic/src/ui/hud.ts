@@ -140,14 +140,22 @@ export class Hud {
     for (const k of SKILLS) { const t = AMMO_OF[k]; if (t && (pr.sl || []).includes(SKILLS.indexOf(k))) have.push(t); } // Mehlsack / Spiegeleischleuder / Eierschleuder: their goods are ammo now
     (pr.iv || []).forEach((n, i) => { if (n > 0) have.push(FRUITS[i]); });
     const shr = (s.sm ?? []).map((n, i) => n > 0 ? i : -1).filter(i => i >= 0); // 27.11.2026 the team's wild mushrooms: icon + count, two columns
-    const key = [...new Set(have)].join(',') + '|' + shr.join(',');
+    const myc = s.my !== undefined; // 29.11.2026 Myzel (team resource, fields with Myzellen drain it)
+    const key = [...new Set(have)].join(',') + '|' + shr.join(',') + (myc ? '|my' : '');
     if (key !== this.resKey) {
-      this.resKey = key; $('#res').innerHTML = [...new Set(have)].map(t => `<div class="ri${(SKILLS as string[]).includes(t) ? '' : ' bag'}"><span data-r="${t}">0</span>${fruitIcon(t)}<b>${this.names[t] ?? ''}</b></div>`).join('')
+      this.resKey = key; $('#res').innerHTML = (myc ? `<div class="ri myz"><small data-md></small><span data-my>0</span>${mini('mycel')}</div>` : '') + [...new Set(have)].map(t => `<div class="ri${(SKILLS as string[]).includes(t) ? '' : ' bag'}"><span data-r="${t}">0</span>${fruitIcon(t)}<b>${this.names[t] ?? ''}</b></div>`).join('')
         + (shr.length ? `<div class="shr">${shr.map(i => `<div class="ri"><span data-m="${i}">0</span>${mushIcon(MUSHROOMS[i])}</div>`).join('')}</div>` : '');
       for (const k in this.cache) if (k.startsWith('r_') || k.startsWith('m_')) delete this.cache[k];
     }
     document.querySelectorAll<HTMLElement>('#res [data-r]').forEach(el => { const r = SKILLS.find(k => AMMO_OF[k] === el.dataset.r && pr.ln[SKILLS.indexOf(k)]) ?? el.dataset.r /* 26.11.2026 Mehl: ammo of the learned weapon (Mehlsäcke or Mehlsack) */, i0 = SKILLS.indexOf(r as any), i = i0 >= 0 && (pr.ln[i0] || !AMMO_OF[r as SkillId]) ? i0 : -1; /* Mehl / Spiegeleier: ammo once their weapon is learned, else in the bag */ const v = String(el.dataset.r === 'nut' ? pr.nu ?? 0 : i >= 0 ? pr.am[i] : pr.iv?.[FRUITS.indexOf(el.dataset.r as any)] ?? 0); if (this.cache['r_' + el.dataset.r] !== v) { this.cache['r_' + el.dataset.r] = v; el.textContent = v; } });
     document.querySelectorAll<HTMLElement>('#res [data-m]').forEach(el => { const v = String(s.sm?.[+el.dataset.m!] ?? 0), ck = 'm_' + el.dataset.m; if (this.cache[ck] !== v) { const up = this.cache[ck] !== undefined && +v > +this.cache[ck]; this.cache[ck] = v; el.textContent = v; if (up) { const r = el.parentElement!; r.classList.remove('pop'); void r.offsetWidth; r.classList.add('pop'); } } });
+    if (myc) {
+      const v = String(s.my ?? 0), d = s.md ?? 0, dv = d > 0 ? `−${d.toLocaleString('de-DE', { maximumFractionDigits: 2 })}/s` : '';
+      const el = document.querySelector<HTMLElement>('#res [data-my]'), dl = document.querySelector<HTMLElement>('#res [data-md]');
+      if (el && this.cache.my !== v) { const up = this.cache.my !== undefined && +v > +this.cache.my; this.cache.my = v; el.textContent = v; if (up) { const r = el.parentElement!; r.classList.remove('pop'); void r.offsetWidth; r.classList.add('pop'); } }
+      if (dl && this.cache.md !== dv) { this.cache.md = dv; dl.textContent = dv; }
+      const em = s.mz ? '1' : ''; if (this.cache.mz !== em) { this.cache.mz = em; el?.parentElement?.classList.toggle('empty', !!s.mz); }
+    }
     const fx = (ps.po ? `<div class="chip">${mini('poison')}<span>${ps.po}</span></div>` : '') + (ps.st ? `<div class="chip">${mini('stun')}</div>` : '');
     this.set('#statusfx', 'fx', fx, true);
     const mates = s.pl.filter(p => p.id !== me).map(p => `<span class="mate" style="background:${PLAYER_CSS[p.c % 4]};opacity:${p.al ? 1 : .3}"></span>`).join('');

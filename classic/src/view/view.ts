@@ -385,6 +385,7 @@ export class GameView {
   /** upgrade card: only onto a tile of the same type; new tile: free slot or another type (overbuild with confirmation) */
   canPlaceView(i: number) {
     if (this.free && this.tool !== 'build') { const f = this.fields.get(i); return !!f && (this.tool === 'del' || f.rarity > 0); }
+    if (this.mycMode && this.allowed && !this.free) return this.allowed.has(i); // 29.11.2026 Myzellenbatterie: crop fields and the chest
     if (!this.placing || !slotFits(this.cfg, this.slots[i], this.placing)) return false;
     if (this.free) return true;
     if (this.allowed) return this.allowed.has(i);
@@ -396,13 +397,14 @@ export class GameView {
   setMycMode(on: boolean) { if (this.mycMode === on) return; this.mycMode = on; this.infoKey = []; for (const el of this.infoEls) { el.innerHTML = on ? '' : `<div class="fLv"></div><div class="fBot"><div class="fRate"></div><div class="fBar"></div></div>`; el.classList.toggle('myc', on); } }
   private mycInfo(i: number, f: FieldView | null, ok: boolean, hov: boolean, px: number) {
     const el = this.infoEls[i]; if (!el) return;
-    const max = this.cfg.mycel?.max ?? 5, isCrop = !!f && f.alive && !f.bld && f.ftype !== 'nut';
+    const chest = !!this.slots[i]?.chest && (ok || !!this.snap?.cb); // 29.11.2026 the chest takes one Myzellenbatterie
+    const max = chest ? 1 : this.cfg.mycel?.max ?? 5, isCrop = chest || (!!f && f.alive && !f.bld && f.ftype !== 'nut');
     el.hidden = !isCrop; if (el.hidden) { this.infoKey[i] = ''; return; }
     const H = hexR(this.cfg), s0 = this.slots[i], a = cornerAngle(1), p = V(s0.x + Math.cos(a) * H * .6, 0, s0.z + Math.sin(a) * H * .6).project(camera);
     const hw = Math.max(px / 60 * (max * 16 + 14), max * 10 + 14) / 2 + 4, sx = Math.min(innerWidth - hw, Math.max(hw, (p.x + 1) / 2 * innerWidth)); // stays on screen (phone portrait)
     el.style.transform = `translate(${sx}px,${(1 - p.y) / 2 * innerHeight}px) translate(-50%,-50%)`;
     el.style.setProperty('--u', (px / 60).toFixed(3) + 'px');
-    const n = f!.myc ?? 0, key = `m|${n}|${ok ? 1 : 0}|${hov ? 1 : 0}`; if (this.infoKey[i] === key) return; this.infoKey[i] = key;
+    const n = chest ? (this.snap?.cb ? 1 : 0) : f!.myc ?? 0, key = `m|${n}|${ok ? 1 : 0}|${hov ? 1 : 0}`; if (this.infoKey[i] === key) return; this.infoKey[i] = key;
     el.classList.toggle('hov', hov); el.classList.toggle('full', n >= max);
     let h = ''; for (let k = 0; k < max; k++) h += `<i class="${k < n ? 'on' : ''}${hov && ok && k === n ? ' nx' : ''}"></i>`;
     el.innerHTML = `<div class="mySl">${h}</div>`;
@@ -414,6 +416,7 @@ export class GameView {
       this.slotOverlay.children.forEach((g, i) => {
         const f = this.fields.get(i) ?? null, [fill, line, badge] = g.children as [THREE.Mesh, THREE.Mesh, THREE.Sprite];
         const ok = this.canPlaceView(i), hov = ok && (i === this.hoverSlot || i === this.confirmSlot);
+        if (this.slots[i]?.chest) g.visible = ok || !!this.snap?.cb; // 29.11.2026 chest slot (hidden for fields)
         const bm = badge.material as THREE.SpriteMaterial; badge.visible = !!f && f.alive;
         if (f && f.alive) { const t = badgeTex(FRUITS[f.type], f.rarity); if (bm.map !== t) { bm.map = t; bm.needsUpdate = true; } badge.scale.setScalar(H * BADGE * (hov ? 1.1 : 1)); bm.color.set(ok ? 0xffffff : 0x9a9a9a); bm.opacity = hov ? 1 : ok ? .92 : .5; }
         const col = ok ? 0xc890ff : 0x666666;

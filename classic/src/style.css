@@ -1549,3 +1549,30 @@ body[data-input=touch] #tut.nearBtn.on{transform:translate(0,-50%)}
 @media (min-width:700px){.tutFlow{flex-wrap:nowrap}}
 #tut.mid.card{box-sizing:border-box}
 @media (orientation:landscape){body[data-input=touch] #tut.rsm:not(.card):not(.nearBtn){top:calc(env(safe-area-inset-top,0px) + 56px)}}
+
+/* 29.11.2026 Myzel als Ressource (oben in der Ressourcenliste), Myzellenbatterie im Techtree, Tutorial-Hinweis im Techtree */
+#res .ri.myz{opacity:.95;color:#f3dcff;font-size:14px}
+#res .ri.myz svg{width:19px;height:19px}
+#res .ri.myz small{font:700 11px var(--f-body);color:#c9a0ea;opacity:.9}
+#res .ri.myz.empty span{color:#ff8a7a;animation:mycEmpty 1s ease-in-out infinite alternate}
+@keyframes mycEmpty{to{opacity:.45}}
+.rtBat{border-color:#a060e077;background:linear-gradient(180deg,#2a1840,#140c22);color:#ecd8ff}
+.rtBat .rtSpTx>b{font-size:13px}
+.rtBat .rtCost small{color:#ecd8ff;margin:0 0 0 2px}.rtBat .rtCost small.no{color:#ff8a7a}
+.rtBat.lock{filter:grayscale(.6);opacity:.75}
+.rtBat .rtPaid svg{width:13px;height:13px}
+.rtHint{position:relative;z-index:3;outline:3px solid #ffd76a;outline-offset:3px;animation:rtHint 1s ease-in-out infinite alternate}
+@keyframes rtHint{from{outline-color:#ffd76a;box-shadow:0 0 0 0 #ffd76a00}to{outline-color:#fff2b0;box-shadow:0 0 22px 4px #ffd76a88}}
+/* 29.11.2026 Level-up: Auswahl A / B (noch ohne Wirkung) */
+#lvChoice{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:radial-gradient(ellipse at center,#0b0f14cc,#05070acc);pointer-events:auto;animation:lvcIn .25s ease}
+#lvChoice[hidden]{display:none}
+#lvChoice .lvcBox{display:flex;flex-direction:column;align-items:center;gap:18px;padding:16px}
+#lvChoice .lvcLv{display:flex;align-items:center;gap:10px;font:700 18px var(--f-body);color:#e3b964;letter-spacing:.06em;text-transform:uppercase}
+#lvChoice .lvcLv b{font:400 54px var(--f-display);color:#ffe6a8;text-shadow:0 0 18px #e3b96488;letter-spacing:0}
+#lvChoice .lvcRow{display:flex;gap:clamp(12px,4vw,34px)}
+#lvChoice .lvcOpt{width:clamp(120px,30vw,200px);aspect-ratio:3/4;border-radius:16px;border:2px solid var(--gold-dim);background:linear-gradient(180deg,#2a2418,#14110a);color:#ffe6a8;font:400 clamp(48px,10vw,84px) var(--f-display);cursor:pointer;display:grid;place-items:center;box-shadow:0 10px 30px #000a;transition:transform .12s,border-color .15s,box-shadow .15s;-webkit-tap-highlight-color:transparent}
+#lvChoice .lvcOpt:hover,#lvChoice .lvcOpt:focus-visible{border-color:var(--gold);transform:translateY(-4px);box-shadow:0 14px 34px #000c,0 0 22px #e3b96466}
+#lvChoice .lvcOpt.chosen{border-color:#ffe6a8;transform:scale(1.05)}
+#lvChoice.done .lvcOpt:not(.chosen){opacity:.35}
+@keyframes lvcIn{from{opacity:0}}
+@media (max-height:460px){#lvChoice .lvcOpt{width:clamp(100px,22vw,160px)}#lvChoice .lvcLv b{font-size:40px}#lvChoice .lvcBox{gap:10px}}

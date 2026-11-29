@@ -4,7 +4,7 @@ import { surgeF, MUSHROOMS, MUSH_RARITIES, Balancing, BuildingType, BUILDINGS, C
 import { BSnap, emptyIntent, EF, ESnap, Ev, FiSnap, Intent, MSnap, Offer, Priv, Snap } from './snap';
 import { benchPush, chestPush, clampArena, normMove, sprintStep, walkStep } from './move';
 import { edgeKey, sackSpot, segDist, type Edge } from './sacks';
-import { applyResearchCfg, fertAfford, fertCost, fertLv, fertMax, fertMode, fertOpen, fertRecipe, fertTarget, fieldUpOf, isPlaceNode, newRState, nodeAvailable, nodeCost, nodeCount, nodeDone, researchCost, rIndex, rNode, rNodes, RState, seedCost, seedMode, seedTarget, segmentOpen, startTree, treeOpen } from './research';
+import { applyResearchCfg, isRepeat, fertAfford, fertCost, fertLv, fertMax, fertMode, fertOpen, fertRecipe, fertTarget, fieldUpOf, isPlaceNode, newRState, nodeAvailable, nodeCost, nodeCount, nodeDone, researchCost, rIndex, rNode, rNodes, RState, seedCost, seedMode, seedTarget, segmentOpen, startTree, treeOpen } from './research';
 export { nodeAvailable, nodeDone, researchCost, segmentOpen } from './research';
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -284,6 +284,10 @@ export class Sim {
   xorbs: XOrb[] = [];
   /** Myzellen won (level-ups) still to be put into a field, player who earned the last one */
   mycPend = 0; mycBy = -1;
+  /** 29.11.2026 Myzel as a team resource (Myzel orbs of beaten animals), fields with Myzellen drain it like energy; false = empty, no auto harvest */
+  mycStock = 0; mycOn = true;
+  /** 29.11.2026 a Myzellenbatterie lies in the chest (it repairs itself slowly, see chest.battery) */
+  chestBat = false;
   // ---------- 27.11.2026 Wildpilze, Dünger, Truhen-Ausbau ----------
   /** wild mushrooms standing at the edge of the area: kind = MUSHROOMS index, t0 = time it popped up */
   shrooms: { id: number; k: number; x: number; z: number; t0: number; /** 28.11.2026 s picked so far */ pk?: number }[] = [];
@@ -310,11 +314,24 @@ export class Sim {
       this.benchSlot = this.slots.findIndex(s => s.bench);
       const SF = cfg.arena.startField, i = SF ? this.slots.findIndex(s => s.q === SF.slot[0] && s.r === SF.slot[1]) : -1;
       if (SF && i >= 0 && slotFits(cfg, this.slots[i], SF.type)) { const sf = this.placeField(i, SF.type); if (sf) sf.starter = true; }
+      this.startBuildings();
       this.chestHp = this.chestMax;
       const MS = cfg.mushrooms; if (MS) { for (let i = 0; i < MS.start; i++) this.spawnShroom(); this.shT = MS.interval; } // 27.11.2026 a few mushrooms from the start
       return;
     }
     if (!cfg.arena.startChoice?.length) for (const i of order) { if (this.fields.length >= cfg.arena.startFields) break; if (!this.fieldAt(i) && !this.slots[i].chest) { const sf = this.placeField(i, 'blue'); if (sf) sf.starter = true; } }
+  }
+
+  /** 29.11.2026 buildings standing from the start (research.startBuildings, e.g. the Kompostierer); also for older saves that lack them.
+   *  Taken slot: the nearest free one next to it */
+  startBuildings() {
+    for (const B of this.cfg.research?.startBuildings ?? []) {
+      if (this.fields.some(f => f.type === B.type && f.alive)) continue;
+      const want = this.slots.findIndex(s => s.q === B.slot[0] && s.r === B.slot[1]);
+      let i = want >= 0 && slotFits(this.cfg, this.slots[want], B.type) && !this.fieldAt(want) ? want : -1;
+      if (i < 0) { const o = this.slots[Math.max(0, want)]; i = this.slots.map((_, k) => k).filter(k => slotFits(this.cfg, this.slots[k], B.type) && !this.fieldAt(k)).sort((a, b) => Math.hypot(this.slots[a].x - o.x, this.slots[a].z - o.z) - Math.hypot(this.slots[b].x - o.x, this.slots[b].z - o.z))[0] ?? -1; }
+      if (i >= 0) { const f = this.placeField(i, B.type); if (f) f.starter = true; }
+    }
   }
 
   // ---------- coop scaling ----------
@@ -597,7 +614,7 @@ export class Sim {
   mycIv(f: Field) { const M = this.cfg.mycel, n = f.myc ?? 0; if (!M || n <= 0 || !this.cycle || isBuilding(f.type) || this.isForest(f)) return 0; return M.times[Math.min(n, M.times.length) - 1] * this.fieldF(f.type) / this.plantsPer; }
   /** a ripe field with Myzellen harvests itself: every mycIv s the next plant gets a yellow lightning (flash s), then its fruit pops out */
   autoHarvest(f: Field, dt: number) {
-    const iv = this.mycIv(f); if (!iv || f.cyc !== 0 || f.hp <= 0) return;
+    const iv = this.mycIv(f); if (!iv || f.cyc !== 0 || f.hp <= 0 || !this.mycOn) return; // 29.11.2026 no Myzel left: the Myzellen rest
     const st = this.strokesOf(f.type), j = Math.floor(f.ct / st + 1e-6); if (j >= this.plantsPer) return;
     f.at = (f.at ?? 0) + dt;
     const fl = Math.min(this.cfg.mycel!.flash, iv * .8);
@@ -827,7 +844,7 @@ export class Sim {
       }
       if (!pl) continue;
       const dx = pl.x - o.x, dz = pl.z - o.z, d = Math.hypot(dx, dz), sp = O.speed * Math.min(1, .35 + o.t * .5);
-      if (d < .35) { this.xorbs.splice(i, 1); this.addXP(o.v, pl.id); this.emit({ k: 'xo', p: pl.id }); continue; }
+      if (d < .35) { this.xorbs.splice(i, 1); this.addXP(o.v, pl.id); if (this.cfg.mycel?.perXp && !this.sb) this.mycStock += o.v * this.mycPerXp(); this.emit({ k: 'xo', p: pl.id }); continue; } // 29.11.2026 + Myzel
       const m = Math.min(d, sp * dt); o.x += dx / d * m; o.z += dz / d * m; o.y += (.9 - o.y) * Math.min(1, dt * 6);
     }
   }
@@ -838,6 +855,14 @@ export class Sim {
     for (const p of this.players) if (p.alive) p.hp = Math.min(this.maxHp, p.hp + hp);
     this.emit({ k: 'lvUp', lv: this.level, p: by }); this.sfx('player.levelUp', 0, 0);
     if (this.cfg.mycel && X.mycelEvery && this.level % X.mycelEvery === 0) { this.mycPend++; if (by >= 0) this.mycBy = by; }
+  }
+  /** 29.11.2026 Myzel per XP of an orb: mycel.perXp x (1 + one step every mycel.levelStep team levels) */
+  mycPerXp() { const M = this.cfg.mycel; if (!M?.perXp) return 0; return M.perXp * (1 + (M.levelStep ? Math.floor((this.level - 1) / M.levelStep) : 0)); }
+  /** 29.11.2026 every Myzelle in a field drains mycel.drain Myzel/s from the team stock; empty stock = no auto harvest */
+  mycDrain() { const d = this.cfg.mycel?.drain ?? 0; if (!d) return 0; let n = 0; for (const f of this.fields) if (f.alive && !f.broken && f.myc && !isBuilding(f.type)) n += f.myc; return n * d; }
+  private tickMycDrain(dt: number) {
+    const D = this.mycDrain(); if (!D) { this.mycOn = true; return; }
+    this.mycOn = this.mycStock > 0; this.mycStock = Math.max(0, this.mycStock - D * dt);
   }
   /** Myzellen to place: the earning player (else the first one alive) goes into the top-down view as soon as nothing else is open */
   private tickMycel() {
@@ -850,8 +875,20 @@ export class Sim {
     this.emit({ k: 'mycel', p: p.id }); this.sfx('mycel.gain', p.x, p.z);
   }
   /** crop fields that can take one more Myzelle (not the chest, the bench, buildings or trees) */
-  mycSlots() { const M = this.cfg.mycel; if (!M) return []; return this.fields.filter(f => f.alive && !isBuilding(f.type) && !this.isForest(f) && (f.myc ?? 0) < M.max).map(f => f.slot); }
+  mycSlots() {
+    const M = this.cfg.mycel; if (!M) return [];
+    const out = this.fields.filter(f => f.alive && !isBuilding(f.type) && !this.isForest(f) && (f.myc ?? 0) < M.max).map(f => f.slot);
+    if (this.chestAtk && !this.chestBat && this.cfg.mycel?.battery) { const c = this.chestSlot(); if (c >= 0) out.push(c); } // 29.11.2026 a Myzellenbatterie can go into the chest
+    return out;
+  }
+  /** hex slot index of the chest (centre), -1 none */
+  chestSlot() { return this.slots.findIndex(s => s.chest); }
   private putMycel(p: Player, slot: number) {
+    if (slot >= 0 && slot === this.chestSlot() && this.mycSlots().includes(slot)) { // 29.11.2026 into the chest
+      this.chestBat = true; this.mycPend = Math.max(0, this.mycPend - 1); p.mycPlace = false; p.picked = true;
+      this.emit({ k: 'mycIn', s: slot, n: 1 }); this.sfx('mycel.place', 0, 0);
+      this.checkAllPicked(); return true;
+    }
     const f = this.fieldAt(slot); if (!f || !this.mycSlots().includes(slot)) return false;
     f.myc = (f.myc ?? 0) + 1; f.at = 0; f.az = false; this.mycPend = Math.max(0, this.mycPend - 1);
     p.mycPlace = false; p.picked = true;
@@ -1033,14 +1070,7 @@ export class Sim {
         for (const p of this.players) p.compWork = false;
       }
     }
-    for (const p of this.players) {
-      const d = Math.hypot(p.x - f.x, p.z - f.z);
-      if (d > C.touch + .5) p.rsLock &= ~4;
-      if (!p.alive || p.rsUi || p.rsPlace || d > C.touch || this.phase !== 'play' || (p.rsLock & 4)) continue;
-      if (st.seed && fertOpen(this.cfg, st).includes(st.seed)) continue; // something is chosen: nothing opens by itself
-      if (!fertOpen(this.cfg, st).length) continue;
-      p.rsUi = 1; p.rsFert = true; p.rsLock |= 5; this.emit({ k: 'rsPanel', p: p.id, c: 1 });
-    }
+    // 29.11.2026 (Basti) walking onto the composter opens nothing any more: the fertilizer is chosen in the techtree panel only
   }
   // ---------- skill stats ----------
   stats(id: SkillId, s: SkillState): SkillStats {
@@ -1493,7 +1523,7 @@ export class Sim {
     }
     rows.push(['care', 'Felder', N.care, this.tillHealLv]);
     if (this.rsMode) rows.push(['research.next', 'Forschung', 'Idee sofort fertig (+)', this.rs.cur ? 1 : 0], ['research.all', 'Forschung', 'Alles erforschen (+)', this.rs.done.length], ['research.speed', 'Forschung', 'Forschungstempo', this.rs.speedLv]); // 25.11.2026
-    if (this.chestAtk) rows.push(['mycel.add', 'Forschung', 'Myzelle (+)', this.mycPend], ['chest.hp', 'Forschung', 'Truhe heilen (+) / −50 (−)', Math.round(this.chestHp)]); // 26.11.2026
+    if (this.chestAtk) rows.push(['mycel.add', 'Forschung', 'Myzelle (+)', this.mycPend], ['mycel.res', 'Forschung', 'Myzel +100 (+) / leeren (−)', Math.floor(this.mycStock)], ['chest.hp', 'Forschung', 'Truhe heilen (+) / −50 (−)', Math.round(this.chestHp)]); // 26.11.2026
     if (this.rsMode && this.cfg.mushrooms) rows.push(['shroom.all', 'Forschung', 'Pilze: +5 von jeder Art (+)', this.shStock.reduce((a, b) => a + b, 0)], ['chest.lv', 'Forschung', 'Truhe ausbauen', this.chestLv]); // 27.11.2026
     if (this.cfg.combos) for (const cid of COMBOS) { const C = this.CB.list[cid]; rows.push([`combo.${cid}`, 'Kombiwaffen', `${N.combos?.[cid] ?? cid} (${N.skills[C.main]} + ${N.skills[C.sub]})`, p.skills[C.main].combo === cid ? 1 : 0]); }
     return rows;
@@ -1507,6 +1537,7 @@ export class Sim {
     if (key === 'level') { this.level = Math.max(1, this.level + d); this.xp = 0; return; }
     if (a === 'research') { this.cheatResearch(b, d); return; } // 25.11.2026
     if (key === 'mycel.add') { if (d > 0 && this.cfg.mycel) this.mycPend++; return; } // 26.11.2026
+    if (key === 'mycel.res') { this.mycStock = d > 0 ? this.mycStock + 100 : 0; return; } // 29.11.2026
     if (key === 'chest.hp') { this.chestHp = d > 0 ? this.chestMax : Math.max(1, this.chestHp - 50); return; }
     if (key === 'shroom.all') { if (d > 0) this.shStock = MUSHROOMS.map((_, i) => (this.shStock[i] ?? 0) + 5); return; } // 27.11.2026
     if (key === 'chest.lv') { this.chestLv = Math.max(0, this.chestLv + d); this.chestHp = Math.min(this.chestMax, d > 0 ? this.chestMax : this.chestHp); return; }
@@ -2919,7 +2950,7 @@ export class Sim {
     this.time += dt;
     if (this.sb) for (const p of this.players) { for (const id of SKILLS) p.ammo[id] = 9999; p.hp = this.cfg.player.hp; } // test room: endless ammo, full health
     for (const p of this.players) { const back = this.rewindFor?.(p); this.updatePlayer(p, dt); back?.(); }
-    if (this.rsMode) { this.tickResearch(dt); this.tickChest(dt); this.tickOrbs(dt); this.tickMycel(); this.tickShrooms(dt); this.pickShrooms(dt); this.tickCompost(dt); }
+    if (this.rsMode) { this.tickResearch(dt); this.tickChest(dt); this.tickOrbs(dt); this.tickMycDrain(dt); this.tickMycel(); this.tickShrooms(dt); this.pickShrooms(dt); this.tickCompost(dt); }
     this.updateMerchant(dt);
     this.updateClouds(dt); this.updateBaits(dt);
     // fields
@@ -3462,7 +3493,7 @@ export class Sim {
       if (!p.alive || p.rsUi || p.rsPlace || d > R.bench.touch || this.phase !== 'play') continue;
       if (this.rsPend.length && !(p.rsLock & 1)) { const t = this.rsPend[0]; if (this.rsStartPlace(p, t)) { this.rsPend.shift(); return; } this.rsPend.shift(); } // 26.11.2026 a field left over (drop-out / load): place it now
       if (st.ready && st.cur && !(p.rsLock & 2) && !this.players.some(q => q.rsUi === 2)) { p.rsUi = 2; p.rsLock |= 2; this.emit({ k: 'rsPopup', p: p.id, n: rIndex(this.cfg, st.cur) }); this.sfx('research.pickup', b.x, b.z); }
-      else if (!st.cur && !st.ready && !(p.rsLock & 1)) { p.rsUi = 1; p.rsLock |= 1; this.emit({ k: 'rsPanel', p: p.id }); }
+      // 29.11.2026 (Basti) no more choosing by walking into the bench: the idea is chosen in the techtree panel only (bulb button / key)
     }
   }
   /** techtree panel: choose the idea to research (node id or index; only available ones). Progress of every node is kept. Closes the panel. */
@@ -3470,6 +3501,11 @@ export class Sim {
     const p = this.player(id); if (!p || !this.rsMode || p.rsUi !== 1) return false;
     const nid = typeof node === 'number' ? rNodes(this.cfg)[node]?.id : node;
     if (!nid || !nodeAvailable(this.cfg, this.rs, nid)) return false;
+    const nd = rNode(this.cfg, nid);
+    if (nd?.kind === 'battery' && !this.rs.bp) { // 29.11.2026 Myzellenbatterie: its Myzel is paid once when it is started
+      const c = this.cfg.mycel?.battery?.cost ?? 0; if (this.mycStock + 1e-6 < c) return false;
+      this.mycStock = Math.max(0, this.mycStock - c); this.rs.bp = true;
+    }
     this.rs.cur = nid; this.rs.ready = (this.rs.work[nid] ?? 0) >= this.rsCostOf(nid);
     p.rsUi = 0; p.rsLock |= 1; p.rsFert = false;
     this.emit({ k: 'rsChoose', p: p.id, n: rIndex(this.cfg, nid) });
@@ -3484,8 +3520,9 @@ export class Sim {
     st.cur = null; st.ready = false; st.work[node.id] = 0;
     st.n += nodeCount(this.cfg, node);
     if (node.kind === 'speed') st.speedLv++;
+    else if (node.kind === 'battery') { st.bp = false; this.mycPend++; this.mycBy = p.id; } // 29.11.2026 Myzellenbatterie -> place it (field or chest)
     else if (!st.done.includes(node.id)) st.done.push(node.id);
-    p.rsUi = 1;
+    p.rsUi = node.kind === 'battery' ? 0 : 1;
     if (node.kind === 'weapon' && node.ref) for (const q of this.players) this.giveWeapon(q, node.ref as SkillId, R.weaponShots ?? 10);
     if (node.kind === 'upgrade' && node.ref) this.rsUpgrade(node.ref); // 26.11.2026 weapon upgrade for the whole team
     if (isPlaceNode(node) && node.ref) this.rsStartPlace(p, node.ref as FruitType); // straight into placing (the existing place mode)
@@ -3532,7 +3569,7 @@ export class Sim {
     const st = this.rs, A = this.cfg.cheats?.ammo ?? 100;
     for (const t of this.cfg.research?.trees ?? []) { if (!st.trees.includes(t.id)) st.trees.push(t.id); if (fertMode(this.cfg) && fertRecipe(this.cfg, t.id).length && fertLv(st, t.id) < 1) st.fert[t.id] = 1; } // 26.11.2026 all trees found, 27.11.2026 their fertilizer made
     for (const n of rNodes(this.cfg)) {
-      if (n.kind === 'speed' || nodeDone(this.cfg, st, n.id)) continue;
+      if (isRepeat(n) || nodeDone(this.cfg, st, n.id)) continue;
       st.done.push(n.id); st.n += nodeCount(this.cfg, n); st.work[n.id] = 0; if (st.cur === n.id) { st.cur = null; st.ready = false; }
       if (n.kind === 'weapon' && n.ref) for (const q of this.players) { this.giveWeapon(q, n.ref as SkillId, 0); q.ammo[ammoPool(n.ref as SkillId)] = Math.max(q.ammo[ammoPool(n.ref as SkillId)], A); }
       if (n.kind === 'upgrade' && n.ref) this.rsUpgrade(n.ref);
@@ -3545,7 +3582,7 @@ export class Sim {
     if (d <= 0) return;
     if (what === 'all') { this.researchAll(); return; }
     if (what === 'next') { // the current idea (or the first available one) complete at once
-      if (!st.cur) st.cur = rNodes(this.cfg).find(n => n.kind !== 'speed' && nodeAvailable(this.cfg, st, n.id))?.id ?? null;
+      if (!st.cur) st.cur = rNodes(this.cfg).find(n => !isRepeat(n) && nodeAvailable(this.cfg, st, n.id))?.id ?? null;
       if (st.cur) { st.work[st.cur] = this.rsCostOf(st.cur); st.ready = true; }
     }
   }
@@ -3821,17 +3858,18 @@ export class Sim {
     };
   }
   /** 25.11.2026 research + Steinkohle part of the snapshot (see Snap rs / rd / rp / bn / wl) */
-  private rsSnap(): Pick<Snap, 'rs' | 'rd' | 'rp' | 'bn' | 'wl' | 'sk' | 'rt' | 'cv' | 'xo' | 'fu' | 'mp' | 'sh' | 'sm' | 'fe'> {
+  private rsSnap(): Pick<Snap, 'rs' | 'rd' | 'rp' | 'bn' | 'wl' | 'sk' | 'rt' | 'cv' | 'xo' | 'fu' | 'mp' | 'sh' | 'sm' | 'fe' | 'my' | 'md' | 'mz' | 'cb'> {
     const ns = rNodes(this.cfg), st = this.rs, c = this.rsCost(), T = this.cfg.research?.trees ?? [], FM = fertMode(this.cfg), sd = FM ? fertTarget(this.cfg, st) : seedTarget(this.cfg, st);
     const M = this.cfg.mushrooms;
     return {
       rs: [rIndex(this.cfg, st.cur), st.ready ? 1 : 0, st.speedLv, st.n, Math.round(c * 1000) / 1000, this.players.find(p => p.rsUi === 2)?.id ?? -1,
-        sd ? T.findIndex(t => t.id === sd) : -1, sd ? Math.round(Math.min(1, st.sw / (FM ? fertCost(this.cfg, st, sd) : seedCost(this.cfg, st))) * 1000) / 1000 : 0], // 26.11.2026 [6] tree of the next seed search, [7] its progress
+        sd ? T.findIndex(t => t.id === sd) : -1, sd ? Math.round(Math.min(1, st.sw / (FM ? fertCost(this.cfg, st, sd) : seedCost(this.cfg, st))) * 1000) / 1000 : 0, st.bp ? 1 : 0], // [8] 29.11.2026 Myzellenbatterie paid // 26.11.2026 [6] tree of the next seed search, [7] its progress
       rt: st.trees.map(id => T.findIndex(t => t.id === id)).filter(i => i >= 0), // 26.11.2026 trees found
       cv: this.chestAtk ? [Math.ceil(this.chestHp), Math.round(this.chestMax), this.chestLv, this.cfg.chest!.upgrade ? Math.round(Math.min(1, this.chestUp / this.chestUpCost()) * 1000) / 1000 : -1] : undefined, // 26.11.2026 chest HP, 27.11.2026 + level, Ausbau progress
       sh: M ? this.shrooms.map(m => m.pk ? [m.id, m.k, r2(m.x), r2(m.z), r2(m.t0), r2(Math.min(1, m.pk / Math.max(.05, M.time ?? 1)))] : [m.id, m.k, r2(m.x), r2(m.z), r2(m.t0)]) : undefined, /* 28.11.2026 6th: picked 0..1 */ sm: M ? this.shStock.slice() : undefined, fe: FM ? T.map(t => fertLv(st, t.id)) : undefined, // 27.11.2026 Wildpilze, stock, Dünger
       xo: this.xorbs.map(o => [o.id, r2(o.x), r2(o.y), r2(o.z)]), // 26.11.2026 Myzel-XP orbs
       fu: FRUITS.map(t => this.fieldLv[t] ?? 0), mp: this.mycPend,
+      ...(this.cfg.mycel?.perXp ? { my: Math.floor(this.mycStock + 1e-6), md: Math.round(this.mycDrain() * 100) / 100, mz: this.mycOn ? undefined : 1, cb: this.chestBat ? 1 : undefined } : {}), // 29.11.2026 Myzel stock, drain/s, empty, battery in the chest
       rd: ns.map(n => nodeDone(this.cfg, st, n.id) ? 1 : 0),
       rp: ns.map(n => Math.round(Math.min(1, (st.work[n.id] ?? 0) / this.rsCostOf(n.id)) * 1000) / 1000),
       bn: this.benchSlot,

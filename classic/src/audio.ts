@@ -385,6 +385,17 @@ const SYNTH_EXTRA: Record<string, (arg?: any) => void> = {
   /** auto harvest lightning: short buzzing crackle */
   mycelZap() { noise({ t: .14, vol: .07, type: 'bandpass', f: 3600, f2: 1800, q: 2 }); tone({ type: 'sawtooth', f: 220, f2: 180, t: .12, vol: .025, filt: { type: 'lowpass', f: 1400 } }); },
   /** Myzel-XP orb picked up: tiny glassy chime (rises with quick pickups via the entry) */
+  // ---- 29.11.2026 bosses: Frost-Umärmling, Erdpilz ----
+  /** ice shatters: glassy crack + high tinkle */
+  iceCrack() { noise({ t: .05, vol: .16, type: 'highpass', f: 2800, at: .001 }); noise({ t: .2, vol: .08, type: 'bandpass', f: 4200, f2: 2600, q: 4, when: .01 }); for (let i = 0; i < 4; i++) tone({ type: 'sine', f: rand(2400, 4200), t: .12, vol: .025, when: .02 + i * rand(.02, .05) }); },
+  /** frozen solid: cold glassy shimmer going down */
+  freezeChime() { tone({ type: 'triangle', f: 1760, f2: 880, t: .45, vol: .05, vib: 30, vibF: 11 }); noise({ t: .35, vol: .06, type: 'highpass', f: 5000, at: .05 }); },
+  /** the whole ground freezes: icy wind swelling, deep crackle */
+  iceWind() { noise({ t: 1.4, vol: .12, type: 'bandpass', f: 900, f2: 2600, q: 1.5, at: .4 }); noise({ t: .9, vol: .1, type: 'lowpass', f: 300, f2: 120, when: .1 }); for (let i = 0; i < 6; i++) noise({ t: .04, vol: .07, type: 'highpass', f: 3000, when: .2 + i * rand(.08, .16) }); },
+  /** arrow / clump out of the boss: short icy whoosh */
+  iceWhoosh() { noise({ t: .16, vol: .06, type: 'bandpass', f: 1800, f2: 4200, q: 2 }); },
+  /** the earth tears / the log rolls: deep rumble with crumbling */
+  earthRumble() { noise({ t: .9, vol: .2, type: 'lowpass', f: 260, f2: 90, at: .03 }); tone({ f: 60, f2: 38, t: .7, vol: .16 }); for (let i = 0; i < 5; i++) noise({ t: .05, vol: .06, type: 'bandpass', f: rand(400, 900), q: 2, when: .05 + i * rand(.06, .14) }); },
   xorb() { tone({ type: 'sine', f: 1320, f2: 1480, t: .16, vol: .045 }); tone({ type: 'triangle', f: 660, t: .1, vol: .03 }); },
 };
 function entry(key: string): SndEntry | null {

@@ -235,7 +235,19 @@ export interface Balancing {
     /** per-wave growth of enemy HP / attack: growth^(w-1) + linear*(w-1) */
     scaling?: { hp: { growth: number; linear: number }; damage: { growth: number; linear: number } };
     elite: { fromWave: number; chanceStart: number; chancePerWave: number; chanceMax: number; scale: number; hp: number; damage: number; xpMultiplier: number };
-    boss: { levels?: { first: number; every: number }; /** 25.11.2026: bombs leave fields alone; dodges shots while collecting */ fieldDamage?: boolean; dodge?: { look: number; speed: number; time: number; cooldown: number }; phases?: number; phaseSpeedup?: number; every: number; scale: number; hpEnemies: number; hpGrowthPerWave: number; speed: number; meleeDamage: number; xpDrop: number; collectTime: number; chargeTime: number; berryBonus: number; bombDamage: number; bombRadius: number; bombFuse: number;
+    boss: { levels?: { first: number; every: number };
+      /** 29.11.2026 (Basti) boss waves; boss n = role order[n] (spawn order of the Pilzwesen) with attack pattern kinds[n] */
+      waves?: number[]; order?: string[]; kinds?: ('frost' | 'berry' | 'earth')[];
+      /** 29.11.2026 earth boss (big brown Stelzstumpf) */
+      earth?: { scale: number; hpEnemies: number; speed: number; meleeDamage: number; walkTime: number; windup: number; wallDamage: number;
+        rift: { speed: number; length: number; width: number; dmgPct: number; tentacleDelay: number; tentacleTime: number; reach: number; tentaclePct: number; thorns: number; thornSlow: number; linger: number };
+        summon: { spots: number; each: number; distance: number; spread: number; after: number; types?: string[] };
+        roll: { tip: number; speed: number; length: number; dmgPct: number; stun: number; push?: number; rest: [number, number]; count: number } };
+      /** 29.11.2026 frost boss (big ice blue Umärmling) */
+      frost?: { scale: number; hpEnemies: number; speed: number; meleeDamage: number; walkTime: number; windup: number; dmgPct: number; freeze: number; wallDamage: number; waveScale?: number;
+        spin: { turns: number; turnTime: number; step: number; speed: number; range: number; radius: number };
+        hail: { volleys: number; every: number; count: [number, number]; area: number; radius: number; shadow: number };
+        ice: { charge: number; ramSpeed: number; ramTime: number; knockback: number; dmgPct: number; after: number; grip: number; fadeIn: number; fadeOut: number; stun?: number; wallDamage?: number } }; /** 25.11.2026: bombs leave fields alone; dodges shots while collecting */ fieldDamage?: boolean; dodge?: { look: number; speed: number; time: number; cooldown: number }; phases?: number; phaseSpeedup?: number; every: number; scale: number; hpEnemies: number; hpGrowthPerWave: number; speed: number; meleeDamage: number; xpDrop: number; collectTime: number; chargeTime: number; berryBonus: number; bombDamage: number; bombRadius: number; bombFuse: number;
       trail: { count: number; interval: number; speedNear: number; speedFar: number; farDistance: number; turnRate: number };
       carousel: { duration: number; every: number; trails: number; count: number; spacing: number };
       rain: { count: number; interval: number; warn: number; radius: number; /** m bomb radius of the rain (default bombRadius) */ bombRadius?: number } } } & Record<EnemyType, EnemyCfg>;
@@ -272,6 +284,7 @@ export interface Balancing {
     ammo: { showOnSwitch: number; lowSeconds: number; lowShow: number; fade: number };
   };
   waves: {
+    /** 29.11.2026 harder start: factors for wave 1, fading out to 1 at wave until */ early?: { until: number; size?: number; hp?: number; damage?: number };
     total: number; firstWave: number; spawnRadius: number; firstWaveEnemies: number;
     durationStart: number; durationPerWave: number; pauseStart: number; pausePerWave: number; countdownAfter?: number; leaveTime?: number; leaveSpeed?: number; announce?: number; tickFrom?: number; redFrom?: number;
     gapStart: number; gapPerWave: number; gapMin: number; gapJitter: number;

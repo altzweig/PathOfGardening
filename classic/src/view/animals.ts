@@ -480,6 +480,7 @@ export const enemyLook = () => LOOK;
 /** species keys of the extra Pilzwesen in play (shader warm-up) */
 export const variantKeys = () => LOOK === 'fungi' ? VARIANTS.map(v => v.key) : [];
 export function animalKey(type: EnemyType, boss = false, id?: number) {
+  if (boss && (LOOK === 'fungi' || type === 'stump') && BOSS_KEY[type]) return BOSS_KEY[type]!; // 29.11.2026 (Basti) bosses = the Pilzwesen of their role, big and in a colour of their own
   const k = boss ? 'boss' : type; if (LOOK !== 'fungi') return type === 'stump' ? 'f_' + k : k; // 29.11.2026 the Stelzstumpf has no animal look
   if (id !== undefined && !boss && VARIANTS.length) {
     const h = Math.sin(Math.floor(id / 4) * 12.9898 + 4.1) * 43758.5453; let u = h - Math.floor(h);
@@ -488,7 +489,9 @@ export function animalKey(type: EnemyType, boss = false, id?: number) {
   return 'f_' + k;
 }
 export const isFungus = (key: string) => key.startsWith('f_');
-export const keyBoss = (key: string) => key.endsWith('boss');
+export const keyBoss = (key: string) => key.endsWith('boss') || key.startsWith('f_boss_');
+/** 29.11.2026 boss species per role (enemies.boss.order): Frost-Umärmling, Erdpilz */
+export const BOSS_KEY: Partial<Record<EnemyType, string>> = { raccoon: 'f_boss_raccoon', stump: 'f_boss_stump' };
 export const keyType = (key: string) => { if (FUNGUS_ROLE[key]) return FUNGUS_ROLE[key]; const k = key.replace(/^f_/, ''); return (k === 'boss' ? 'raccoon' : k) as EnemyType; };
 export const eyeColor = (key: string) => FUNGUS_EYE[key] ?? ANIMAL_EYE[keyType(key)];
 /** stride / reference speed of a species (herd.ts) */

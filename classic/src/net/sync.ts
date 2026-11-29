@@ -23,7 +23,8 @@ export const netCfg = (cfg: Balancing): NetCfg => ({ ...NET_DEFAULT, ...((cfg as
 export interface Link { u(b: Uint8Array): void; r(b: Uint8Array): void }
 
 /** movement state of a player for the guest's reconciliation (exact numbers) */
-export type MV = [number, number, number, number, number, number, number, number, number, number, number];
+/** host movement state of a guest's figure: x z face walk sta staT staX sprint moveFactor knockback alive (29.11.2026 +) vx vz iceGrip */
+export type MV = [number, number, number, number, number, number, number, number, number, number, number, number?, number?, number?];
 
 // ---------------------------------------------------------------- host side
 export class HostPeer {
@@ -136,7 +137,7 @@ export class GuestSync {
   hostTick(now = this.clock()) { return now * this.nc.simHz + this.off; }
 
   // ---------- own figure ----------
-  private ctx(): MoveCtx { const m = this.mv; return { sf: m ? m[8] : 1, kb: m ? !!m[9] : false, chest: !!this.cfg.chest, sb: null, bench: this.bench }; }
+  private ctx(): MoveCtx { const m = this.mv; return { sf: m ? m[8] : 1, kb: m ? !!m[9] : false, chest: !!this.cfg.chest, sb: null, bench: this.bench, ice: m?.[13] ?? 0 }; }
   /** 26.11.2026 the Werkbank is solid for the prediction too (hex slot bn of the snapshot, like Sim.benchCircle) */
   private bench: { x: number; z: number; r: number } | null = null; private benchN = -2; private slotsXZ: { x: number; z: number }[] | null = null;
   private setBench(bn: unknown) {
@@ -145,7 +146,7 @@ export class GuestSync {
     const sl = (this.slotsXZ ??= slotPositions(this.cfg))[n]; this.bench = sl ? { x: sl.x, z: sl.z, r: R.bench.radius } : null;
   }
   private canPredict() { const m = this.mv; return !!m && !!m[10] && !m[9]; }
-  private fromMV(m: MV): MoveState { return { x: m[0], z: m[1], face: m[2], walk: m[3], sta: m[4], staT: m[5], staX: !!m[6], sprint: !!m[7] }; }
+  private fromMV(m: MV): MoveState { return { x: m[0], z: m[1], face: m[2], walk: m[3], sta: m[4], staT: m[5], staX: !!m[6], sprint: !!m[7], vx: m[11] ?? 0, vz: m[12] ?? 0 }; }
   /** host answered up to input ack: start from its state, replay the inputs it has not used yet */
   private reconcile(ack: number, mv: MV | undefined) {
     if (!mv) return;

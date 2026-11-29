@@ -839,8 +839,87 @@ enemies:
     hp: 15                 # x Leben. 25.11.2026 Basti: Elite doppelt so viel Leben -> 15 (normale Tiere haben jetzt nur noch 2/3 Leben, 15 x 2/3 = 2 x die alten 5). 23.11.2026: 5
     damage: 2              # x Angriffsstärke
     xpMultiplier: 5        # x XP-Drop
-  boss:                    # Waschbär-Boss (vorerst der einzige Boss)
-    levels: { first: 25, every: 10 }   # 23.11.2026 Sim-Balancing: erster Boss ab Level 25 statt 20 (kam sonst mitten in der ersten Nacht). 17.11.2026: kommt zu Beginn der ersten Welle, nachdem die Spieler Level 20 erreicht haben, dann Level 30, 40, 50 ...
+  boss:
+    # 29.11.2026 (Basti) Bosse in festen Wellen statt nach Level. Die Bosse sind die Pilzwesen in der Reihenfolge, in der sie zuerst
+    # auftauchen: 1. Boss = großer eisblauer Umärmling (Frost), 2. Boss = Erdpilz, großer braun-ockerfarbener Stelzstumpf (Basti).
+    # Boss-Attacken treffen keine Felder oder Gebäude, aber Mauern (Steinkohle, Mehlsäcke). Lebt kein Spieler mehr, greift der Boss die
+    # Truhe an, bis jemand wiederbelebt ist. Die alten Blaubeer-Bomben (kind berry, Werte unten) bleiben als drittes Muster verfügbar.
+    waves: [10, 20]
+    order: [raccoon, stump]  # Rolle je Boss (Umärmling, Stelzstumpf)
+    kinds: [frost, earth]    # Angriffsmuster je Boss
+    frost:                   # 1. Boss: großer, kalter, blauer Umärmling
+      scale: 2.8             # x Größe
+      hpEnemies: 100         # Leben = so viele Umärmlinge (x Wellenfaktor, wie der alte Boss: Welle 10 ca. 1140)
+      speed: 2.6             # m/s beim normalen Laufen
+      meleeDamage: 6         # Normalangriff wie alle Pilzwesen (Umarmung, alle meleeInterval s), immer wenn keine Attacke läuft
+      walkTime: 5            # s laufen / normal angreifen zwischen zwei Attacken. Reihenfolge fest: Pfeilkreis -> Frostklumpen -> Eisboden -> ...
+      windup: 0.8            # s Vorwarnung vor Pfeilkreis und Frostklumpen (richtet sich auf, leuchtet blau)
+      dmgPct: 0.3            # Schaden von Pfeil und Klumpen: 30 % vom Start-Leben des Spielers (player.hp), am Schild zuerst
+      freeze: 1              # s eingefroren (nicht bewegen, nicht schießen)
+      wallDamage: 40         # Schaden je Treffer an Mauern
+      waveScale: 0           # 0 = Prozent-Schaden wächst nicht mit den Wellen
+      spin:                  # Attacke 1: dreht sich im Kreis, alle 30 Grad ein spitzer Frostpfeil
+        turns: 2             # Umdrehungen
+        turnTime: 1.6        # s je Umdrehung
+        step: 30             # Grad zwischen zwei Pfeilen
+        speed: 9             # m/s Pfeil
+        range: 14            # m Reichweite
+        radius: 0.3          # m Trefferradius des Pfeils
+      hail:                  # Attacke 2: spitze Frostklumpen aus dem Hut, graublauer Schatten vorher
+        volleys: 3           # (Annahme) so viele Salven je Attacke
+        every: 1.1           # s zwischen zwei Salven
+        count: [5, 8]        # Klumpen je Salve und Spieler
+        area: 5              # m um den Spieler (einer fällt immer fast genau auf ihn)
+        radius: 0.6          # m je Klumpen
+        shadow: 1            # s sichtbarer Schatten bis zum Einschlag
+      ice:                   # Attacke 3: der ganze Boden friert ein (alles pausiert: Felder, Auto-Ernte, Tiere), Spieler rutschen
+        charge: 2            # s aufladen ...
+        ramSpeed: 15         # ... dann schnell auf den Spieler zu rammen (m/s)
+        ramTime: 0.9         # s höchstens
+        knockback: 4         # m Rückstoß
+        dmgPct: 0.35         # 35 % vom Start-Leben
+        stun: 0.4            # s kurz benommen nach dem Rückstoß
+        after: 1.2           # s steht er danach, dann taut der Boden
+        grip: 1.6            # Haftung auf Eis (1/s): klein = rutschiger (normaler Boden = sofort)
+        fadeIn: 0.4          # s bis alles gefroren aussieht
+        fadeOut: 0.8         # s Auftauen
+    earth:                   # 2. Boss: Erdpilz, der Stelzstumpf in Braun/Ocker und größer
+      scale: 1.7             # x Größe (der Stelzstumpf ist schon doppelt so groß wie der Spieler)
+      hpEnemies: 140         # Leben = so viele Umärmlinge (x Wellenfaktor: Welle 20 ca. 2250)
+      speed: 1.6             # m/s beim normalen Laufen
+      meleeDamage: 9         # Normalangriff, immer wenn keine Attacke läuft
+      walkTime: 5            # s zwischen zwei Attacken. Reihenfolge fest: Erdriss -> Helfer -> Baumstamm-Rollen -> ...
+      windup: 0.8            # s Vorwarnung
+      wallDamage: 40
+      rift:                  # Attacke 1: reißt die Erde in Spielerrichtung auf
+        speed: 15            # m/s
+        length: 15           # m (oder bis zum Rand)
+        width: 0.6           # m
+        dmgPct: 0.4          # direkt getroffen: 40 % vom Start-Leben
+        tentacleDelay: 0.3   # s nach dem fertigen Riss schlagen stachelige Pilztentakel zu beiden Seiten aus
+        tentacleTime: 0.6    # s Schlag-Animation
+        reach: 0.6           # m neben dem Riss (beide Seiten)
+        tentaclePct: 0.25    # 25 % vom Start-Leben ...
+        thorns: 2            # ... und 2 s Dornen
+        thornSlow: 0.5       # Dornen: halbes Tempo
+        linger: 1.6          # s bleibt der Riss sichtbar
+      summon:                # Attacke 2: Helfer klettern aus dem Boden
+        spots: 8             # Stellen links und rechts vom Spieler ...
+        each: 2              # ... je 2 Helfer, so stark wie normale Gegner der Welle
+        distance: 5          # m vom Spieler
+        spread: 50           # Grad Streuung um "links" / "rechts"
+        after: 1.2           # s danach
+        types: [raccoon, panda]
+      roll:                  # Attacke 3: kippt zur Seite und rollt als Baumstamm übers ganze Feld
+        tip: 0.9             # s umkippen (Vorwarnung)
+        speed: 12            # m/s
+        length: 2.4          # m Stammlänge (Trefferbreite quer zur Rollrichtung)
+        dmgPct: 0.3          # 30 % vom Start-Leben
+        stun: 1              # s betäubt
+        push: 1.2            # m weggeschubst
+        rest: [0.2, 2]       # s stehen am Rand, dann neu zielen
+        count: 3             # (Annahme) so oft rollt er je Attacke
+    levels_alt: { first: 25, every: 10 }   # (nicht mehr genutzt, solange waves gesetzt ist; zum Zurückholen in "levels" umbenennen) 23.11.2026 Sim-Balancing: erster Boss ab Level 25 statt 20 (kam sonst mitten in der ersten Nacht). 17.11.2026: kommt zu Beginn der ersten Welle, nachdem die Spieler Level 20 erreicht haben, dann Level 30, 40, 50 ...
     every: 24              # nur ohne "levels": alle N Wellen (mit dayNight: in der letzten Nachtwelle)
     scale: 2.4
     hpEnemies: 100         # 25.11.2026 Basti: Boss doppelt so viel Leben (840 statt 420; Waschbär hat jetzt 8,4 statt 12,6). Leben = so viel wie 33,3 normale Waschbären (17.11.2026: Boss x3 Leben; vorher 20 Waschbären à 7 HP = 140, jetzt 33,33 x 12,6 = 420) ...
@@ -895,7 +974,7 @@ enemies:
     steals: [pea, blue, black, cran, wheat, flour, water, egg, juice, bread, fegg]   # 24.11.2026 + Preiselbeeren (alle drei Startbeeren gleich). 22.11.2026: klauen auch die Waren, die an den Gebäuden liegen
     carryMax: 5
     fleeSpeed: 6.2         # (nicht mehr genutzt seit aggroSpeed)
-    fleeBelow: 0.5         # haut ab, sobald das Leben unter 50 % fällt (mit allem, was er trägt)
+    fleeBelow: 0.2         # 29.11.2026 (Basti) haut erst bei 20 % Restleben ab (vorher 50 %). Elite-Gegner fliehen nie.
   panda:                   # 25.11.2026 Basti: geht zur Truhe und stiehlt dort (wie Waschbären), großer Aggro-Radius; kommt in runden Grüppchen aus 3-5
     hp: 8.8                # 25.11.2026: 2/3 Leben (13,2 -> 8,8). 17.11.2026 +20 % (vorher 11)
     speed: 2.2
@@ -1004,6 +1083,7 @@ waves:
   total: 48                # Wellen bis zum Sieg (= 2 volle Tag-Nacht-Zyklen, endet mit dem 2. Boss)
   firstWave: 4             # s bis zur ersten Welle
   spawnRadius: 18.5        # m vom Zentrum: Gegner kommen aus dem Wald (knapp hinter dem begehbaren Bereich)
+  early: { until: 16, size: 1.4, hp: 1.25 }   # 29.11.2026 (Basti) härterer Anfang: Welle 1 x1,4 Gegner und x1,25 Leben, bis Welle 16 linear zurück auf x1
   firstWaveEnemies: 5      # Welle 1: genau so viele Gegner (nur Waschbären), x countMultiplier
   countMultiplier: 0.9     # 25.11.2026 Basti: +50 % Gegner (0,6 -> 0,9), dafür 2/3 Leben. 23.11.2026 0.7 -> 0.6 (Basti: Gegner etwas leichter nach halbierter Beerenmenge; Bot Median wieder ca. Welle 38-40). Sim-Balancing: 1.3 -> 0.7 (Gegneranzahl wuchs viel schneller als die Spielerstärke)
   durationStart: 48        # s Dauer von Welle 1 (Zeit von erster bis letzter Gruppe). 29.11.2026 Basti: Wellen ca. 1-3 min (20 -> 48: Welle 1 = 68 s, Welle 48 = 181 s inkl. countdownAfter)

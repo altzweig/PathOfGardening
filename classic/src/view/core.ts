@@ -7,6 +7,10 @@ import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { outlineU } from './outline';
+// 29.11.2026 flat shading: a tiny or degenerate triangle far away has zero screen-space derivatives, normalize(0) = NaN, and one
+// NaN pixel is smeared over the whole screen by the bloom (black screen, seen on the phone with the Thinktank in view). Guarded here once for every material.
+THREE.ShaderChunk.normal_fragment_begin = THREE.ShaderChunk.normal_fragment_begin.replace('vec3 normal = normalize( cross( fdx, fdy ) );',
+  'vec3 fcr = cross( fdx, fdy ); vec3 normal = dot( fcr, fcr ) > 0.0 ? normalize( fcr ) : vec3( 0.0, 0.0, 1.0 );');
 export { outlineU };
 
 export const rand = (a: number, b: number) => a + Math.random() * (b - a);

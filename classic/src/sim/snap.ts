@@ -36,6 +36,8 @@ export interface PSnap {
   bw?: 0 | 1 | 2 | 3; // 3 = composting (27.11.2026)
   pk?: 1; // 28.11.2026 picking a wild mushroom
   ws?: number; // 29.11.2026 slot of the building worked at (bw 3: Pilzkomposter, Saftpresse, Manufaktur)
+  it?: 1; // 29.11.2026 caught in thorns (earth boss)
+  iz?: number; // 29.11.2026 frozen solid by the frost boss: share of the freeze left 1..0, absent = not frozen
 }
 /** level-up card. hint: short explanation under upgrade values; wp: weapon unlock card (big, glowing), its lines are stat chips, fx: special effect */
 export interface Offer { key: string; cat: 'skill' | 'field' | 'plant' | 'misc'; pic: string; title: string; lines: string[]; hint?: string; wp?: string; fx?: string; combo?: string;
@@ -90,6 +92,10 @@ export interface Snap {
   pl: PSnap[]; en: ESnap[]; fr: FSnap[]; pj: JSnap[]; bo: BSnap[]; /** Spiegeleier: [id, x, y, z, landed, left 0..1, outward angle, lure radius, eaters] */ eg?: number[][]; /** flour clouds: [id, x, z, r, age, life, ignAge (-1 unlit), ix, iz] */ cl?: number[][]; mi: MSnap[]; fi: FiSnap[]; pu: PuSnap[];
   bb: number[][]; // boss berry bombs: [id, x, y, z, armed, frac, rain, radius]
   bs: number;     // boss HP fraction, -1 = no boss
+  /** 29.11.2026 frost boss: ice arrows [id, x, z, angle], frozen ground 0..1 (absent = none). bb rain 2 = ice clump */
+  fa?: number[][]; ic?: number;
+  /** 29.11.2026 earth boss rifts: [id, x0, z0, angle, head m, length m, s since done (-1 tearing)] */
+  eq?: number[][];
   sn?: number[][]; // Shockgun berries on the ground: [id, x, z, ticks left 0..1]
   br?: number[];  // per fruit type: fruit per second of a common field without neighbours
   /** Händler (24.11.2026): [x, z, face, state 0 coming / 1 ready / 2 turning / 3 leaving, s in this state, s of ready time left] */

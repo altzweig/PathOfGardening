@@ -144,11 +144,13 @@ export const TABLES: Record<string, string> = {
   wl: 'upp' + 'uu',                         // 26.11.2026 Steinkohle posts: id x z hp maxHp (a post costs bytes once, then only hp changes)
   sk: 'upp' + 'a' + 'uu',                   // 26.11.2026 Mehlsäcke stacks: id x z angle hp maxHp
   xo: 'uppp',                               // 26.11.2026 Myzel-XP orbs: id x y z
+  fa: 'upp' + 'a',
+  eq: 'upp' + 'a' + 'ggg',                  // 29.11.2026 earth boss rifts: id x0 z0 angle head len t                          // 29.11.2026 frost boss ice arrows: id x z angle
 };
 export const TABLE_KEYS = Object.keys(TABLES) as (keyof Snap & string)[];
 /** player object keys in a fixed order (row index = position here) */
-export const PL_KEYS = ['id', 'c', 'x', 'z', 'f', 'be', 'hp', 'mhp', 'al', 'st', 'sa', 'sx', 'sh', 'ms', 'sw', 'sd', 'wk', 'rs', 'po', 'fl', 'ti', 'rr', 'ra', 'xb', 'fo', 'fa', 'fc', 'fw', 'fr', 'lw', 'aw', 'sp', 'sk', 'dk', 'rh', 'cw', 'ch', 'ht', 'bw', 'pk', 'ws'] as const; // 29.11.2026 ws (building worked at) appended // 28.11.2026 pk (picking a mushroom) appended; // 26.11.2026 bw (Werkbank hammering) appended
-const PL_T = 'uuppa' + 'g'.repeat(5) + 'f' + 'g'.repeat(3) + 'fgg' + 'g'.repeat(3) + 'f' + 'g'.repeat(4) + 'a' + 'g'.repeat(5) + 'f' + 'g'.repeat(6) + 'u' + 'u' + 'u'; // ... sk dk rh cw ch ht, bw, pk, ws
+export const PL_KEYS = ['id', 'c', 'x', 'z', 'f', 'be', 'hp', 'mhp', 'al', 'st', 'sa', 'sx', 'sh', 'ms', 'sw', 'sd', 'wk', 'rs', 'po', 'fl', 'ti', 'rr', 'ra', 'xb', 'fo', 'fa', 'fc', 'fw', 'fr', 'lw', 'aw', 'sp', 'sk', 'dk', 'rh', 'cw', 'ch', 'ht', 'bw', 'pk', 'ws', 'iz', 'it'] as const; // 29.11.2026 ws (building worked at) appended // 28.11.2026 pk (picking a mushroom) appended; // 26.11.2026 bw (Werkbank hammering) appended
+const PL_T = 'uuppa' + 'g'.repeat(5) + 'f' + 'g'.repeat(3) + 'fgg' + 'g'.repeat(3) + 'f' + 'g'.repeat(4) + 'a' + 'g'.repeat(5) + 'f' + 'g'.repeat(6) + 'u' + 'u' + 'u' + 'g' + 'g'; // ... sk dk rh cw ch ht, bw, pk, ws, iz, it
 const typeOf = (tb: string, i: number): FT => ((tb === 'pl' ? PL_T : TABLES[tb])[i] ?? 'g') as FT;
 
 export type Row = any[];

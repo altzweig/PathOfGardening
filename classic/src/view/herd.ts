@@ -9,7 +9,7 @@ import { outlineU } from './outline';
 import { FUNGUS_GLOW } from './fungi';
 import { SHADOW_LAYER, bakeAnimal, eyeColor, gaitOf, isFungus, keyType, spineFlash, spineGlow, spineTex, template, type AnimIn, type Baked, type Clip } from './animals';
 
-const CAP: Record<string, number> = { boss: 8, f_boss: 8 };
+const CAP: Record<string, number> = { boss: 8, f_boss: 8, f_boss_raccoon: 4, f_boss_stump: 4 };
 const DEFAULT_CAP = 320;
 const sst = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));

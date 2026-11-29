@@ -520,7 +520,7 @@ class Game {
       const sh = sharedQ(snap);
       for (const p of h.peers) {
         const pl = sim.player(p.id);
-        const mv: MV | null = pl ? [pl.x, pl.z, pl.face, pl.walk, pl.sta, pl.staT, pl.staX ? 1 : 0, pl.sprint ? 1 : 0, sim.stunF(pl), pl.kb ? 1 : 0, pl.alive ? 1 : 0] : null;
+        const mv: MV | null = pl ? [pl.x, pl.z, pl.face, pl.walk, pl.sta, pl.staT, pl.staX ? 1 : 0, pl.sprint ? 1 : 0, sim.moveF(pl), pl.kb ? 1 : 0, pl.alive ? 1 : 0, pl.vx ?? 0, pl.vz ?? 0, sim.iceGrip()] : null; // 29.11.2026 + velocity and ice grip (frost boss)
         p.net.sendSnap(this.netTick, guestQ(sh, snap.me, p.id, mv));
       }
     }
@@ -709,7 +709,7 @@ class Game {
       if (!headless && this.curSnap) {
         const a = this.prevSnap ?? this.curSnap, k = this.tickAcc / DT;
         const p = sim.player(this.me); let at: { x: number; z: number; face: number; walk: number } | null = null;
-        if (p && p.alive) { const st = { x: p.x, z: p.z, face: p.face, walk: p.walk, sta: p.sta, staT: p.staT, staX: p.staX, sprint: p.sprint }; if (!p.kb) predictStep(this.cfg, st, it, this.tickAcc, { sf: sim.stunF(p), kb: false, chest: sim.chestOn, sb: sim.sb }); at = st; }
+        if (p && p.alive) { const st = { x: p.x, z: p.z, face: p.face, walk: p.walk, sta: p.sta, staT: p.staT, staX: p.staX, sprint: p.sprint, vx: p.vx, vz: p.vz }; if (!p.kb) predictStep(this.cfg, st, it, this.tickAcc, { sf: sim.moveF(p), kb: false, chest: sim.chestOn, sb: sim.sb, ice: sim.iceGrip() }); at = st; }
         this.view.apply({ ...this.ownNow(lerpSnap(a, this.curSnap, k), at, it), ev: this.viewEv }); this.viewEv = [];
       }
     } else if (this.mode === 'solo') {

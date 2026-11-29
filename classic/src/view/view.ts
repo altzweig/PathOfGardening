@@ -35,7 +35,7 @@ import {
   part, punchStar, dustCloud, pxScale, rand, rakeSweep, rectGeo, scene, sectorGeo, setBar, torch, updateFx, windU, gardenLight, renderer, envU,
 } from './core';
 import { ASP_TIP_BUSH, BUSH_MAT, juiceBottle, CHILI_STEM, EYE_COL, FRUIT_COL, FRUIT_HEX, PLAYER_RING, PROJ_ASP, PROJ_ASP_TIP, PlantMats, ELITE_COL, INK, buildEnemy, buildPlant, buildPlayer, fruitMesh, EnemyParts } from './models';
-import { DEATH_TIME, animalKey, setEnemyLook, setRim, variantKeys } from './animals';
+import { BOSS_KEY, DEATH_TIME, animalKey, setEnemyLook, setRim, variantKeys } from './animals';
 import { FUNGUS_SPORE } from './fungi';
 import { AnimState, Herd } from './herd';
 import { loadNature, natureMesh } from './nature';
@@ -50,6 +50,7 @@ import { Rig, animateArms, animateLegs, disposeFarmer, sitPose } from './farmer'
 import { carryApply, carryRestore } from './carry';
 import { Look, cleanLook, lookKey } from '../look';
 import { FlourFX } from './flourfx';
+import { BossFX, animFrostClump, frostClump } from './bossfx';
 import { MinePool } from './minepool';
 import { MUSH_HEX, ShroomPool, mushMesh } from './mushrooms';
 import { EggFX, fryingPan } from './eggfx';
@@ -195,6 +196,10 @@ export interface LocalAim { weapon: Weapon | null; x: number; z: number; show: b
 export class GameView {
   cfg!: Balancing;
   private flourFx = new FlourFX();
+  private _bfx?: BossFX; // 29.11.2026 boss effects (frost / earth)
+  private get bfx() { return this._bfx ??= new BossFX(this.cfg); }
+  /** 29.11.2026 attack pattern of a boss of this role (enemies.boss.order / kinds) */
+  private bossKind(type: string) { const B = this.cfg.enemies.boss, i = (B.order ?? []).indexOf(type as EnemyType); return i >= 0 ? B.kinds?.[i] : undefined; }
   private minePool = new MinePool(); // Kohlminen: one InstancedMesh, up to 100+
   /** 27.11.2026 Wildpilze at the rim (instanced), chips over composter and chest */
   private shroomPool: ShroomPool | null = null; private shBars = new Map<number, HTMLElement>(); private compEl: HTMLElement | null = null; private chestEl: HTMLElement | null = null; private chestUpT = 0;
@@ -611,7 +616,7 @@ export class GameView {
     this.setPlacing(null);
     this.vanishing.length = 0; this.confirmSlot = -1;
     this.chest = null; this.chestFn = null; this.merchant.clear(); merchantReset(); this.myc.clear(); this.chestBar = null; this.chestKick = 0;
-    this.flourFx.clear(); this.rifts.clear(); this.rise.clear(); this.minePool.clear(); this.shroomPool?.clear(); for (const el of this.shBars.values()) el.remove(); this.shBars.clear(); this.compEl?.remove(); this.compEl = null; this.chestEl?.remove(); this.chestEl = null; this.eggFx.clear(); stopAllLoops(); this.heat.clear(); this.fire.clear(); PART.clear(); clearFx(); clearBolts(); clearEyes(); this.snap = null; this.fieldKey = ''; this.bits.length = 0;
+    this.flourFx.clear(); this._bfx?.clear(); this.rifts.clear(); this.rise.clear(); this.minePool.clear(); this.shroomPool?.clear(); for (const el of this.shBars.values()) el.remove(); this.shBars.clear(); this.compEl?.remove(); this.compEl = null; this.chestEl?.remove(); this.chestEl = null; this.eggFx.clear(); stopAllLoops(); this.heat.clear(); this.fire.clear(); PART.clear(); clearFx(); clearBolts(); clearEyes(); this.snap = null; this.fieldKey = ''; this.bits.length = 0;
   }
 
   // ---------------- state ----------------
@@ -717,7 +722,7 @@ export class GameView {
         // 25.11.2026: the outline is part of the animal material (no second hull mesh), elites a thinner line
         if (!boss) setRim(b.P.a, INK, elite ? .56 : .5);
         if (elite) b.g.scale.setScalar(this.cfg.enemies.elite.scale); void ELITE_COL;
-        if (e[7] & EF.boss) { b.g.scale.setScalar(this.cfg.enemies.boss.scale); setRim(b.P.a, 0x8a4cff, .42); } // boss: huge, violet outline
+        if (e[7] & EF.boss) { const B = this.cfg.enemies.boss, bk = this.bossKind(type), F = bk === 'frost' ? B.frost : bk === 'earth' ? B.earth : undefined; b.g.scale.setScalar(F?.scale ?? B.scale); setRim(b.P.a, bk === 'frost' ? 0x1d4f9a : bk === 'earth' ? 0x4a2608 : 0x8a4cff, .42); } // boss: huge; outline violet, 29.11.2026 deep blue (frost) / dark brown (earth)
         v = { g: b.g, P: b.P, type, elite, key: b.P.a.key, st: new AnimState(), s: e, x: e[2], z: e[3], squash: 0, carry: '' };
         v.g.position.set(e[2], 0, e[3]); v.g.rotation.y = e[4]; this.enemies.set(e[0], v);
       }
@@ -754,11 +759,14 @@ export class GameView {
     for (const [fid, v] of this.fruits) if (v.seen !== id) { this.dyn.remove(v.g); this.fruits.delete(fid); }
     // boss berry bombs: big blueberry in flight / falling, glowing violet-blue circle on the ground until it explodes
     this.sync(this.bbombs, s.bb || [], id, b => b[0], (b) => {
+      if (b[6] === 2) return frostClump(b[7]); // 29.11.2026 frost boss: falling ice clump + growing shadow
       const g = new THREE.Group(); const berry = fruitMesh('blue', b[6] ? 3.4 : 2.4); g.add(berry);
       const ring = new THREE.Mesh(GEO.circle, new THREE.MeshBasicMaterial({ color: 0x7a5cff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
       ring.rotation.x = -Math.PI / 2; ring.scale.setScalar(b[7]); g.add(ring); g.userData = { berry, ring }; return g;
     }, (v, b) => {
-      v.tx = b[1]; v.ty = 0; v.tz = b[3]; const { berry, ring } = v.m.userData;
+      v.tx = b[1]; v.ty = 0; v.tz = b[3];
+      if (v.m.userData.frost) { animFrostClump(v.m, b[2], b[5], this.dtLast); return; }
+      const { berry, ring } = v.m.userData;
       berry.position.y = b[2]; ring.position.y = .06;
       const warn = b[4] || b[6] ? b[5] : 0; (ring.material as THREE.MeshBasicMaterial).opacity = warn ? .15 + .35 * warn * (.6 + .4 * Math.sin(performance.now() / 40)) : 0;
     });
@@ -780,6 +788,7 @@ export class GameView {
         if (m[5] && Math.random() < .2) PART.spawn(V(v.x, .12, v.z), V(rand(-.1, .1), .7, rand(-.1, .1)), 0xff8a20, .08, .3, { a: .9 }); v.m.scale.setScalar(.065 * (1 + k * .5) * (1 + Math.sin(performance.now() / (160 - k * 110) + m[0]) * (.08 + k * .14))); mat.emissiveIntensity = 1.2 + k * k * 2.6; });
     // Shockgun berries lying on the ground
     this.sync(this.snodes, s.sn || [], id, n => n[0], () => nodeMesh(), (v, n) => { v.tx = n[1]; v.ty = .08; v.tz = n[2]; animNode(v.m, n[1], n[2], n[3]); });
+    this.bfx.sync(s, id); // 29.11.2026 boss arrows, frozen ground, earth rifts
     for (const e of s.ev) this.event(e);
   }
   /** 25.11.2026 Werkbank on slot s.bn (earth hex like the chest, sign + bar facing the camera at +z); the idea being researched
@@ -1160,6 +1169,7 @@ export class GameView {
   };
   private event(e: Ev) {
     if (comboEvent(e, this.comboCtx)) return;
+    this._bfx?.event(e, this.comboCtx.shake);
     switch (e.k) {
       case 'snd': play(e.n); break;
       case 'overheat': for (let i = 0; i < 10; i++) PART.spawn(V(e.x + rand(-.2, .2), 1, e.z + rand(-.2, .2)), V(rand(-.2, .2), rand(.6, 1.1), rand(-.2, .2)), 0xd8d4cc, rand(.15, .25), rand(.8, 1.3), { s1: 2, a: .45 }); break; // Körner-MP: steam
@@ -1379,7 +1389,7 @@ export class GameView {
       for (let k = 1; k <= 3; k++) add(bombMesh(k, 0));
       add(fruitMesh('cab', 1, false, true)); add(fruitMesh('cab', .6, false, false)); add(nodeMesh()); add(mineObj(false)); add(mineObj(true));
       for (const f of FRUITS) add(fruitMesh(f, 1));
-      this.herd.warm([...ENEMIES.filter(e => e !== 'squirrel').map(e => animalKey(e)), animalKey('raccoon', true), ...variantKeys()]); // instanced animals: one of each species (baked motion)
+      this.herd.warm([...ENEMIES.filter(e => e !== 'squirrel').map(e => animalKey(e)), animalKey('raccoon', true), ...Object.values(BOSS_KEY), ...variantKeys()]); // instanced animals: one of each species (baked motion)
       add(merchantWarm()); // Händler: paled colours, golden sweep, tarp dissolve
       // 25.11.2026 Werkbank-Techtree: pea pistol + pea, wheat shotgun, workbench (sign, bar, glow), hammer, pea vines
       add(peaPistol().g); add(peaProjectile()); add(wheatShotgun().g); add(createWorkbench({ xpColor: XP_GOLD }).group); add(createHammer().g);
@@ -1389,6 +1399,7 @@ export class GameView {
     this.minePool.warm(); // instanced variant of the cabbage material
     if (cfg.mushrooms) this.shrooms().warm();
     this.benchDust.warm(); this.wallPool.warm(); this.sackPool.warm(); this.myc.warm(); this.myc.frame(0); // work dust + cabbage wall + Myzel orb / shimmer: one invisible instance each
+    this.bfx.warm(); // 29.11.2026 ice arrows, ice ground, rift + tentacles, clump, ice block, frost screen pass
     G.traverse(o => { if (!(o as THREE.Light).isLight) o.visible = true; o.frustumCulled = false; });
     G.traverse(o => { if ((o as THREE.Light).isLight) o.parent?.remove(o); }); // no extra lights: that would change every shader
     G.scale.setScalar(1e-4); G.position.set(0, -.5, 0); scene.add(G);
@@ -1400,12 +1411,12 @@ export class GameView {
     const wb = makeBar(.5, .05, 0xd23a2e); wb.position.set(0, -50, 0);
     try { renderer.compile(barScene, camera); } catch { /* the render below still compiles */ }
     syncBarPass(); composer.render(); barGroup.remove(wb); enemyBars.begin(); enemyBars.end();
-    scene.remove(G); this.myc.unwarm(); this.flourFx.clear(); this.minePool.clear(); this.shroomPool?.clear(); this.benchDust.clear(); this.wallPool.clear(); this.wallSig = NaN; this.sackPool.clear(); this.sackSig = NaN; merchantReset();
+    scene.remove(G); this.bfx.unwarm(); this.myc.unwarm(); this.flourFx.clear(); this.minePool.clear(); this.shroomPool?.clear(); this.benchDust.clear(); this.wallPool.clear(); this.wallSig = NaN; this.sackPool.clear(); this.sackSig = NaN; merchantReset();
   }
   frame(dt: number) {
     dt = Math.max(0, dt); // 25.11.2026: the first rAF after a long prewarm can hand in a negative dt (timers ran backwards: red hurt screen)
     resetFlameLight();
-    windU.value += dt; this.flourFx.frame(dt); this.eggFx.frame(dt); this.minePool.frame(dt, this.smooth ? 1 - Math.exp(-dt * 16) : 1);
+    windU.value += dt * (1 - (this._bfx?.iced ?? 0)); this.flourFx.frame(dt); // 29.11.2026 frozen ground: wind (grass, crops, trees) stands still this.eggFx.frame(dt); this.minePool.frame(dt, this.smooth ? 1 - Math.exp(-dt * 16) : 1);
     this.heat.update(dt, performance.now() / 1000); this.fire.setScale(pxScale); this.fire.update(dt);
     const s = this.snap, k = this.smooth ? 1 - Math.exp(-dt * 16) : 1, now = performance.now() / 1000;
     if (!s && this._herd) { this._herd.begin(); this._herd.end(); }
@@ -1453,6 +1464,7 @@ export class GameView {
     const night = 1 - dayNow().day;
     if (Math.random() < dt * 2 * night) { const a = rand(0, 7), r = rand(2, 13); PART.spawn(V(Math.cos(a) * r, rand(.3, 1.6), Math.sin(a) * r), V(rand(-.2, .2), rand(-.05, .15), rand(-.2, .2)), Math.random() < .5 ? 0xd8ff70 : 0xffd070, .07, rand(3, 6), { a: .8 }); } // fireflies
     else if (Math.random() < dt * 2.5 * (1 - night)) { const a = rand(0, 7), r = rand(2, 15); PART.spawn(V(Math.cos(a) * r, rand(.4, 2), Math.sin(a) * r), V(rand(.15, .4), rand(-.03, .08), rand(-.1, .1)), 0xfff4d0, .05, rand(4, 7), { a: .35 }); } // pollen drifting in the sun
+    { const me = this.players.get(this.me); if (this._bfx) { this._bfx.meFrz = me?.s.iz ?? 0; this._bfx.frame(dt, me?.x ?? 0, me?.z ?? 0); } }
     this.dtLast = dt; updateComboFx(dt); PART.update(dt); updateFx(dt); updateBolts(dt); this.updateBits(dt); this.updateNums(dt); this.updatePress(dt); this.updateFlyers(dt);
     this.updateCamera(dt);
     const meV = this.players.get(this.me);
@@ -1498,6 +1510,12 @@ export class GameView {
       if (bw) workRot = Math.atan2(-dx, -dz);
     }
     v.g.position.set(px, 0, pz); v.g.visible = !!s.al; v.ring.visible = !!s.al; v.ring.position.set(px, .035, pz);
+    this.bfx.playerIce(v.g, s.al ? s.iz : undefined, dt); // 29.11.2026 frozen solid by the frost boss
+    { // 29.11.2026 thorns of the earth boss tentacles: a thorny vine wraps around the player
+      const u = v as any, on = !!s.it && !!s.al;
+      if (on && !u.thorn) { u.thorn = thornWrap(); u.thorn.scale.set(.36, .95, .36); u.thorn.position.y = .12; v.g.add(u.thorn); u.thornK = 0; }
+      if (u.thorn) { u.thornK = clamp(u.thornK + (on ? dt * 6 : -dt * 3), 0, 1); u.thorn.visible = u.thornK > 0; u.thorn.rotation.y += dt * .8; u.thorn.children[0].scale.set(1, u.thornK, 1); }
+    }
     const swinging = s.sw > 0;
     v.rot = lerpAngle(v.rot, workRot ?? (swinging ? s.sd : s.f), swinging ? .55 : .25); // a running stroke turns with the player at once
     const sp = s.sp || 0; // Mehlsack: one full turn, fast start, soft stop; Bratpfanne: whips round and stops almost dead
@@ -1805,12 +1823,13 @@ export class GameView {
     v.P.body.position.set(0, 0, 0); v.P.body.rotation.set(0, 0, 0); // baked motion (herd.ts): only the extra offsets below go on the body
     const tongue = v.type === 'toad' && fl & EF.tongue ? e[10] : 0;
     if (v.P.tongue) { v.P.tongue.visible = tongue > 0; (v.P.tongue.userData.len as THREE.Object3D).scale.set(1, 1, Math.max(.01, tongue)); }
-    v.st.step(v.type, this.herd.baked(v.key), {
+    const iceStill = !!this._bfx && this._bfx.iced > .3 && !!(fl & EF.frozen) && !(fl & EF.boss); // 29.11.2026 frozen ground: animals stand still mid-motion
+    if (!iceStill) v.st.step(v.type, this.herd.baked(v.key), {
       x: v.x, z: v.z, yaw: v.g.rotation.y, dt, now, stun: !!stun, flee: !!(fl & EF.flee), flash: !!(fl & EF.flash), lunge: !!(fl & EF.lunge), carry: e[8].length,
       air: v.type === 'toad' ? (air ? clamp(e[9] / TA, 0, 1) : 0) : sq ? e[10] / ((this.cfg.enemies.squirrel?.hopHeight ?? .22) || .22) : 0,
       climb: sq && e[9] === 1, windup: fl & EF.windup ? e[9] : 0, charge: !!(fl & EF.charge), puff,
-      surge: v.type === 'stump' ? e[9] : undefined,
-      tongue: v.type === 'toad' && fl & EF.tongue ? e[10] : 0, rear: fl & EF.boss && e[9] === 1 ? clamp(e[10] * 3, 0, 1) : 0,
+      surge: v.type === 'stump' && !(fl & EF.boss) ? e[9] : undefined,
+      tongue: v.type === 'toad' && fl & EF.tongue ? e[10] : 0, rear: fl & EF.boss && (e[9] === 1 || (e[9] === 5 && this.bossKind(v.type) === 'frost')) ? clamp(e[10] * 3, 0, 1) : 0,
     });
     v.P.stars.visible = !!stun; if (stun) v.P.stars.rotation.y += dt * 6;
     { // Dornenfessel: a thorny vine wraps twice around the animal (23.11.2026)
@@ -1849,6 +1868,7 @@ export class GameView {
     v.squash = Math.max(0, v.squash - dt); const q = v.squash / .14;
     v.P.body.scale.set(1 + q * .25 + crouch * .22, 1 - q * .3 - crouch * .38, 1 + q * .25 + crouch * .22);
     const bleedGlow = fl & EF.bleed ? (.5 + .5 * Math.sin(now * 12)) * .9 : 0;
+    if (fl & EF.boss && this.bossKind(v.type)) { this.animBoss(v, dt, now); return; } // 29.11.2026 frost / earth boss
     if (fl & EF.boss && e[9] === 1) { // boss charging: shakes and glows violet
       v.P.body.position.x += Math.sin(now * 45) * .04 * e[10]; for (const m of v.P.mats) m.emissive.setRGB(.25 * e[10], .1 * e[10], .5 * e[10]);
       if (Math.random() < .4) PART.spawn(V(v.x + rand(-.6, .6), rand(.3, 1.2), v.z + rand(-.6, .6)), V(0, .8, 0), 0x8a4cff, .2, .5); return;
@@ -1876,6 +1896,38 @@ export class GameView {
     // health bar only while hurt (25.11.2026 Basti), all bars in one instanced draw call (core.ts enemyBars)
     if ((fl & EF.bar) && (e[5] < .999 || (e[6] >= 0 && e[6] < .999)))
       enemyBars.add(v.x, (v.type === 'toad' || v.type === 'squirrel' ? .85 : v.type === 'stump' ? 2.95 : 1.05) + hy, v.z, v.elite || v.type === 'stump' ? 1 : .6, v.elite ? .12 : .07, e[5], e[6], 0xd23a2e);
+  }
+  /** 29.11.2026 frost Umärmling / Erdpilz: glow while winding up, ice / dirt particles, the Erdpilz tips over and rolls as a log */
+  private animBoss(v: EView, dt: number, now: number) {
+    const e = v.s, a = e[9], p = e[10], kind = this.bossKind(v.type), sc = v.g.scale.x, u = v as any, fl = e[7];
+    const glow = (r: number, g: number, b: number) => { for (const m of v.P.mats) m.emissive.setRGB(r, g, b); };
+    const flash = fl & EF.flash ? .35 : 0;
+    if (kind === 'frost') {
+      const wind = a === 1 || a === 5 ? p : 0;
+      if (wind) v.P.body.position.x += Math.sin(now * 45) * .04 * wind;
+      const pulse = .5 + .5 * Math.sin(now * 6);
+      glow(flash + .04 + .1 * wind, flash + .12 + .3 * wind + .04 * pulse, flash + .26 + .55 * wind + .06 * pulse);
+      if (wind && Math.random() < dt * (a === 5 ? 40 : 18)) { const b = rand(0, 7), r = rand(.6, 1.6) * sc * .5; PART.spawn(V(v.x + Math.cos(b) * r, rand(.2, .6), v.z + Math.sin(b) * r), V(-Math.cos(b) * .8, rand(.8, 1.8), -Math.sin(b) * .8), Math.random() < .5 ? 0xe8f8ff : 0x6ac8ff, rand(.1, .2), .6, { a: .9 }); }
+      if (a === 3 && Math.random() < dt * 20) PART.spawn(V(v.x + rand(-.5, .5), rand(.5, 1.5) * sc * .5, v.z + rand(-.5, .5)), V(rand(-2, 2), .4, rand(-2, 2)), 0xd8f2ff, .12, .4); // spin: frost spray
+      if (a === 6 && Math.random() < dt * 60) PART.spawn(V(v.x + rand(-.4, .4) * sc, rand(.1, .5) * sc, v.z + rand(-.4, .4) * sc), V(rand(-.3, .3), rand(.2, .8), rand(-.3, .3)), Math.random() < .5 ? 0xffffff : 0x8fd4ff, rand(.14, .26), .5, { a: .9, s1: .05 }); // ram: ice trail
+      if (Math.random() < dt * 4) PART.spawn(V(v.x + rand(-.5, .5) * sc * .5, rand(.8, 1.4) * sc * .5, v.z + rand(-.5, .5) * sc * .5), V(0, -.2, 0), 0xe8f8ff, .06, 1.2, { a: .8 }); // cold breath, always
+    } else {
+      const wind = a === 1 ? p : 0;
+      if (wind) v.P.body.position.x += Math.sin(now * 40) * .05 * wind;
+      glow(flash + .12 * wind + .03, flash + .06 * wind + .015, flash);
+      if (wind && Math.random() < dt * 20) PART.spawn(V(v.x + rand(-.6, .6) * sc * .5, .1, v.z + rand(-.6, .6) * sc * .5), V(rand(-.4, .4), rand(.6, 1.4), rand(-.4, .4)), Math.random() < .5 ? 0xd99a3a : 0x5a3a1c, rand(.08, .16), .5, { g: 4 });
+      // log roll: tips over sideways (lies across the way it rolls), spins with the distance it travels
+      const tipT = a === 2 ? p : a === 6 || a === 7 ? 1 : 0;
+      u.tip = a === 2 ? p : lerp(u.tip ?? 0, tipT, 1 - Math.exp(-dt * 8));
+      const ox = u.lx ?? v.x, oz = u.lz ?? v.z; u.lx = v.x; u.lz = v.z;
+      const h = v.P.a.h || 2.4, rr = Math.max(.35, h * .2);
+      if (a === 6) u.roll = (u.roll ?? 0) + Math.hypot(v.x - ox, v.z - oz) / (rr * sc);
+      else u.roll = lerp(u.roll ?? 0, Math.round((u.roll ?? 0) / Math.PI) * Math.PI, 1 - Math.exp(-dt * 6));
+      const t = u.tip;
+      if (t > .001) { v.P.body.rotation.set(u.roll * t, 0, t * Math.PI / 2); v.P.body.position.x += t * h * .5; v.P.body.position.y += t * rr; }
+      if (a === 6 && Math.random() < dt * 40) PART.spawn(V(v.x + rand(-1, 1) * sc * .6, .1, v.z + rand(-1, 1) * sc * .6), V(rand(-1, 1), rand(.5, 1.5), rand(-1, 1)), Math.random() < .6 ? 0x6a4a28 : 0xa8865a, rand(.15, .3), .6, { a: .6, g: 3 });
+    }
+    if ((fl & EF.bar) && e[5] < .999) enemyBars.add(v.x, (v.P.a.h || 1) * sc + .35, v.z, 1.6, .14, e[5], e[6], 0xd23a2e);
   }
   private shrooms() {
     if (!this.shroomPool) { this.shroomPool = new ShroomPool(scene, this.cfg.mushrooms?.life ?? 120); this.shroomPool.sparkle = (x, y, z, c) => PART.spawn(V(x, y, z), V(0, .25, 0), c, .05, .7, { a: .8 }); }

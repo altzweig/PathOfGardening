@@ -788,3 +788,13 @@ Nach Bastis Referenzbild (dunkler, steiniger Boden, an den Rändern tiefe Risse 
 - Myzellenmanufaktur: baut Myzellenbatterien, sobald genug Myzel da ist (bezahlen, dann Aktion halten).
 - Bedienung: Gebäude antippen oder anklicken (am PC nicht, wenn ein Tier näher als 7 m ist, dann schießt der Klick), T öffnet den Techtree, G das Gebäude daneben, H die Saftpresse von überall. In der Nähe zeigt ein Hinweis über dem Gebäude die Taste (PC) oder eine tippende Hand (Handy); der Hinweis selbst ist anklickbar.
 - Tutorial: Feld, ernten, schießen, Truhe durchwühlen, zum Thinktank, Pilzkomposter erforschen, meditieren, bauen.
+
+## Bosse in Welle 10 und 20, schwererer Start (29.11.2026, Basti)
+
+- Wellen 1–16 schwerer: `waves.early` (Gegnerzahl ×1,4, Leben ×1,25, läuft bis Welle 16 auf ×1 aus). Ziel: ein geübter Spieler scheitert um Welle 15–20 (Bot mit unendlich Munition: Median 19).
+- Umärmling (erste Pilze, früher Waschbär) flieht erst unter 20 % Leben, Elite und Bosse fliehen nie.
+- Bosse kommen in `boss.waves` (10, 20) in Spawn-Reihenfolge der Pilzwesen (`boss.order`), Angriffsmuster `boss.kinds` (frost, earth). Ihre Angriffe zerstören keine Felder oder Gebäude, nur Mauern und Mehlsäcke. Die Truhe greifen sie nur an, solange kein Spieler lebt.
+- Prozent-Schaden heißt Anteil der Start-Leben des Spielers, nicht mit der Welle skaliert, Schild fängt zuerst ab.
+- **Frost-Umärmling (Welle 10):** groß, eisblau, Eiskristallkrone. Nahkampf wie ein Umärmling, Angriffe der Reihe nach: (1) dreht sich 2 Runden à 1,6 s und schießt alle 30° einen stacheligen Eispfeil (30 %, 1 s eingefroren); (2) Eisklumpen aus dem Hut: grau-blauer Schatten 1 s vorher, 5–8 Klumpen bis 5 m um den Spieler, Radius 0,6 m (30 %, 1 s eingefroren), Annahme 3 Salven; (3) Eisboden: alles wird blau und hält an (Felder, Myzel-Ernte, Tiere, Wind), Frost-Vignette mit Eiskristallen, der Spieler rutscht (Griff `ice.grip`), der Boss lädt 2 s und rammt (35 %, Rückstoß).
+- **Erdpilz (Welle 20):** großer braun-ockerner Stelzstumpf. (1) Erdriss Richtung Spieler, 15 m/s, 15 m oder bis zum Rand, 0,6 m breit (40 % direkt), 0,3 s danach peitschen stachelige Pilztentakel zu beiden Seiten (25 % bis 0,6 m neben dem Riss, 2 s Dornen = halbe Geschwindigkeit); (2) 8 Stellen links und rechts des Spielers in 5 m, je 2 normale Gegner (Umärmling/Panda) kriechen aus dem Boden; (3) kippt um und rollt als Stamm quer über den ganzen Garten (30 %, 1 s Betäubung), bleibt 0,2–2 s liegen, zielt neu, rollt wieder (Annahme 3 Rollen).
+- Alle Werte in `balancing.yaml` unter `enemies.boss` (frost, earth).

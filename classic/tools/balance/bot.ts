@@ -1,7 +1,7 @@
 // Headless balancing bot for Classic: plays a full run of the real Sim (no rendering) and reports how it went.
 // Usage via tools/balance/run.mjs. The bot only takes level-ups that give a real advantage right now (see score()).
 import { Sim } from '../../src/sim/sim';
-import { isBuilding, Balancing, SkillId, ammoPool } from '../../src/config';
+import { isBuilding, Balancing, SkillId, ammoPool, FRUITS, SKILLS } from '../../src/config';
 import { emptyIntent } from '../../src/sim/snap';
 import { fertAfford, fertLv, fertMax, fertOpen, fertRecipe, fertTarget, nodeAvailable, rNodes, treeOpen } from '../../src/sim/research';
 
@@ -37,6 +37,7 @@ export function runBot(cfg: Balancing, o: BotOpts): RunResult {
     const left = rNodes(cfg).filter(n => n.kind !== 'speed' && !nodeAvailable(cfg, sim.rs, n.id) && !sim.rs.done.includes(n.id) && !n.start).length + ns.filter(n => n.kind !== 'speed').length;
     const sc = (n: typeof ns[number]) => n.kind === 'battery' ? (process.env.BOT_BAT !== '0' && (sim.rs.bp || (sim.mycStock >= (cfg.mycel?.battery?.cost ?? 0) * +(process.env.BOT_BAT_K ?? 1.5) && (!sim.chestBat || sim.fields.reduce((a: number, f: any) => a + (f.myc ?? 0), 0) + sim.mycPend < 1 + Math.floor((sim.level - 1) / (cfg.mycel?.levelStep || 5))))) ? 2.2 : -1) // 29.11.2026 Myzellenbatterie: one for the chest, then as many field stages as the Myzel income carries (1 + 1 per levelStep levels)
       : n.kind === 'speed' ? (o.rsSpeed === false ? -1 : left >= 4 && sim.rs.speedLv * 3 < sim.rs.done.length ? 2.5 : -1)
+      : sim.bMode && n.kind === 'building' && ['compost', 'press', 'myco'].includes(n.ref as string) ? 2.8 // 29.11.2026 Gebäude-Techtree: Pilzkomposter -> Saftpresse -> Manufaktur
       : n.ref === 'compost' ? (sim.wave >= +(process.env.BOT_SEED ?? 4) - 1 ? 2.8 : .9) // 27.11.2026 Kompostierer: before the next field (no new tree without Dünger)
       : n.kind === 'building' || n.ref === 'sack' || n.ref?.startsWith('sack_') ? -1 // 26.11.2026 the bot does not build mills / lay sacks
       : n.kind === 'upgrade' && n.ref?.startsWith('fld_') ? (own.has(n.ref.slice(4)) || n.ref.slice(4) === 'pea' ? +(process.env.BOT_FLD ?? 1.6) - (n.lv ?? 1) * .05 : .3) // 26.11.2026 Feld-Upgrades of its ammo fields
@@ -182,7 +183,7 @@ export function runBot(cfg: Balancing, o: BotOpts): RunResult {
       // research mode: between fights every ripe ammo field below the cap is harvested before hammering at the bench
       let rh = null as any; if (rsMode && !tgt) { let rd = 1e9; for (const f of sim.fields) if (ripe(f) && pools.has(f.type) && (p.ammo as any)[f.type] < AMMO_CAP) { const d = Math.hypot(f.x - p.x, f.z - p.z); if (d < rd) { rd = d; rh = f; } } }
       // 27.11.2026 Dünger: the fertilizer in work (the next locked tree; all open: more harvest for its ammo fields) and the nearest mushroom its recipe lacks
-      const comp = rsMode ? sim.compostField() : null; let fTg: string | null = null, shNeed = null as any, fetchNow = false;
+      const comp = rsMode && !sim.bMode ? sim.compostField() : null; let fTg: string | null = null, shNeed = null as any, fetchNow = false;
       if (comp) {
         const wave = Math.floor(sim.wave / +(process.env.BOT_SEED ?? 4)) + 1, T = cfg.research!.trees ?? [], openN = T.filter(t => treeOpen(cfg, sim.rs, t.id)).length;
         const O = fertOpen(cfg, sim.rs), nextLock = O.find(t => !treeOpen(cfg, sim.rs, t));
@@ -196,6 +197,18 @@ export function runBot(cfg: Balancing, o: BotOpts): RunResult {
       }
       // 24.11.2026: the merchant is ready -> walk up to him while there is something to buy
       const mc = sim.merchant, visit = !!mc && mc.st === 1 && !p.shopLock && !!p.shop && p.shop.some(x => !x.sold && (x.cost ?? 1) <= p.ideas);
+      // 29.11.2026 Gebäude-Techtree (bMode): plant found seeds (pea first), pay Soil / juice, work at the paid building,
+      // fetch mushrooms for the next Soil, else rummage in the chest (fruits = ammo, seeds)
+      let bm: { k: string; a?: string; x: number; z: number } | null = null;
+      if (sim.bMode && !tgt) {
+        for (const f of sim.fields) if (f.alive && f.type === 'soil') { const order = ['pea', ...Object.keys(sim.seeds)]; const t = order.find(k => ((sim.seeds as any)[k] ?? 0) > 0); if (t) sim.plantSeed(p.id, f.slot, FRUITS.indexOf(t as any)); }
+        const kf = sim.compostField(); if (kf && !sim.soilPaid && sim.soilHave() >= sim.soilCost()) sim.orderSoil(p.id);
+        const pf = sim.bldField('press'); if (pf && !sim.jOrd && p.skills.pea?.learned) { const J = cfg.juice!; const cur = sim.wJuice.pea; const fs = (J.fruits ?? []).filter(f => sim.known.includes(f) && sim.juiceStock(p, f) >= (J.cost ?? 1)); const f = cur && fs.includes(cur.f) ? cur.f : fs[0]; if (f && (!cur || cur.f === f || cur.n <= 1)) sim.orderJuice(p.id, FRUITS.indexOf(f), SKILLS.indexOf('pea')); }
+        if (sim.soilPaid && kf) bm = { k: 'work', a: 'compost', x: kf.x, z: kf.z };
+        else if (sim.jOrd && pf) bm = { k: 'work', a: 'press', x: pf.x, z: pf.z };
+        else if (kf && !sim.soilPaid) { let bd = 1e9, m = null as any; for (const s of sim.shrooms) { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < bd) { bd = d; m = s; } } if (m && bd < 9) bm = { k: 'shroom', x: m.x, z: m.z }; }
+        if (!bm && !(sim.rs.cur && !sim.rs.ready && p.ammo.pea > +(process.env.BOT_RUM ?? 40))) bm = { k: 'rummage', x: 0, z: 0 };
+      }
       if (visit) { go(mc!.x, mc!.z, 1); A = 'shop'; }
       else if (rf && !close && !(rsMode && gun && tgt?.target?.kind === 'field')) { A = 'harvestLow'; /* 26.11.2026 research mode: an animal eating the garden is shot first */ const d = Math.hypot(rf.x - p.x, rf.z - p.z); if (d > .4) go(rf.x, rf.z, .2); it.fire = 'rake'; }
       else if (gun && tgt) { A = 'shoot'; // shoot
@@ -209,6 +222,9 @@ export function runBot(cfg: Balancing, o: BotOpts): RunResult {
         go(close.x, close.z, .9); it.fire = sec === 'cab' && Math.hypot(p.x - mineX, p.z - mineZ) > 2 ? 'cab' : 'rake'; if (it.fire === 'cab') { mineX = p.x; mineZ = p.z; }
       } else if (fb && fd < (rsMode && sim.rs.cur && !sim.rs.ready && !low ? RS_FETCH : 6)) { go(fb.x, fb.z, .05); A = 'collect'; }
       else if (rh) { A = 'harvest'; const d = Math.hypot(rh.x - p.x, rh.z - p.z); if (d > .4) go(rh.x, rh.z, .2); it.fire = 'rake'; }
+      else if (bm && !tgt && bm.k === 'work') { A = bm.a; go(bm.x, bm.z, 1.0); it.fire = 'rake'; }
+      else if (bm && !tgt && bm.k === 'shroom') { A = 'shroom'; const d = Math.hypot(bm.x - p.x, bm.z - p.z); if (d > .7) go(bm.x, bm.z, .5); else it.fire = 'rake'; }
+      else if (bm && !tgt && bm.k === 'rummage') { A = 'rummage'; go(0, 0, 1.2); it.fire = 'rake'; }
       else if (rsMode && sim.chestAtk && sim.chestHp < sim.chestMax * +(process.env.BOT_HEAL ?? .7)) { A = 'chestHeal'; go(0, 0, 1.0); it.fire = 'rake'; } // 26.11.2026 Truhe: repair it
       // 27.11.2026 Dünger: mushrooms are there -> compost; a mushroom the recipe still needs stands at the rim -> fetch it (rake stroke)
       else if (comp && fTg && fertAfford(cfg, sim.shStock, fTg)) { A = 'compost'; go(comp.x, comp.z, 1.2); it.fire = 'rake'; }

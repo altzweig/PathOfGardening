@@ -413,7 +413,7 @@ function stelzstumpf(R: RigLike) {
     c = mix(c, rot, sst(vn(p.x * 4 + 2, y * 3, p.z * 4), .76, .86) * .35); // soft rotten patches
     c = mix(c, mix(fgD, fg, .5), sst(1 - sst(y, S.y0, S.y0 + .16), .2, 1) * .8); // fungus creeping up from the bottom
     const cr = stumpCrack(az, y); c = mix(c, mix(lil, fgL, .35), sst(cr, .05, .6)); c = mix(c, hole, sst(cr, .75, 1) * .7);
-    const ho = stumpHole(az, y); c = mix(c, mix(lil, C(0xd8a0ff), .3), sst(ho, .02, .35) * (1 - sst(ho, .5, .8))); c = mix(c, hole, sst(ho, .55, .85));
+    const ho = stumpHole(az, y); c = mix(c, C(0x050304), sst(ho, .02, .3)); // 29.11.2026 Basti: eye holes rimmed black
     void n; return mul(c, grain(p, 70, .1));
   };
   R.sheet('torso', P, R.lod === 'full' ? 48 : 18, R.lod === 'full' ? 14 : 8, trunk);
@@ -467,13 +467,20 @@ function stelzstumpf(R: RigLike) {
       R.spineGeos.push(cap);
     }
   }
-  if (R.lod === 'full') for (const sx of [-1, 1]) { // glowing lilac ring round each eye hole
-    const e = ep(sx), a = Math.PI / 2 - sx * S.eyeA, tg = new THREE.TorusGeometry(.058, .009, 3, 10); tg.deleteAttribute('uv'); tg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(tg.attributes.position.count * 2), 2));
-    const col: number[] = []; const cc = new THREE.Color(0xc070ff); for (let k = 0; k < tg.attributes.position.count; k++) col.push(cc.r, cc.g, cc.b);
-    tg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
-    tg.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * (stumpR(a, S.eyeY + .07) - .005) - piv[0], e[1] - piv[1], Math.sin(a) * (stumpR(a, S.eyeY + .07) - .005) - piv[2]), q, new THREE.Vector3(1, 1, 1)));
-    R.spineGeos.push(tg);
+  // 29.11.2026 Basti: lots of the lilac mushrooms grow out of the top, out of the filling: a dense crown, taller in the middle,
+  // the outer ones lean out over the rim first and then curve up towards the light
+  for (let j = 0; j < 18; j++) {
+    const ga = j * 2.39996 + rnd() * .5, rr = Math.sqrt((j + .5) / 18) * .31, x = Math.cos(ga) * rr, z = Math.sin(ga) * rr;
+    const y = 2.24 + .13 * Math.sqrt(Math.max(0, 1 - (rr / .385) ** 2)) - .02, k = rr / .31;
+    const L = .2 + (1 - k) * .26 + rnd() * .12, sr = .016 + L * .04, cr = .04 + L * .1 + rnd() * .015;
+    const out = new THREE.Vector3(Math.cos(ga), 0, Math.sin(ga)), up = new THREE.Vector3(0, 1, 0), lean = .15 + k * .85;
+    const p0 = new THREE.Vector3(x, y, z), p1 = p0.clone().addScaledVector(out, L * .3 * lean).addScaledVector(up, L * (.35 - .2 * lean));
+    const p2 = p1.clone().addScaledVector(out, L * .12 * lean).addScaledVector(up, L * .3), p3 = p2.clone().addScaledVector(up, L * .38);
+    R.tube('torso', [p0, p1, p2, p3].map(v => [v.x, v.y, v.z] as V3), [sr * 1.2, sr, sr * .9, sr * .85], stemCol, { seg: 5, steps: 3 });
+    if (R.lod !== 'full') continue;
+    const cap = stumpCap(cr, .55 + rnd() * .2), tilt = new THREE.Euler((rnd() - .5) * .22, rnd() * 6, (rnd() - .5) * .22);
+    cap.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(p3.x - piv[0], p3.y + cr * .05 - piv[1], p3.z - piv[2]), new THREE.Quaternion().setFromEuler(tilt), new THREE.Vector3(1, 1, 1)));
+    R.spineGeos.push(cap);
   }
 }
 /** one mushroom cap of the Stelzstumpf: a dome (deep lilac in the middle, brighter towards the rim) with a pale gill underside */

@@ -27,7 +27,7 @@ const wu = rNodes(cfg).find(n => n.id.startsWith('u_pea_dmg'))!.id; ok(near(cost
 ok(!treeOpen(cfg, S.rs, 'wheat') && treeOpen(cfg, S.rs, 'pea'), 'nur Startbaum offen');
 const idle = () => S.setIntent(p.id, { mx: 0, mz: 0, ax: 0, az: 1, aim: false, fire: null, tapSeq: p.lastTap, tapW: null, cycle: p.lastCycle });
 idle(); S.update(1 / 30); S.chestHp = 100; S.update(1); ok(near(S.chestHp, 100, .01), `Truhe heilt nicht von selbst (${S.chestHp.toFixed(1)})`);
-const h0 = S.chestHp; hold(0, 1, 1); ok(S.chestHp - h0 > cfg.chest.heal * .9, `Arbeit heilt die Truhe (+${(S.chestHp - h0).toFixed(1)}/s)`);
+const h0 = S.chestHp; hold(0, 1, 1); ok(near(S.chestHp, h0, .01), 'Arbeit an der Truhe gibt es nicht mehr (29.11.2026: nur die Myzellenbatterie repariert)');
 ok(S.chestUp === 0, 'kein Ausbau, solange die Truhe kaputt ist');
 S.rs.fert.wheat = 1; S.rs.trees.push('wheat');
 

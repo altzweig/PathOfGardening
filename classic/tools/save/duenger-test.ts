@@ -21,9 +21,9 @@ const M = cfg.mushrooms, C = cfg.compost;
 
 // whole seconds everywhere
 const whole = (a: number[]) => a.every(v => Number.isInteger(v));
-ok(whole(cfg.research.times.upgradeList) && whole(cfg.research.times.fieldUpList) && whole(C.times) && whole(cfg.chest.upgrade.times), 'alle Zeiten sind ganze Sekunden');
+ok(whole(cfg.research.times.upgradeList) && whole(cfg.research.times.fieldUpList) && whole(C.times), 'alle Zeiten sind ganze Sekunden');
 const flat = (a: number[]) => a.every((v, i) => i < 2 || v - a[i - 1] <= a[i - 1] - a[i - 2]);
-ok(flat(cfg.research.times.upgradeList) && flat(cfg.research.times.fieldUpList) && flat(C.times) && flat(cfg.chest.upgrade.times), 'Zeiten flachen nach hinten ab');
+ok(flat(cfg.research.times.upgradeList) && flat(cfg.research.times.fieldUpList) && flat(C.times), 'Zeiten flachen nach hinten ab');
 
 // mushrooms: start set in the ring, new ones pop up, old ones go, the rake picks them
 ok(S.shrooms.length === M.start, `${S.shrooms.length} Pilze zum Start`);
@@ -62,24 +62,27 @@ for (let l = 0; l < C.max; l++) { ok(near(fertCost(cfg, S.rs, 'pea'), C.times[l]
 ok(S.rs.fert.pea === C.max && near(S.doubleChance(pea) - y0, C.yield * C.max, 1e-6) && S.baseRate('pea') > r0, `Ertrag +${Math.round((S.doubleChance(pea) - y0) * 100)} % bei Stufe ${C.max}`);
 ok(!S.chooseSeed(p.id, pi), 'volle Stufe ist nicht mehr wählbar');
 
-// chest: no regen, repair by work, Ausbau bar + 25 % of the base
+// chest (29.11.2026 Basti): no interaction any more; repairs itself slowly only with a Myzellenbatterie inside
 const hp = cfg.chest.hp; S.chestHp = hp - 50; p.x = 5; p.z = 5; it(null); for (let i = 0; i < 60; i++) S.update(1 / 30);
-ok(near(S.chestHp, hp - 50, .01), 'Truhe heilt nicht von selbst');
-hold(0, 1, 50 / cfg.chest.heal + .3); ok(near(S.chestHp, hp, .01) && S.chestLv === 0, 'Reparatur durch Arbeit');
-for (let l = 0; l < 3; l++) { const c = S.chestUpCost(); hold(0, 1, c + .2); ok(S.chestLv === l + 1 && near(S.chestMax, hp * (1 + .25 * (l + 1)), .01) && near(S.chestHp, S.chestMax, .01), `Ausbau ${l + 1} nach ${c} s: ${S.chestMax} Leben`); S.chestUp = 0; }
-const cv = S.snapshot().cv; ok(cv[1] === Math.round(S.chestMax) && cv[2] === 3 && cv[3] >= 0, 'Snapshot: Truhenstufe + Leiste');
+ok(near(S.chestHp, hp - 50, .01), 'ohne Batterie heilt die Truhe nicht von selbst');
+hold(0, 1, 5); ok(near(S.chestHp, hp - 50, .01) && !p.chestWork && S.chestLv === 0, 'keine Arbeit / kein Ausbau an der Truhe');
+ok(S.snapshot().cb === undefined && S.snapshot().cv[3] === -1, 'Snapshot: keine Batterie, keine Ausbau-Leiste');
+S.cheat(p.id, 'chest.bat', 1); ok(S.chestBat === true && S.snapshot().cb === 1, 'Cheat: Batterie in der Truhe, Snapshot cb = 1');
+p.x = 5; p.z = 5; it(null); for (let i = 0; i < 300; i++) S.update(1 / 30);
+ok(near(S.chestHp, hp - 50 + 10 * cfg.chest.battery.regen, .05), `mit Batterie: +${cfg.chest.battery.regen} HP/s (${S.chestHp.toFixed(1)})`);
+S.chestHp = hp - 4; for (let i = 0; i < 150; i++) { S.enemies.length = 0; S.update(1 / 30); } ok(near(S.chestHp, hp, .01), `repariert bis voll, nicht darüber (${S.chestHp.toFixed(1)} / ${S.chestMax}, Phase ${S.phase}, ${S.enemies.length} Tiere)`);
 
 // save / load
-S.spawnShroom(); S.spawnShroom(); S.chestUp = 3; S.update(0);
+S.spawnShroom(); S.spawnShroom(); S.chestLv = 3; S.chestUp = 3; S.update(0);
 ok(saveGame('d', 0, S, { name: 'T' } as any), 'gespeichert');
 const L: any = loadGame('d', cfg)!.sim;
-ok(L.rs.fert.wheat === 1 && L.rs.fert.pea === C.max && L.chestLv === 3 && L.chestUp === 3 && L.shrooms.length === S.shrooms.length && S.shrooms.length > 0 && L.shStock.join() === S.shStock.join() && near(L.chestMax, S.chestMax), 'Dünger, Truhenstufe, Pilze, Vorrat geladen');
+ok(L.rs.fert.wheat === 1 && L.rs.fert.pea === C.max && L.chestLv === 3 && L.chestUp === 3 && L.chestBat === true && L.shrooms.length === S.shrooms.length && S.shrooms.length > 0 && L.shStock.join() === S.shStock.join() && near(L.chestMax, S.chestMax), 'Dünger, Truhenstufe, Batterie, Pilze, Vorrat geladen');
 // old save (version 3): found trees get their first Dünger
 const raw = JSON.parse(store.get('pog-classic.save.d')!); raw.v = 3; const o = raw.sim.$o;
-delete o.chestLv; delete o.chestUp; delete o.shrooms; delete o.shStock; delete o.shT; delete o.rs.$o.fert; o.rs.$o.trees = { $i: 999999, $a: ['cab'] };
+delete o.chestLv; delete o.chestUp; delete o.chestBat; delete o.shrooms; delete o.shStock; delete o.shT; delete o.rs.$o.fert; o.rs.$o.trees = { $i: 999999, $a: ['cab'] };
 store.set('pog-classic.save.d', JSON.stringify(raw));
 const O: any = loadGame('d', cfg)!.sim;
-ok(O.rs.fert.cab === 1 && treeOpen(cfg, O.rs, 'cab') && O.chestLv === 0 && O.shStock.length === MUSHROOMS.length && O.shStock.every((v: number) => v === 0), 'alter Spielstand: gefundener Baum bleibt offen, Rest startet frisch');
+ok(O.rs.fert.cab === 1 && treeOpen(cfg, O.rs, 'cab') && O.chestLv === 0 && O.chestBat === false && O.shStock.length === MUSHROOMS.length && O.shStock.every((v: number) => v === 0), 'alter Spielstand: gefundener Baum bleibt offen, Rest startet frisch');
 for (let i = 0; i < 300; i++) O.update(1 / 30); ok(O.shrooms.length > 0, 'alter Spielstand läuft weiter (Pilze wachsen)');
 
 console.log(fails ? `${fails} FEHLER` : 'alles ok'); process.exit(fails ? 1 : 0);

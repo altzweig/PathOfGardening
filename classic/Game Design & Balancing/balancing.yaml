@@ -294,11 +294,15 @@ chest:                     # 23.11.2026 Lager-Truhe in der Mitte (Erd-Hexfeld): 
   # Waschbären und Pandas gehen zur Truhe (max. maxThieves im Kreis), alle anderen Tiere, sobald kein Feld mehr Leben hat. Schaden = Nahkampf (enemies.meleeDamage).
   hp: 400                  # Leben der Truhe (Grundwert, siehe upgrade)
   regen: 0                 # 27.11.2026 (Basti) keine Selbstheilung mehr (vorher 2 HP/s): die Truhe wird nur durch Arbeit repariert
-  heal: 20                 # HP/s je Spieler, der an der Truhe arbeitet (Aktion halten)
-  upgrade:                 # 27.11.2026 (Basti) Ausbau: an der heilen Truhe weiterarbeiten füllt eine kleine Leiste; jede Füllung +25 % des Grundwerts (additiv: 400, 500, 600 ...)
-    step: 0.25
-    times: [20, 30, 40, 45, 50, 55, 60]   # s Arbeit für den 1., 2., 3. ... Ausbau (1 Spieler); flacht ab, der letzte Wert gilt für alle weiteren
-  work: 1.6                # m vom Mittelpunkt: hier wird an der Truhe gearbeitet
+  # 29.11.2026 (Basti) keine Interaktion mehr mit der Truhe: keine Reparatur von Hand, kein Ausbau mehr. Repariert wird nur, wenn eine
+  # Myzellenbatterie in der Truhe liegt (langsam, von selbst); ohne Batterie gar nicht. Ausbaustufen alter Spielstände entfallen (Truhe wieder 400 HP).
+  heal: 0                  # HP/s je Spieler an der Truhe (vorher 20, Aktion halten); 0 = aus
+  # upgrade:               # 27.11.2026 Ausbau (an der heilen Truhe arbeiten, +25 % Grundleben je Füllung), seit 29.11.2026 aus. Wieder an: Zeilen einkommentieren und work > 0
+  #   step: 0.25
+  #   times: [20, 30, 40, 45, 50, 55, 60]
+  work: 0                  # m vom Mittelpunkt, in denen man an der Truhe arbeitet (vorher 1.6); 0 = keine Interaktion
+  battery:
+    regen: 2               # HP/s, solange eine Myzellenbatterie in der Truhe liegt (Truhe 400 HP: von 0 auf voll in ca. 3:20 min)
 
 # ---------------------------------------------------------------------
 #  27.11.2026 (Basti) Wildpilze, Kompostierer und Dünger

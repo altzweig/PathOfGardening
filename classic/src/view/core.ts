@@ -3,6 +3,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { outlineU } from './outline';
 export { outlineU };
@@ -91,6 +93,36 @@ export const gradePass = new ShaderPass({
 composer.addPass(topPass);
 composer.addPass(gradePass);
 composer.addPass(new OutputPass());
+// 29.11.2026 (Basti) health bars always in front, in clear colours: their own scene, drawn as the very last pass straight onto the
+// screen (after bloom, grading and tone mapping, which washed yellow out to cream) into a depth buffer that holds only the players
+// (depth-only), so a bar is hidden by nothing but a player figure standing in front of it. Without visible bars the pass is off.
+export const barScene = new THREE.Scene();
+/** the player figures (view.ts keeps this list): only they may cover a health bar */
+export const barOccluders: THREE.Object3D[] = [];
+const OCC_LAYER = 7, occMat = new THREE.MeshBasicMaterial({ colorWrite: false });
+class BarPass extends Pass {
+  private quad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, opacity: { value: 1 } }, vertexShader: CopyShader.vertexShader, fragmentShader: CopyShader.fragmentShader, depthTest: false, depthWrite: false }));
+  constructor() { super(); this.needsSwap = false; }
+  render(r: THREE.WebGLRenderer, _w: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget) {
+    const ac = r.autoClear; r.autoClear = false;
+    r.setRenderTarget(this.renderToScreen ? null : read);
+    if (this.renderToScreen) { (this.quad.material as THREE.ShaderMaterial).uniforms.tDiffuse.value = read.texture; this.quad.render(r); }
+    r.clearDepth();
+    let n = 0;
+    for (const o of barOccluders) o.traverse(c => { const m = c as THREE.Mesh; if (m.isMesh && !(m.material as THREE.Material)?.transparent) { c.layers.enable(OCC_LAYER); n++; } else c.layers.disable(OCC_LAYER); });
+    if (n) {
+      const bg = scene.background, ov = scene.overrideMaterial, su = r.shadowMap.autoUpdate, mask = camera.layers.mask;
+      scene.background = null; scene.overrideMaterial = occMat; r.shadowMap.autoUpdate = false; camera.layers.set(OCC_LAYER);
+      r.render(scene, camera);
+      scene.background = bg; scene.overrideMaterial = ov; r.shadowMap.autoUpdate = su; camera.layers.mask = mask;
+    }
+    r.render(barScene, camera);
+    r.autoClear = ac;
+  }
+}
+export const barPass = new BarPass(); composer.addPass(barPass);
+/** call before composer.render: the bar pass only runs while a bar shows (else the output pass draws straight to the screen) */
+export function syncBarPass() { barPass.enabled = barScene.children.some(o => o.visible && (o.children.length ? o.children.some(c => c.visible) : true)); }
 
 export let pxScale = 500;
 const onResize: (() => void)[] = [];
@@ -296,14 +328,16 @@ export function updateFx(dt: number) {
 export function clearFx() { for (const f of fx) scene.remove(f.m); fx.length = 0; }
 
 // ---------------- billboard bars ----------------
-export const barGroup = new THREE.Group(); scene.add(barGroup);
+export const barGroup = new THREE.Group(); barScene.add(barGroup);
+/** 29.11.2026: every part transparent (so renderOrder holds: background, then fill; before, the opaque fill was drawn first and the
+ *  half-transparent background over it), depth-tested only against the players (BarPass); dark background = the whole bar shows */
 export function makeBar(w: number, h: number, color: number) {
   const g = new THREE.Group();
-  const bg = new THREE.Mesh(GEO.plane, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .65, depthTest: false, toneMapped: false }));
+  const bg = new THREE.Mesh(GEO.plane, new THREE.MeshBasicMaterial({ color: 0x140e0a, transparent: true, opacity: .82, depthWrite: false, toneMapped: false, fog: false }));
   bg.scale.set(w + .04, h + .04, 1);
-  const fg = new THREE.Mesh(GEO.plane, new THREE.MeshBasicMaterial({ color, depthTest: false, toneMapped: false }));
+  const fg = new THREE.Mesh(GEO.plane, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
   fg.scale.set(w, h, 1); fg.position.z = .001;
-  const sh = new THREE.Mesh(GEO.plane, new THREE.MeshBasicMaterial({ color: 0x7fd8ff, depthTest: false, toneMapped: false, transparent: true, opacity: .9 }));
+  const sh = new THREE.Mesh(GEO.plane, new THREE.MeshBasicMaterial({ color: 0x7fd8ff, depthWrite: false, toneMapped: false, transparent: true, opacity: .9, fog: false }));
   sh.scale.set(w, h * .45, 1); sh.position.set(0, h * .8, .002); sh.visible = false;
   bg.renderOrder = 998; fg.renderOrder = 999; sh.renderOrder = 999;
   g.add(bg, fg, sh); g.userData = { fg, sh, w }; barGroup.add(g); return g;
@@ -319,7 +353,7 @@ export const enemyBars = (() => {
   for (const a of [aPos, aBar, aCol]) a.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('iPos', aPos); geo.setAttribute('iBar', aBar); geo.setAttribute('iCol', aCol);
   const mat = new THREE.ShaderMaterial({
-    transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+    transparent: true, depthTest: true, depthWrite: false, toneMapped: false, // 29.11.2026 own scene (BarPass): only players cover it
     vertexShader: `attribute vec3 iPos; attribute vec4 iBar; attribute vec3 iCol; varying vec2 vUv; varying vec4 vBar; varying vec3 vCol;
       void main() { vUv = uv; vBar = iBar; vCol = iCol;
         vec4 c = modelViewMatrix * vec4(iPos, 1.0); // bar size + .04 frame, billboard in view space
@@ -329,12 +363,14 @@ export const enemyBars = (() => {
       void main() { // vBar: width, height, fill 0..1, shield 0..1 (-1 none); frame of .02 m around the bar
         float W = vBar.x + .04, sh = vBar.w >= 0. ? vBar.y * .9 : 0., H = vBar.y + .04 + sh;
         float x = (vUv.x * W - .02) / vBar.x, y = (vUv.y * H - .02) / vBar.y;
-        vec4 c = vec4(0., 0., 0., .65);
+        vec4 c = vec4(.08, .055, .04, .82);
         if (x >= 0. && x <= 1. && y >= 0. && y <= 1. && x <= vBar.z) c = vec4(vCol, 1.);
         else if (vBar.w > 0. && x >= 0. && x <= vBar.w && y > 1.35 && y <= 1.8) c = vec4(.5, .85, 1., .9);
-        gl_FragColor = c; }`,
+        gl_FragColor = c;
+        #include <colorspace_fragment>
+      }`,
   });
-  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 999; scene.add(mesh);
+  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 999; barScene.add(mesh);
   const tc = new THREE.Color(); let n = 0;
   return {
     begin() { n = 0; },

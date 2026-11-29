@@ -4,7 +4,7 @@ import { friedEgg } from './eggfx';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { EnemyType, FruitType } from '../config';
 import { buildFarmer } from './farmer';
-import { ANIMAL_EYE, makeAnimalShell, type Animal } from './animals';
+import { ANIMAL_EYE, animalKey, makeAnimalShell, type Animal } from './animals';
 import type { Look } from '../look';
 import { BERRY_DATA } from './berryModels';
 import { GEO, M, TINE_GAP, envU, outlineU, part, rakeTines, rand, windU } from './core';
@@ -273,14 +273,14 @@ const shieldBase = new THREE.ShaderMaterial({
 
 export interface EnemyParts { a: Animal; body: THREE.Group; stars: THREE.Group; mats: THREE.MeshStandardMaterial[]; tongue?: THREE.Group; spines?: THREE.MeshStandardMaterial; puff?: THREE.Object3D; shield?: THREE.Mesh; eyes?: THREE.Mesh[]; carry: THREE.Group }
 /** enemy = sculpted, rigged animal (animals.ts) + game extras: stun stars, sheep shield */
-export function buildEnemy(type: EnemyType, boss = false) {
-  const a = makeAnimalShell(type, boss), g = a.g; // 25.11.2026: drawn instanced with baked motion (herd.ts)
+export function buildEnemy(type: EnemyType, boss = false, id?: number) {
+  const a = makeAnimalShell(type, boss, animalKey(type, boss, id)), g = a.g; // id: which Pilzwesen of the role (enemies.variants) // 25.11.2026: drawn instanced with baked motion (herd.ts)
   const P: EnemyParts = { a, body: a.body, mats: [a.mat], tongue: a.tongue, spines: a.spineMat, puff: a.b.puff, carry: a.carry, stars: new THREE.Group() };
   if (type === 'sheep') {
     P.eyes = [a.eyes];
     const sh = new THREE.Mesh(GEO.sph, shieldBase.clone()); (sh.material as THREE.ShaderMaterial).uniforms.uTime = windU; sh.scale.setScalar(.72); sh.position.y = .44; g.add(sh); P.shield = sh;
   }
-  const stars = P.stars; stars.visible = false; stars.position.y = type === 'toad' || type === 'hedgehog' || type === 'squirrel' ? .65 : .9; g.add(stars);
+  const stars = P.stars; stars.visible = false; stars.position.y = a.key === 'f_qualle' ? .72 : type === 'toad' || type === 'hedgehog' || type === 'squirrel' ? .65 : .9; g.add(stars);
   for (let i = 0; i < 3; i++) part(stars, GEO.sph, new THREE.MeshBasicMaterial({ color: 0x9cff60 }), .045, .045, .045, Math.cos(i * 2.1) * .22, 0, Math.sin(i * 2.1) * .22, false);
   return { g, P };
 }

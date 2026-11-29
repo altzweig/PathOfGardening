@@ -754,7 +754,7 @@ class Game {
 type SbWeapon = Weapon | ComboId;
 const SB_LIST: SbWeapon[] = [...WEAPONS, ...COMBOS];
 const SB_RATES = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240];
-const ANIMAL_NAMES: Record<EnemyType, string> = { raccoon: 'Waschbär', panda: 'Panda', toad: 'Kröte', sheep: 'Schaf', hedgehog: 'Igel', squirrel: 'Eichhörnchen' };
+const ANIMAL_NAMES: Record<EnemyType, string> = { raccoon: 'Waschbär', panda: 'Panda', toad: 'Kröte', sheep: 'Schaf', hedgehog: 'Igel', squirrel: 'Eichhörnchen', stump: 'Stelzstumpf' };
 const ENEMY_NAMES = new Proxy(ANIMAL_NAMES, { get: (t, k: string) => (enemyLook() === 'fungi' ? FUNGUS_NAMES['f_' + k] : undefined) ?? t[k as EnemyType] });
 
 interface Game {

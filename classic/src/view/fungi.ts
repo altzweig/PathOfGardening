@@ -505,32 +505,75 @@ function mergeGeos(gs: THREE.BufferGeometry[]) {
   o.setAttribute('uv', new THREE.Float32BufferAttribute(arr.uv, 2)); o.setAttribute('color', new THREE.Float32BufferAttribute(arr.color, 3)); o.setIndex(idx); return o;
 }
 
+
+// ---------------- 29.11.2026 (Basti) bosses: a big Pilzwesen of the role in a colour of its own ----------------
+/** the same builder, every colour passed through tf (skin atlas + vertex colours of the extra meshes) */
+function tinted(build: (R: RigLike) => void, tf: (c: RGB) => RGB, extra?: (R: RigLike) => void) {
+  return (R: RigLike) => {
+    const W: RigLike = Object.create(R);
+    const wrap = (col: Col): Col => (p, d, t) => tf(col(p, d, t));
+    W.blob = (b, c, r, col, o) => R.blob(b, c, r, wrap(col), o);
+    W.tube = (b, pts, radii, col, o) => R.tube(b, pts, radii, wrap(col), o);
+    W.sheet = (b, P, nu, nv, col) => R.sheet(b, P, nu, nv, wrap(col));
+    W.bone = (n, par, piv) => { R.bone(n, par, piv); return W; };
+    W.eyes = (at, r, look, seg) => R.eyes(at, r, look, seg); W.pivot = n => R.pivot(n);
+    const n0 = R.spineGeos.length; build(W);
+    for (let i = n0; i < R.spineGeos.length; i++) { const a = R.spineGeos[i].getAttribute('color') as THREE.BufferAttribute | undefined; if (!a) continue; for (let k = 0; k < a.count; k++) { const c = tf([a.getX(k), a.getY(k), a.getZ(k)]); a.setXYZ(k, c[0], c[1], c[2]); } }
+    extra?.(R);
+  };
+}
+const lum = (c: RGB) => c[0] * .3 + c[1] * .55 + c[2] * .15;
+/** cold ice blue: deep blue in the dark parts, cyan in the middle, frosty white on top */
+const frostTf = (c: RGB): RGB => { const l = Math.min(1, lum(c) * .95); return mix(l < .55 ? mix([.02, .08, .26], [.12, .42, .86], l / .55) : mix([.12, .42, .86], [.82, .95, 1], (l - .55) / .45), c, .06); };
+/** earth: dark brown bark, ochre fungus, pale sand highlights */
+const earthTf = (c: RGB): RGB => { const l = Math.min(1, lum(c) * 1.05); return mix(l < .45 ? mix([.06, .035, .015], [.36, .2, .06], l / .45) : mix([.36, .2, .06], [.88, .6, .2], (l - .45) / .55), c, .14); };
+/** frost boss: ice crystals sticking out of the cap, icicles round the rim (glowing 'puff' mesh) */
+function frostCrystals(R: RigLike) {
+  if (R.lod !== 'full') return;
+  R.bone('puff', 'head', [0, .62, 0]); const piv = R.pivot('puff'), up = new THREE.Vector3(0, 1, 0);
+  let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const add = (at: THREE.Vector3, dir: THREE.Vector3, len: number, r: number, col: RGB) => {
+    const g = new THREE.ConeGeometry(r, len, 5, 1); g.translate(0, len / 2, 0);
+    const cs: number[] = []; for (let k = 0; k < g.attributes.position.count; k++) { const y = g.attributes.position.getY(k) / len; cs.push(...mix(col, [1, 1, 1], y * .7)); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3));
+    g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(at.x - piv[0], at.y - piv[1], at.z - piv[2]), new THREE.Quaternion().setFromUnitVectors(up, dir.clone().normalize()), new THREE.Vector3(1, 1, 1)));
+    R.spineGeos.push(g);
+  };
+  for (let i = 0; i < 9; i++) { // crown of crystals on top of the cap
+    const a = i / 9 * Math.PI * 2 + rnd() * .4, r = i === 0 ? 0 : .06 + rnd() * .1, at = new THREE.Vector3(Math.cos(a) * r, .74 - r * .5, Math.sin(a) * r - .04);
+    add(at, new THREE.Vector3(Math.cos(a) * r * 2.4, 1, Math.sin(a) * r * 2.4), (i === 0 ? .26 : .12 + rnd() * .1), i === 0 ? .045 : .022 + rnd() * .014, [.55, .85, 1]);
+  }
+  for (let i = 0; i < 14; i++) { // icicles hanging down from the cap rim
+    const a = i / 14 * Math.PI * 2 + rnd() * .2; if (Math.sin(a) > .75) continue; // leave the face free
+    add(new THREE.Vector3(Math.cos(a) * .232, .43, Math.sin(a) * .222), new THREE.Vector3(0, -1, 0), .06 + rnd() * .08, .016 + rnd() * .01, [.7, .92, 1]);
+  }
+}
 export const FUNGI: Record<string, (R: RigLike) => void> = {
-  f_stump: stelzstumpf,
+  f_stump: stelzstumpf, f_boss_raccoon: tinted(umaermling, frostTf, frostCrystals), f_boss_stump: tinted(stelzstumpf, earthTf),
   f_raccoon: umaermling, f_panda: hexenringler, f_toad: huepfbovist, f_sheep: rammporling, f_hedgehog: igelstaeubling, f_squirrel: huepfmorchel, f_boss: hallimasch, f_qualle: nesselqualle,
 };
 /** German names (preview page, test room) */
 export const FUNGUS_NAMES: Record<string, string> = {
-  f_raccoon: 'Umärmling', f_panda: 'Hexenringler', f_toad: 'Hüpfbovist', f_sheep: 'Rammporling', f_hedgehog: 'Igelstäubling', f_squirrel: 'Hüpfmorchel', f_boss: 'Der Hallimasch', f_stump: 'Stelzstumpf', f_qualle: 'Nesselqualle',
+  f_raccoon: 'Umärmling', f_panda: 'Hexenringler', f_toad: 'Hüpfbovist', f_sheep: 'Rammporling', f_hedgehog: 'Igelstäubling', f_squirrel: 'Hüpfmorchel', f_boss: 'Der Hallimasch', f_stump: 'Stelzstumpf', f_qualle: 'Nesselqualle', f_boss_raccoon: 'Frost-Umärmling (Boss)', f_boss_stump: 'Erdpilz (Boss)',
 };
 /** glowing eye colour, the complement of the body colour */
-export const FUNGUS_EYE: Record<string, number> = { f_raccoon: 0x7dfff2, f_panda: 0xfff27a, f_toad: 0xff62cc, f_sheep: 0xfff3c4, f_hedgehog: 0xffa42e, f_squirrel: 0x9cffc8, f_boss: 0xe2a6ff, f_stump: 0xffe15a, f_qualle: 0x9cc8ff };
+export const FUNGUS_EYE: Record<string, number> = { f_raccoon: 0x7dfff2, f_panda: 0xfff27a, f_toad: 0xff62cc, f_sheep: 0xfff3c4, f_hedgehog: 0xffa42e, f_squirrel: 0x9cffc8, f_boss: 0xe2a6ff, f_stump: 0xffe15a, f_qualle: 0x9cc8ff, f_boss_raccoon: 0xe8fbff, f_boss_stump: 0xffb030 };
 /** colour of the spore puff when one collapses */
-export const FUNGUS_SPORE: Record<string, number> = { f_raccoon: 0xff5cb0, f_panda: 0x3fe0cc, f_toad: 0xd6ee22, f_sheep: 0xff8a1e, f_hedgehog: 0x8f86ff, f_squirrel: 0xffb840, f_boss: 0xc86aff, f_stump: 0xb48ad8, f_qualle: 0xffa040 };
+export const FUNGUS_SPORE: Record<string, number> = { f_raccoon: 0xff5cb0, f_panda: 0x3fe0cc, f_toad: 0xd6ee22, f_sheep: 0xff8a1e, f_hedgehog: 0x8f86ff, f_squirrel: 0xffb840, f_boss: 0xc86aff, f_stump: 0xb48ad8, f_qualle: 0xffa040, f_boss_raccoon: 0xbfeaff, f_boss_stump: 0xc08a40 };
 /** species whose 'puff' mesh glows by itself (emissive colour): the Stelzstumpf's mushroom caps */
-export const FUNGUS_GLOW: Record<string, number> = { f_stump: 0x2a0c9a };
+export const FUNGUS_GLOW: Record<string, number> = { f_stump: 0x2a0c9a, f_boss_stump: 0xa87410 };
 /** plain white map for glow meshes coloured by their vertices */
 export const WHITE_TEX = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; })();
 /** walk: one phase turn = stride m (two steps of a biped, one hop of the morel) */
 export const FUNGUS_GAIT: Record<string, { stride: number; ref: number }> = {
   f_raccoon: { stride: .8, ref: 2.6 }, f_boss: { stride: 1.1, ref: 2.6 }, f_panda: { stride: .7, ref: 2.2 }, f_sheep: { stride: .9, ref: 1.7 },
-  f_hedgehog: { stride: .3, ref: 1.8 }, f_squirrel: { stride: .9, ref: 3 }, f_toad: { stride: 1, ref: 2 }, f_stump: { stride: 1.2, ref: .8 }, f_qualle: { stride: .55, ref: 1.8 },
+  f_hedgehog: { stride: .3, ref: 1.8 }, f_squirrel: { stride: .9, ref: 3 }, f_toad: { stride: 1, ref: 2 }, f_stump: { stride: 1.2, ref: .8 }, f_qualle: { stride: .55, ref: 1.8 }, f_boss_raccoon: { stride: 1.1, ref: 2.6 }, f_boss_stump: { stride: 1.2, ref: 1.6 },
 };
 /** extra Pilzwesen that play an existing ROLE next to its own being (29.11.2026). balancing.yaml enemies.variants
  *  says which share of that role's packs shows up as this one. Behaviour + values = the role's. */
-export const FUNGUS_ROLE: Record<string, EnemyType> = { f_qualle: 'hedgehog' };
+export const FUNGUS_ROLE: Record<string, EnemyType> = { f_qualle: 'hedgehog', f_boss_raccoon: 'raccoon', f_boss_stump: 'stump' };
 /** glow of the "spine" mesh on its own (the Nesselqualle's bubbles shine at night), 0 = only the sting flash */
-export const FUNGUS_SPINE_GLOW: Record<string, number> = { f_qualle: .45 };
+export const FUNGUS_SPINE_GLOW: Record<string, number> = { f_qualle: .45, f_boss_raccoon: .55 };
 /** colour of the sting flash of the spines (default warm white) */
 export const FUNGUS_SPINE_FLASH: Record<string, [number, number, number]> = { f_qualle: [1, .62, .16] };
 /** spine bands of the Igelstäubling: indigo root, white, cyan tip */
@@ -545,7 +588,7 @@ const QUALLE_BUBBLE_TEX = (() => {
   for (let j = 0; j < H; j++) { const t = sst((j + .5) / H, .25, .9); d.set([0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * t)).concat(255), j * 4); }
   const tx = new THREE.DataTexture(d, 1, H, THREE.RGBAFormat); tx.colorSpace = THREE.SRGBColorSpace; tx.magFilter = THREE.LinearFilter; tx.needsUpdate = true; return tx;
 })();
-export const FUNGUS_SPINE_TEXS: Record<string, THREE.Texture> = { f_qualle: QUALLE_BUBBLE_TEX };
+export const FUNGUS_SPINE_TEXS: Record<string, THREE.Texture> = { f_qualle: QUALLE_BUBBLE_TEX, f_boss_raccoon: WHITE_TEX };
 
 // ---------------- animation ----------------
 // Called from animals.ts animate() after the shared part (speed, one-shot triggers, blink, look). Rest pose = all bones
@@ -560,13 +603,13 @@ export function animFungus(a: Animal, I: AnimIn, F: FungusIn) {
   const b = a.b; for (const k in b) b[k].scale.set(1, 1, 1);
   switch (a.key) {
     case 'f_raccoon': return biped(a, I, F, false);
-    case 'f_boss': return biped(a, I, F, true);
+    case 'f_boss': case 'f_boss_raccoon': return biped(a, I, F, true);
     case 'f_panda': return plate(a, I, F);
     case 'f_toad': return ball(a, I);
     case 'f_sheep': return ram(a, I, F);
     case 'f_hedgehog': return crawler(a, I, F);
     case 'f_qualle': return jelly(a, I, F);
-    case 'f_stump': return stilts(a, I, F);
+    case 'f_stump': case 'f_boss_stump': return stilts(a, I, F);
     default: return hopper(a, I, F);
   }
 }
@@ -785,7 +828,7 @@ export function deathFungus(a: Animal, t: number, now: number, T: number) {
   for (const k in b) { b[k].rotation.set(0, 0, 0); b[k].scale.set(1, 1, 1); }
   if (a.tongue) a.tongue.visible = false;
   a.body.rotation.set(0, 0, 0); a.body.position.set(0, 0, 0);
-  if (a.key === 'f_stump') return deathStump(a, t, T);
+  if (a.key === 'f_stump' || a.key === 'f_boss_stump') return deathStump(a, t, T);
   const puff = Math.sin(clamp(t / .18, 0, 1) * Math.PI), sag = sst(t, .14, .7), jig = Math.max(0, 1 - t / 1) * Math.sin(now * 30 + a.m.seed) * .03;
   const sy = 1 + .18 * puff - .68 * sag, sxz = 1 - .06 * puff + .3 * sag + jig;
   b.torso.scale.set(sxz, Math.max(.2, sy), sxz); b.torso.rotation.z = side * .22 * sag;

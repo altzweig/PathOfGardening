@@ -21,8 +21,8 @@ const hemi = new THREE.HemisphereLight(0xd8d0e8, 0x2a2420, .5); scene.add(hemi);
 const groundMat = new THREE.MeshStandardMaterial({ color: 0x77726c, roughness: 1 });
 const ground = new THREE.Mesh(new THREE.CircleGeometry(14, 48), groundMat); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
-const ALL = ['f_raccoon', 'f_panda', 'f_toad', 'f_sheep', 'f_hedgehog', 'f_qualle', 'f_squirrel', 'f_boss', 'f_stump'];
-const ROLE: Record<string, string> = { f_raccoon: 'statt Waschbär', f_panda: 'statt Panda', f_toad: 'statt Kröte', f_sheep: 'statt Schaf', f_hedgehog: 'statt Igel', f_qualle: 'statt Igel (Hälfte)', f_squirrel: 'statt Eichhörnchen', f_boss: 'Boss', f_stump: 'neu: Brecher' };
+const ALL = ['f_raccoon', 'f_panda', 'f_toad', 'f_sheep', 'f_hedgehog', 'f_qualle', 'f_squirrel', 'f_boss', 'f_stump', 'f_boss_raccoon', 'f_boss_stump'];
+const ROLE: Record<string, string> = { f_raccoon: 'statt Waschbär', f_panda: 'statt Panda', f_toad: 'statt Kröte', f_sheep: 'statt Schaf', f_hedgehog: 'statt Igel', f_qualle: 'statt Igel (Hälfte)', f_squirrel: 'statt Eichhörnchen', f_boss: 'Boss (alt)', f_stump: 'neu: Brecher', f_boss_raccoon: 'Boss Welle 10', f_boss_stump: 'Boss Welle 20' };
 const only = Q.get('only')?.split(',');
 const list = ALL.filter(k => !only || only.includes(k)).map(k => ({ k, a: makeAnimal(keyType(k), keyBoss(k), k), el: document.createElement('div') }));
 // the small ones in a grid, the big ones (boss, Stelzstumpf) get places of their own (right of the grid, on a phone below it)

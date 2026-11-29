@@ -151,6 +151,9 @@ export interface Player {
   /** 29.11.2026 slot of the building this player works at (compWork: Pilzkomposter, Saftpresse, Manufaktur); building window open (with rsUi 1) and its slot;
    *  time of the last juice debuff per weapon */
   wkS?: number; pn?: PanelKind; pnS?: number; jT?: Partial<Record<SkillId, number>>;
+  /** 29.11.2026 frost boss: s left frozen solid (no moving, no acting), its length; velocity (ice: the figure slides) */
+  frz?: number; frzMax?: number; vx?: number; vz?: number;
+  /** 29.11.2026 earth boss: s left caught in thorns (slowed) */ thorn?: number;
 }
 interface Field { slot: number; type: FruitType; x: number; z: number; hp: number; maxHp: number; alive: boolean; t: number; shake: number; poison: Poison[]; rarity: number; prog: number; edge: number; tilledT: number; tilledBy: number; starter: boolean;
   /** buildings: input stock per item, s of work left on the running batch (0 = idle), broken (0 HP: stands still until repaired to full) */
@@ -162,8 +165,12 @@ interface Field { slot: number; type: FruitType; x: number; z: number; hp: numbe
   myc?: number; at?: number; az?: boolean }
 /** 26.11.2026 Myzel-XP orb: flies out of a killed animal, lies glowing, flies to a player within magnet m (st 0 fly, 1 ground, 2 homing to player p) */
 interface XOrb { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; v: number; t: number; st: 0 | 1 | 2; p: number }
-interface BossState { st: 'collect' | 'charge' | 'attack'; t: number; berries: number; atk: number; spawned: number; next: number; hx: number; hz: number; hdx: number; hdz: number; ph: number; /** dodge (25.11.2026): s left, cooldown, direction */ dT?: number; dCd?: number; ddx?: number; ddz?: number }
-interface BerryBomb { id: number; fx: number; fz: number; x: number; z: number; flight: number; t: number; fuse: number; rain: boolean; dmg: number; r: number }
+interface BossState { /** 29.11.2026 frost boss states: walk, wind (windup), spin, hail, icec (ice charge), ram, thaw */ st: 'collect' | 'charge' | 'attack' | 'walk' | 'wind' | 'spin' | 'hail' | 'icec' | 'ram' | 'thaw' | 'rift' | 'summon' | 'tip' | 'roll' | 'rest'; /** 29.11.2026 attack pattern (boss.kinds) */ kind?: 'frost' | 'berry' | 'earth'; /** earth boss: rolls left */ rolls?: number; /** spin: rad turned so far, angle at the start; ram: players already hit */ turn?: number; a0?: number; hit?: number[]; t: number; berries: number; atk: number; spawned: number; next: number; hx: number; hz: number; hdx: number; hdz: number; ph: number; /** dodge (25.11.2026): s left, cooldown, direction */ dT?: number; dCd?: number; ddx?: number; ddz?: number }
+interface BerryBomb { id: number; fx: number; fz: number; x: number; z: number; flight: number; t: number; fuse: number; rain: boolean; dmg: number; r: number; /** 29.11.2026 frost boss: ice clump (shadow, then freeze + damage) */ frost?: boolean }
+/** 29.11.2026 frost boss: pointed ice arrow flying straight out */
+/** 29.11.2026 earth boss: the ground tears open from (x0, z0) along (dx, dz); head = m torn so far, len = full length; t = s since it was done (tentacles at tent) */
+interface EarthRift { id: number; x0: number; z0: number; dx: number; dz: number; head: number; len: number; t: number; hit: number[]; struck: boolean }
+interface FrostArrow { id: number; x: number; z: number; dx: number; dz: number; left: number; r: number; dmg: number; frz: number }
 interface Pool { id: number; x: number; z: number; r: number; t: number; tickT: number; ticks: number; dmg: number; dur: number; iv: number; fire?: { tick: number; dmgPct: number } }
 interface Fruit {
   id: number; type: FruitType; tier: number; val: number; x: number; y: number; z: number; vx: number; vy: number; vz: number;
@@ -182,6 +189,7 @@ interface Enemy {
   stun: number; stunMax: number; bleed: number; bleedT: number; flash: number; atkT: number; think: number; target: Target; carry: Fruit[]; fleeing: boolean; face: number; /** s left until it is gone after the wave countdown ran out (0 = not leaving) */ leave: number;
   walk: number; hop: number; state: 'approach' | 'windup' | 'charge' | 'rest' | 'climb'; st: number; cdx: number; cdz: number; hitThisCharge: boolean;
   tongueT: number; tongueCd: number; tongueLen: number; lunge: number; dead: boolean; hurtOnce: boolean; kbx: number; kbz: number; kbLeft: number; laughT: number; elite: boolean; dmgMul: number; boss?: BossState; wv: number; /** 29.11.2026 Stelzstumpf: surge phase (whole numbers = surges) */ sg?: number;
+  /** 29.11.2026 summoned by the earth boss */ minion?: boolean;
   /** 29.11.2026 tutorial training animal: wanders near where it was put, never attacks or steals; (tx, tz) = current wander point */ tame?: { hx: number; hz: number; tx: number; tz: number };
   /** 29.11.2026 s left climbing up out of the ground (stands still), path from (x, z) start to end */ rise?: number; rs?: [number, number, number, number];
   burn: number; burnT: number; burnTick: number; burnDmg: number; burnLeft: number; burnSum: number; burnNum: number; // flamethrower fire: stacks, s to next tick, tick interval, damage multiplier
@@ -1344,6 +1352,10 @@ export class Sim {
 
   // ---------- combat ----------
   /** stunned: speed (movement and attacks) rises linearly from 0 back to normal over the stun duration */
+  /** 29.11.2026 movement factor of a player: the stun ramp, 0 while frozen solid (frost boss) */
+  moveF(p: Player) { return (p.frz ?? 0) > 0 ? 0 : this.stunF(p) * ((p.thorn ?? 0) > 0 ? this.cfg.enemies.boss.earth?.rift.thornSlow ?? .5 : 1); }
+  /** 29.11.2026 grip of the frozen ground (enemies.boss.frost.ice.grip, 1/s), 0 = no ice */
+  iceGrip() { return this.iceOn ? this.cfg.enemies.boss.frost?.ice.grip ?? 1.5 : 0; }
   stunF(o: { stun: number; stunMax: number }) { return o.stun > 0 && o.stunMax > 0 ? clamp(1 - o.stun / o.stunMax, 0, 1) : 1; }
   /** a new stun restarts the ramp at 0 unless the current one lasts longer */
   applyStun(o: { stun: number; stunMax: number }, d: number) { if (d > 0 && d >= o.stun) { o.stun = d; o.stunMax = d; } }
@@ -1449,7 +1461,7 @@ export class Sim {
     if (o.bleed) e.bleed = this.cfg.skills.cran.bleedDuration * this.juiceF('cran');
     if (o.stun) this.applyStun(e, o.stun);
     if (e.hp <= 0) this.killEnemy(e);
-    else { const fb = this.cfg.enemies[e.type].fleeBelow; if (fb && !e.boss && !e.fleeing && e.hp < e.maxHp * fb) { e.fleeing = true; e.target = { kind: 'flee' }; e.laughT = rand(.3, .8); this.sfx(e.type + '.flee', e.x, e.z); } }
+    else { const fb = this.cfg.enemies[e.type].fleeBelow; if (fb && !e.boss && !e.elite && !e.fleeing && e.hp < e.maxHp * fb) { e.fleeing = true; e.target = { kind: 'flee' }; e.laughT = rand(.3, .8); this.sfx(e.type + '.flee', e.x, e.z); } }
     return true;
   }
   killEnemy(e: Enemy) {
@@ -1465,7 +1477,7 @@ export class Sim {
     e.carry = [];
     // every enemy drops XP (blueberries), elites more
     const E = this.cfg.enemies, n = this.sb ? 0 : e.boss ? E.boss.xpDrop : Math.round(E.xpDrop * (e.elite ? E.elite.xpMultiplier : 1));
-    if (e.boss) this.emit({ k: 'bossDead', x: r2(e.x), z: r2(e.z) });
+    if (e.boss) { this.emit({ k: 'bossDead', x: r2(e.x), z: r2(e.z) }); if (e.boss.kind === 'frost' && this.iceOn) { this.iceOn = false; this.emit({ k: 'iceOff' }); } }
     if (n > 0) this.sfx('plants.produce.blue', e.x, e.z); // berries drop: same plop as from the bush
     // 23.11.2026: the drop is the berry the nearest player's shotgun is loaded with (was always blueberries), so all three start berries are equal
     let np: Player | null = null, nd = 1e9; for (const p of this.players) { const d = dist(p, e); if (d < nd) { nd = d; np = p; } }
@@ -2454,7 +2466,7 @@ export class Sim {
     if (this.sb) { p.hp = this.cfg.player.hp; return; } // test room: hits show, nobody dies
     if (p.hp <= 0) {
       const P = this.cfg.player;
-      p.hp = 0; p.alive = false; p.deaths++; p.respawnT = P.respawnBase + P.respawnPerDeath * (p.deaths - 1); p.poison = []; p.stun = 0; p.kb = null; p.swing = 0; p.rakeHit = false;
+      p.hp = 0; p.alive = false; p.frz = 0; p.thorn = 0; p.vx = p.vz = 0; p.deaths++; p.respawnT = P.respawnBase + P.respawnPerDeath * (p.deaths - 1); p.poison = []; p.stun = 0; p.kb = null; p.swing = 0; p.rakeHit = false;
       this.burst(p.x, .8, p.z, 0xffd890, 40, 3, .2, 1);
       this.emit({ k: 'pdie', p: p.id }); this.sfx('player.die', p.x, p.z);
     }
@@ -2670,14 +2682,259 @@ export class Sim {
   // ---------- raccoon boss ----------
   // Cycle: collect blueberries (5 s) -> charge (2 s) -> special attack (trail, carousel, rain in turn).
   // More collected berries = more bombs (+3 % each). Bombs land, glow as a circle, then explode.
-  spawnBoss() {
-    const B = this.cfg.enemies.boss, a = rand(0, Math.PI * 2);
-    this.spawnEnemy('raccoon', a);
-    const e = this.enemies[this.enemies.length - 1];
-    const firstBoss = this.bossEvery(), G = this.waveScale(), hp = this.cfg.enemies.raccoon.hp * B.hpEnemies * G.hp * (1 + (B.hpGrowthPerWave ?? 0) * Math.max(0, this.wave - firstBoss)) * this.f(this.cfg.coop.enemyHpExponent);
-    e.hp = e.maxHp = hp; e.r = this.cfg.enemies.raccoon.radius * B.scale; e.speed = B.speed; e.dmgMul = B.meleeDamage / this.cfg.enemies.meleeDamage * G.damage;
-    e.boss = { st: 'collect', t: B.collectTime, berries: 0, atk: 0, spawned: 0, next: 0, hx: 0, hz: 0, hdx: 0, hdz: 1, ph: 0 };
-    this.emit({ k: 'boss', id: e.id }); this.sfx('raccoon.laugh', e.x, e.z);
+  /** 29.11.2026 (Basti) boss n (0, 1, ...) = the n-th Pilzwesen in spawn order (enemies.boss.order), its pattern enemies.boss.kinds */
+  spawnBoss(n = 0) {
+    const B = this.cfg.enemies.boss, a = rand(0, Math.PI * 2), O = B.order ?? ['raccoon'], role = O[Math.min(n, O.length - 1)] as EnemyType, kind = (B.kinds ?? [])[Math.min(n, (B.kinds ?? ['berry']).length - 1)] ?? 'berry';
+    const F = kind === 'frost' ? B.frost : kind === 'earth' ? B.earth : undefined;
+    this.spawnEnemy(role, a);
+    const e = this.enemies[this.enemies.length - 1]; e.elite = false;
+    const firstBoss = this.bossEvery(), G = this.waveScale(), hp = this.cfg.enemies.raccoon.hp * (F?.hpEnemies ?? B.hpEnemies) * G.hp * (1 + (B.hpGrowthPerWave ?? 0) * Math.max(0, this.wave - firstBoss)) * this.f(this.cfg.coop.enemyHpExponent);
+    e.hp = e.maxHp = hp; e.r = this.cfg.enemies[role].radius * (F?.scale ?? B.scale); e.speed = F?.speed ?? B.speed; e.dmgMul = (F?.meleeDamage ?? B.meleeDamage) / this.cfg.enemies.meleeDamage * G.damage;
+    e.target = null; e.fleeing = false; e.cs = -1;
+    e.boss = F ? { st: 'walk', t: F.walkTime, berries: 0, atk: 0, spawned: 0, next: 0, hx: 0, hz: 0, hdx: 0, hdz: 1, ph: 0, kind: kind as 'frost' | 'earth' }
+      : { st: 'collect', t: B.collectTime, berries: 0, atk: 0, spawned: 0, next: 0, hx: 0, hz: 0, hdx: 0, hdz: 1, ph: 0, kind: 'berry' };
+    this.emit({ k: 'boss', id: e.id }); this.sfx(kind === 'frost' ? 'boss.frostRoar' : kind === 'earth' ? 'boss.earthRoar' : 'raccoon.laugh', e.x, e.z);
+  }
+
+  // ---------- 29.11.2026 (Basti) frost boss: the first Pilzwesen (Umärmling) big and ice blue ----------
+  // walk (normal melee like every Pilzwesen) -> spin (ice arrows every 30 deg, 2 turns) / hail (ice clumps round the player) /
+  // ice (the whole ground freezes: charge, then ram) in turn. Attacks never hurt fields or buildings, but walls.
+  /** frozen ground: on while the boss runs its ice attack; ice = visual 0..1 (fades in / out) */
+  iceOn = false; ice = 0;
+  frostArrows: FrostArrow[] = [];
+  /** damage that is a share of the players' start life (player.hp), not scaled by player.damageTaken */
+  private pctDmg(pct: number) { return pct * this.cfg.player.hp * this.waveScale().damage ** (this.cfg.enemies.boss.frost?.waveScale ?? 0) / (this.cfg.player.damageTaken ?? 1); }
+  freezePlayer(p: Player, s: number) { if (!p.alive || s <= 0) return; p.frz = Math.max(p.frz ?? 0, s); p.frzMax = p.frz; p.vx = p.vz = 0; this.emit({ k: 'pfreeze', p: p.id }); this.sfx('boss.freeze', p.x, p.z); }
+  /** boss attacks break walls (Steinkohle posts, Mehlsäcke) within r m of (x, z), never fields or buildings */
+  private bossWalls(x: number, z: number, r: number, dmg: number) {
+    let n = 0;
+    for (const w of [...this.walls]) if (Math.hypot(w.x - x, w.z - z) < r + .25) { this.hurtWall(w, dmg); n++; }
+    for (const k of [...this.sacks]) if (Math.hypot(k.mx - x, k.mz - z) < r + .5) { this.hurtSack(k, dmg); n++; }
+    return n;
+  }
+  /** nobody alive: walk to the chest and hit it (melee) until a player is back; true = it did that this tick */
+  private bossAtChest(e: Enemy, dt: number, k: number) {
+    if (!this.chestAtk) return false;
+    const R = (this.cfg.chest?.radius ?? 1.25) * .5 + e.r;
+    if (Math.hypot(e.x, e.z) > R + .1) this.steer(e, 0, 0, e.speed, dt, R);
+    else { e.face = Math.atan2(-e.x, -e.z); e.atkT -= dt * k; if (e.atkT <= 0) { e.atkT = this.cfg.enemies.meleeInterval; this.hurtChest(e, this.cfg.enemies.meleeDamage * e.dmgMul); } }
+    return true;
+  }
+  private frostAI(e: Enemy, dt: number) {
+    const B = this.cfg.enemies.boss, F = B.frost!, S = e.boss!;
+    const nPh = Math.max(1, B.phases ?? 1), ph = Math.min(nPh - 1, Math.floor((1 - e.hp / e.maxHp) * nPh + 1e-6));
+    if (ph > S.ph) { S.ph = ph; this.sfx('boss.frostRoar', e.x, e.z); this.emit({ k: 'poof', x: r2(e.x), z: r2(e.z) }); }
+    const sp = Math.pow(1 + (B.phaseSpeedup ?? 0), S.ph), tdt = dt * sp; // later stages: everything a little faster
+    S.t -= tdt;
+    const target = this.players.filter(p => p.alive).sort((a, b) => dist(a, e) - dist(b, e))[0];
+    const face = (x: number, z: number) => { e.face = Math.atan2(x - e.x, z - e.z); };
+    const melee = () => { if (target && dist(e, target) < e.r + .6) { e.atkT -= tdt; if (e.atkT <= 0) { e.atkT = this.cfg.enemies.meleeInterval; e.lunge = .2; this.hurtPlayer(target, this.cfg.enemies.meleeDamage * e.dmgMul); } } };
+    switch (S.st) {
+      case 'walk': {
+        this.iceOn = false;
+        if (!target) { this.bossAtChest(e, dt, sp); S.t = Math.max(S.t, .5); return; } // (29.11.2026 Basti) nobody alive: the chest, no attacks
+        this.steer(e, target.x, target.z, e.speed, dt, e.r + .6); melee();
+        if (S.t <= 0) {
+          if (S.atk === 2) { S.st = 'icec'; S.t = F.ice.charge; this.iceOn = true; this.emit({ k: 'iceOn', x: r2(e.x), z: r2(e.z) }); this.sfx('boss.iceOn', e.x, e.z); }
+          else { S.st = 'wind'; S.t = F.windup; this.sfx('boss.frostCharge', e.x, e.z); }
+        }
+        return;
+      }
+      case 'wind': { // short warning: rises up, glows
+        if (target) face(target.x, target.z);
+        if (S.t > 0) return;
+        if (S.atk === 0) { S.st = 'spin'; S.turn = 0; S.a0 = e.face; S.spawned = 0; }
+        else { S.st = 'hail'; S.spawned = 0; S.next = 0; }
+        S.t = 60; return;
+      }
+      case 'spin': { // turns on the spot, an ice arrow every step deg (2 turns of turnTime s)
+        const P = F.spin, w = Math.PI * 2 / P.turnTime, step = P.step * Math.PI / 180, total = Math.round(P.turns * 360 / P.step);
+        S.turn! += w * tdt; e.face = S.a0! + S.turn!;
+        while (S.spawned < total && S.spawned * step <= S.turn! + 1e-6) {
+          const a = S.a0! + S.spawned * step, dx = Math.sin(a), dz = Math.cos(a);
+          this.frostArrows.push({ id: this.nid++, x: e.x + dx * e.r, z: e.z + dz * e.r, dx, dz, left: P.range, r: P.radius, dmg: this.pctDmg(F.dmgPct), frz: F.freeze });
+          S.spawned++; if (S.spawned % 3 === 1) this.sfx('boss.arrow', e.x, e.z);
+        }
+        if (S.turn! >= P.turns * Math.PI * 2) this.frostNext(S);
+        return;
+      }
+      case 'hail': { // ice clumps out of the cap: count at random spots within area m of the player, shadow first
+        const H = F.hail; if (target) face(target.x, target.z);
+        S.next -= tdt;
+        if (S.next <= 0 && S.spawned < H.volleys) {
+          S.next = H.every; S.spawned++; e.lunge = .25;
+          for (const p of this.players.filter(q => q.alive)) {
+            const n = Math.round(rand(H.count[0], H.count[1] + .999) - .499);
+            for (let i = 0; i < n; i++) {
+              const a = rand(0, Math.PI * 2), r = i === 0 ? rand(0, .5) : Math.sqrt(Math.random()) * H.area; // one always right at the player
+              const [x, z] = this.clampArena(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r);
+              this.berryBombs.push({ id: this.nid++, fx: e.x, fz: e.z, x, z, flight: 0, t: -rand(0, .12), fuse: H.shadow, rain: true, dmg: this.pctDmg(F.dmgPct), r: H.radius, frost: true });
+            }
+          }
+          this.sfx('boss.hail', e.x, e.z);
+        }
+        if (S.spawned >= H.volleys && S.next <= 0) this.frostNext(S);
+        return;
+      }
+      case 'icec': { // the ground is frozen; it gathers itself for the ram (the players slide around)
+        this.iceOn = true; if (target) face(target.x, target.z);
+        if (S.t > 0) return;
+        const d = target ? Math.hypot(target.x - e.x, target.z - e.z) || 1 : 1;
+        S.hdx = target ? (target.x - e.x) / d : Math.sin(e.face); S.hdz = target ? (target.z - e.z) / d : Math.cos(e.face);
+        S.st = 'ram'; S.t = F.ice.ramTime; S.hit = []; this.sfx('boss.ram', e.x, e.z); this.emit({ k: 'ram', e: e.id });
+        return;
+      }
+      case 'ram': {
+        this.iceOn = true; const I = F.ice;
+        const ox = e.x, oz = e.z; [e.x, e.z] = this.clampArena(e.x + S.hdx * I.ramSpeed * dt, e.z + S.hdz * I.ramSpeed * dt); e.walk += dt * I.ramSpeed * 3; e.face = Math.atan2(S.hdx, S.hdz);
+        for (const p of this.players) if (p.alive && !S.hit!.includes(p.id) && Math.hypot(p.x - e.x, p.z - e.z) < e.r + .45) {
+          S.hit!.push(p.id); this.hurtPlayer(p, this.pctDmg(I.dmgPct)); if (!p.alive) continue;
+          const sx = p.x - e.x, sz = p.z - e.z, l = Math.hypot(sx, sz) || 1, kx = S.hdx * .7 + sx / l * .5, kz = S.hdz * .7 + sz / l * .5, kl = Math.hypot(kx, kz) || 1; // flies back, a bit to the side it was hit on
+          p.kb = { dx: kx / kl, dz: kz / kl, left: I.knockback }; p.vx = p.vz = 0; p.stun = p.stunMax = I.stun ?? .4; this.emit({ k: 'ramHit', p: p.id, x: r2(p.x), z: r2(p.z) });
+        }
+        this.bossWalls(e.x, e.z, e.r, I.wallDamage ?? F.wallDamage);
+        if (S.t <= 0 || (Math.hypot(e.x - ox, e.z - oz) < I.ramSpeed * dt * .3)) { S.st = 'thaw'; S.t = I.after; this.emit({ k: 'dust', x: r2(e.x), z: r2(e.z) }); }
+        return;
+      }
+      case 'thaw': { // stands a moment, then the ice melts
+        this.iceOn = S.t > 0; if (S.t > 0) return;
+        this.iceOn = false; this.emit({ k: 'iceOff' }); this.frostNext(S); return;
+      }
+      default: S.st = 'walk'; S.t = F.walkTime;
+    }
+  }
+  private frostNext(S: BossState) { S.st = 'walk'; S.t = this.cfg.enemies.boss.frost!.walkTime; S.atk = (S.atk + 1) % 3; }
+  private updateFrostArrows(dt: number) {
+    for (let i = this.frostArrows.length - 1; i >= 0; i--) {
+      const a = this.frostArrows[i], sp = this.cfg.enemies.boss.frost?.spin.speed ?? 9, st = sp * dt;
+      a.x += a.dx * st; a.z += a.dz * st; a.left -= st;
+      let gone = a.left <= 0 || Math.hypot(a.x, a.z) > this.cfg.arena.radius + 1;
+      if (!gone) for (const p of this.players) if (p.alive && Math.hypot(p.x - a.x, p.z - a.z) < a.r + PLAYER_R) {
+        this.hurtPlayer(p, a.dmg); this.freezePlayer(p, a.frz); gone = true; this.emit({ k: 'frostHit', x: r2(a.x), z: r2(a.z) }); break;
+      }
+      if (!gone && this.bossWalls(a.x, a.z, a.r, this.cfg.enemies.boss.frost?.wallDamage ?? 20)) { gone = true; this.emit({ k: 'frostHit', x: r2(a.x), z: r2(a.z) }); }
+      if (gone) this.frostArrows.splice(i, 1);
+    }
+  }
+  /** frozen ground: everything but the boss and the players stops (animals frozen, fields and auto harvest paused) */
+  private tickIce(dt: number) {
+    if (this.iceOn && !this.enemies.some(e => !e.dead && e.boss?.kind === 'frost')) { this.iceOn = false; this.emit({ k: 'iceOff' }); }
+    const I = this.cfg.enemies.boss.frost?.ice;
+    this.ice = this.iceOn ? Math.min(1, this.ice + dt / Math.max(.05, I?.fadeIn ?? .4)) : Math.max(0, this.ice - dt / Math.max(.05, I?.fadeOut ?? .8));
+    if (this.iceOn) for (const e of this.enemies) if (!e.dead && !e.boss) e.frz = Math.max(e.frz, .15);
+  }
+
+  // ---------- 29.11.2026 (Basti) earth boss "Erdpilz": the Stelzstumpf big in brown / ochre ----------
+  // walk (normal melee) -> rift (the ground tears open towards the player, then spiky fungus tentacles lash out to both sides) /
+  // summon (minions climb out of the ground left and right of the player) / roll (tips over, rolls across the whole garden as a log) in turn.
+  earthRifts: EarthRift[] = [];
+  /** 29.11.2026 thorns on a player (earth boss tentacles): s left, slows the player (boss.earth.rift.thornSlow) */
+  thornPlayer(p: Player, s: number) { if (!p.alive || s <= 0) return; p.thorn = Math.max(p.thorn ?? 0, s); this.emit({ k: 'pthorn', p: p.id }); }
+  private earthAI(e: Enemy, dt: number) {
+    const B = this.cfg.enemies.boss, F = B.earth!, S = e.boss!;
+    const nPh = Math.max(1, B.phases ?? 1), ph = Math.min(nPh - 1, Math.floor((1 - e.hp / e.maxHp) * nPh + 1e-6));
+    if (ph > S.ph) { S.ph = ph; this.sfx('boss.earthRoar', e.x, e.z); this.emit({ k: 'poof', x: r2(e.x), z: r2(e.z) }); }
+    const sp = Math.pow(1 + (B.phaseSpeedup ?? 0), S.ph), tdt = dt * sp;
+    S.t -= tdt;
+    const target = this.players.filter(p => p.alive).sort((a, b) => dist(a, e) - dist(b, e))[0];
+    const face = (x: number, z: number) => { e.face = Math.atan2(x - e.x, z - e.z); };
+    const aim = () => { const d = target ? Math.hypot(target.x - e.x, target.z - e.z) || 1 : 1; S.hdx = target ? (target.x - e.x) / d : Math.sin(e.face); S.hdz = target ? (target.z - e.z) / d : Math.cos(e.face); };
+    switch (S.st) {
+      case 'walk': {
+        if (!target) { this.bossAtChest(e, dt, sp); S.t = Math.max(S.t, .5); return; } // nobody alive: the chest, no attacks
+        this.steer(e, target.x, target.z, e.speed, dt, e.r + .6);
+        if (dist(e, target) < e.r + .6) { e.atkT -= tdt; if (e.atkT <= 0) { e.atkT = this.cfg.enemies.meleeInterval; e.lunge = .2; this.hurtPlayer(target, this.cfg.enemies.meleeDamage * e.dmgMul); } }
+        if (S.t <= 0) { S.st = 'wind'; S.t = S.atk === 2 ? F.roll.tip : F.windup; this.sfx('boss.earthCharge', e.x, e.z); }
+        return;
+      }
+      case 'wind': {
+        if (target) face(target.x, target.z);
+        if (S.t > 0) return;
+        if (S.atk === 0) { // tear the ground open towards the player
+          aim(); const R = F.rift, len = Math.min(R.length, this.rayToEdge(e.x, e.z, S.hdx, S.hdz));
+          this.earthRifts.push({ id: this.nid++, x0: e.x + S.hdx * e.r * .6, z0: e.z + S.hdz * e.r * .6, dx: S.hdx, dz: S.hdz, head: 0, len, t: -1, hit: [], struck: false });
+          this.sfx('boss.rift', e.x, e.z); S.st = 'rift'; S.t = len / R.speed + R.tentacleDelay + R.tentacleTime; e.lunge = .3; return;
+        }
+        if (S.atk === 1) { // minions climb out of the ground left and right of the player
+          const M = F.summon, cap = this.cfg.enemies.maxAlive * this.f(this.cfg.coop.enemyCountExponent);
+          if (target) for (let i = 0; i < M.spots; i++) {
+            const side = i % 2 ? 1 : -1, sideA = Math.atan2(S.hdx ?? 0, S.hdz ?? 1); aim();
+            const base = Math.atan2(target.x - e.x, target.z - e.z) + side * Math.PI / 2 + rand(-M.spread, M.spread) * Math.PI / 180, r = M.distance * rand(.8, 1.2); void sideA;
+            const [cx, cz] = this.clampArena(target.x + Math.sin(base) * r, target.z + Math.cos(base) * r);
+            this.emit({ k: 'dirt', x: r2(cx), z: r2(cz) });
+            for (let j = 0; j < M.each; j++) {
+              if (this.enemies.filter(q => !q.dead).length >= cap) break;
+              const type = (M.types ?? ['raccoon'])[Math.floor(Math.random() * (M.types ?? ['raccoon']).length)] as EnemyType, n = this.enemies.length;
+              this.spawnEnemy(type, 0); const m = this.enemies[n]; if (!m) continue;
+              const a = rand(0, Math.PI * 2), q = .35 + j * .25; let mx = cx + Math.cos(a) * q, mz = cz + Math.sin(a) * q; [mx, mz] = this.clampArena(mx, mz);
+              m.x = mx; m.z = mz; m.face = Math.atan2(target.x - mx, target.z - mz); m.minion = true;
+              const E = this.cfg.chasms?.emerge; if (E) { m.rise = E.rise * rand(.85, 1.15); m.rs = [mx, mz, mx, mz]; }
+            }
+          }
+          this.sfx('boss.summon', e.x, e.z); S.st = 'summon'; S.t = F.summon.after; return;
+        }
+        // tips over and rolls as a log across the whole garden
+        S.rolls = F.roll.count; this.earthRoll(e, target); return;
+      }
+      case 'rift': case 'summon': { if (target) face(target.x, target.z); if (S.t <= 0) this.earthNext(S); return; }
+      case 'roll': {
+        const R = F.roll, ox = e.x, oz = e.z;
+        [e.x, e.z] = this.clampArena(e.x + S.hdx * R.speed * dt, e.z + S.hdz * R.speed * dt); e.walk += dt * R.speed * 3; e.face = Math.atan2(S.hdx, S.hdz);
+        const half = R.length * .5;
+        for (const p of this.players) if (p.alive && !S.hit!.includes(p.id)) {
+          const rx = p.x - e.x, rz = p.z - e.z, along = rx * S.hdx + rz * S.hdz, side = rx * -S.hdz + rz * S.hdx;
+          if (Math.abs(along) < e.r * .7 + PLAYER_R && Math.abs(side) < half + PLAYER_R) {
+            S.hit!.push(p.id); this.hurtPlayer(p, this.pctDmg(R.dmgPct)); if (p.alive) { p.stun = p.stunMax = R.stun; p.kb = { dx: S.hdx, dz: S.hdz, left: R.push ?? 1 }; this.emit({ k: 'ramHit', p: p.id, x: r2(p.x), z: r2(p.z) }); }
+          }
+        }
+        for (const w of [...this.walls]) { const rx = w.x - e.x, rz = w.z - e.z; if (Math.abs(rx * S.hdx + rz * S.hdz) < e.r && Math.abs(rx * -S.hdz + rz * S.hdx) < half) this.hurtWall(w, F.wallDamage); }
+        for (const k of [...this.sacks]) { const rx = k.mx - e.x, rz = k.mz - e.z; if (Math.abs(rx * S.hdx + rz * S.hdz) < e.r + .3 && Math.abs(rx * -S.hdz + rz * S.hdx) < half + .3) this.hurtSack(k, F.wallDamage); }
+        if (S.t <= 0 || Math.hypot(e.x - ox, e.z - oz) < R.speed * dt * .3) { // reached the edge of the garden: stands a moment
+          S.rolls = (S.rolls ?? 1) - 1; S.st = 'rest'; S.t = rand(R.rest[0], R.rest[1]); this.emit({ k: 'dust', x: r2(e.x), z: r2(e.z) }); this.sfx('boss.rollStop', e.x, e.z);
+        }
+        return;
+      }
+      case 'rest': {
+        if (target) face(target.x, target.z);
+        if (S.t > 0) return;
+        if ((S.rolls ?? 0) > 0 && target) this.earthRoll(e, target); else this.earthNext(S);
+        return;
+      }
+      default: this.earthNext(S);
+    }
+  }
+  private earthRoll(e: Enemy, target: Player | undefined) {
+    const S = e.boss!, R = this.cfg.enemies.boss.earth!.roll;
+    const d = target ? Math.hypot(target.x - e.x, target.z - e.z) || 1 : 1;
+    S.hdx = target ? (target.x - e.x) / d : -e.x / (Math.hypot(e.x, e.z) || 1); S.hdz = target ? (target.z - e.z) / d : -e.z / (Math.hypot(e.x, e.z) || 1);
+    S.st = 'roll'; S.hit = []; S.t = (this.cfg.arena.radius * 2 + 2) / R.speed; this.sfx('boss.roll', e.x, e.z);
+  }
+  private earthNext(S: BossState) { S.st = 'walk'; S.t = this.cfg.enemies.boss.earth!.walkTime; S.atk = (S.atk + 1) % 3; }
+  /** m from (x, z) along (dx, dz) to the edge of the arena */
+  private rayToEdge(x: number, z: number, dx: number, dz: number) {
+    const R = this.cfg.arena.radius, b = x * dx + z * dz, c = x * x + z * z - R * R, D = b * b - c; return D > 0 ? Math.max(0, -b + Math.sqrt(D)) : 0;
+  }
+  private updateEarthRifts(dt: number) {
+    const F = this.cfg.enemies.boss.earth; if (!F) { this.earthRifts.length = 0; return; }
+    const R = F.rift, hw = R.width * .5;
+    for (let i = this.earthRifts.length - 1; i >= 0; i--) {
+      const r = this.earthRifts[i];
+      const seg = (p: { x: number; z: number }, upto: number) => { const rx = p.x - r.x0, rz = p.z - r.z0, al = rx * r.dx + rz * r.dz; return al < -.2 || al > upto + .2 ? 1e9 : Math.abs(rx * -r.dz + rz * r.dx); };
+      if (r.t < 0) { // still tearing open: whoever the head runs over is hit directly
+        const h0 = r.head; r.head = Math.min(r.len, r.head + R.speed * dt);
+        for (const p of this.players) if (p.alive && !r.hit.includes(p.id)) { const rx = p.x - r.x0, rz = p.z - r.z0, al = rx * r.dx + rz * r.dz; if (al >= h0 - .4 && al <= r.head + .2 && seg(p, r.head) < hw + PLAYER_R) { r.hit.push(p.id); this.hurtPlayer(p, this.pctDmg(R.dmgPct)); } }
+        this.bossWalls(r.x0 + r.dx * r.head, r.z0 + r.dz * r.head, hw, F.wallDamage);
+        if (r.head >= r.len) r.t = 0;
+        continue;
+      }
+      r.t += dt;
+      if (!r.struck && r.t >= R.tentacleDelay) { // spiky fungus tentacles lash out to both sides
+        r.struck = true; this.sfx('boss.tentacles', r.x0 + r.dx * r.len * .5, r.z0 + r.dz * r.len * .5); this.emit({ k: 'tentacles', i: r.id });
+        for (const p of this.players) if (p.alive && seg(p, r.len) < hw + R.reach + PLAYER_R) { this.hurtPlayer(p, this.pctDmg(R.tentaclePct)); this.thornPlayer(p, R.thorns); }
+        for (let d = 0; d <= r.len; d += 1) this.bossWalls(r.x0 + r.dx * d, r.z0 + r.dz * d, hw + R.reach, F.wallDamage);
+      }
+      if (r.t >= R.tentacleDelay + R.linger) this.earthRifts.splice(i, 1);
+    }
   }
   private spitBomb(e: Enemy, x: number, z: number, rain = false) {
     const B = this.cfg.enemies.boss; [x, z] = this.clampArena(x, z);
@@ -2685,6 +2942,9 @@ export class Sim {
   }
   private bossAI(e: Enemy, dt: number) {
     const B = this.cfg.enemies.boss, S = e.boss!;
+    if (S.kind === 'frost') return this.frostAI(e, dt);
+    if (S.kind === 'earth') return this.earthAI(e, dt);
+    if (!this.players.some(p => p.alive) && this.bossAtChest(e, dt, 1)) return; // 29.11.2026 (Basti) nobody alive: the boss goes for the chest until someone is back
     // HP is split into B.phases stages; after each lost stage the boss attacks phaseSpeedup faster (multiplicative)
     const nPh = Math.max(1, B.phases ?? 1), ph = Math.min(nPh - 1, Math.floor((1 - e.hp / e.maxHp) * nPh + 1e-6));
     if (ph > S.ph) { S.ph = ph; this.sfx('raccoon.laugh', e.x, e.z); this.emit({ k: 'poof', x: r2(e.x), z: r2(e.z) }); }
@@ -2758,8 +3018,15 @@ export class Sim {
       const b = this.berryBombs[i]; b.t += dt;
       if (b.t < b.flight + b.fuse) continue;
       this.berryBombs.splice(i, 1);
+      if (b.frost) { // 29.11.2026 frost boss: ice clump lands, freezes and hurts whoever stands in its circle
+        this.emit({ k: 'frostBoom', x: r2(b.x), z: r2(b.z), r: b.r }); this.sfx('boss.iceBoom', b.x, b.z);
+        for (const p of this.players) if (p.alive && Math.hypot(p.x - b.x, p.z - b.z) < b.r + PLAYER_R * .5) { this.hurtPlayer(p, b.dmg); this.freezePlayer(p, this.cfg.enemies.boss.frost?.freeze ?? 1); }
+        this.bossWalls(b.x, b.z, b.r, this.cfg.enemies.boss.frost?.wallDamage ?? 20);
+        continue;
+      }
       this.emit({ k: 'berryBoom', x: r2(b.x), z: r2(b.z), r: b.r }); this.sfx('boss.boom', b.x, b.z);
       for (const p of this.players) if (p.alive && Math.hypot(p.x - b.x, p.z - b.z) < b.r) this.hurtPlayer(p, b.dmg);
+      this.bossWalls(b.x, b.z, b.r, b.dmg); // 29.11.2026 (Basti) boss attacks break walls
       if (this.cfg.enemies.boss.fieldDamage !== false) for (const f of this.fields) if (f.alive && Math.hypot(f.x - b.x, f.z - b.z) < b.r + hexR(this.cfg) * .5) this.hurtField(f, b.dmg * .5); // 25.11.2026: off
     }
   }
@@ -2875,7 +3142,12 @@ export class Sim {
   waveScale(w = this.wave) {
     const S = this.cfg.enemies.scaling, k = Math.max(0, w - 1);
     const c = (x?: { growth: number; linear: number }) => x ? Math.pow(x.growth, k) + x.linear * k : 1;
-    return { hp: c(S?.hp), damage: c(S?.damage) };
+    return { hp: c(S?.hp) * this.earlyF('hp', w), damage: c(S?.damage) * this.earlyF('damage', w) };
+  }
+  /** 29.11.2026 (Basti) harder start: waves.early multiplies wave 1 by the full factor, fading out linearly to 1 at wave "until" */
+  earlyF(k: 'size' | 'hp' | 'damage', w = this.wave) {
+    const E = this.cfg.waves.early; if (!E || !E[k] || w < 1) return 1;
+    const f = clamp(1 - (w - 1) / Math.max(1, E.until - 1), 0, 1); return 1 + (E[k]! - 1) * f;
   }
   nightMul(w = this.wave) { const N = this.cfg.dayNight?.night; return this.isNight(w) && N ? N : { size: 1, hp: 1, damage: 1 }; }
   /** share of the current wave "hour" that has passed (0..1): fighting covers the first 75 %, the pause the rest */
@@ -2887,22 +3159,23 @@ export class Sim {
     const W = this.cfg.waves, cf = this.f(this.cfg.coop.enemyCountExponent);
     this.wave = w; this.wavePause = false; this.waveGroups = []; this.waveSpawned = 0;
     if (this.merchant && this.merchant.st <= 1) { this.merchant.st = 2; this.merchant.t = 0; this.emit({ k: 'merchLeave' }); } // pause over: the merchant packs up and goes
-    const D = W.durationStart + W.durationPerWave * (w - 1), base = Math.min(W.sizeMax, W.sizeStart + W.sizePerWave * (w - 1)) * cf * this.nightMul(w).size * (W.countMultiplier ?? 1);
+    const D = W.durationStart + W.durationPerWave * (w - 1), base = Math.min(W.sizeMax, W.sizeStart + W.sizePerWave * (w - 1)) * cf * this.nightMul(w).size * (W.countMultiplier ?? 1) * this.earlyF('size', w);
     const gap = Math.max(W.gapMin, W.gapStart - W.gapPerWave * (w - 1));
     const round = (v: number) => Math.max(1, Math.floor(v) + (Math.random() < v % 1 ? 1 : 0));
     let t = 0;
     while (t < D - gap * .5) { const x = t / D; this.waveGroups.push({ at: this.time + t, size: round(base * (W.rampFrom + (W.rampTo - W.rampFrom) * x)) }); t += gap * rand(1 - W.gapJitter, 1 + W.gapJitter); }
     this.waveGroups.push({ at: this.time + D, size: round(base * W.finalMultiplier) }); // big closing group
     if (w === 1) { // wave 1: exactly firstWaveEnemies raccoons, spread over the groups (growing)
-      let left = Math.round(W.firstWaveEnemies * cf * (W.countMultiplier ?? 1));
+      let left = Math.round(W.firstWaveEnemies * cf * (W.countMultiplier ?? 1) * this.earlyF('size', w));
       const gs = this.waveGroups, n = Math.min(gs.length, left);
       this.waveGroups = gs.slice(gs.length - n);
       this.waveGroups.forEach((g, i) => { g.size = i === n - 1 ? left : 1; left -= g.size; });
     }
     this.waveT = 0; this.waveT0 = this.time; this.waveDur = D + (W.countdownAfter ?? 20); this.waveEndAt = this.time + this.waveDur;
     this.emit({ k: 'waveStart', w });
-    const BL = this.cfg.enemies.boss.levels;
-    if (BL) { // boss by player level: first wave after reaching level first, first+every, ... (one boss at a time)
+    const BW = this.cfg.enemies.boss.waves, BL = this.cfg.enemies.boss.levels;
+    if (BW) { const i = BW.indexOf(w); if (i >= 0 && !this.sb) this.spawnBoss(i); } // 29.11.2026 (Basti) bosses in fixed waves (10, 20)
+    else if (BL) { // boss by player level: first wave after reaching level first, first+every, ... (one boss at a time)
       if (this.level >= BL.first + BL.every * this.bossCount && !this.enemies.some(e => e.boss && !e.dead)) { this.bossCount++; this.spawnBoss(); }
     } else { const be = this.bossEvery(); if (be > 0 && w % be === 0) this.spawnBoss(); } // boss wave: last wave of every night
   }
@@ -2930,7 +3203,7 @@ export class Sim {
     else if ((COMBOS as string[]).includes(w) && this.cfg.combos) { const C = this.CB.list[w as ComboId]; this.learn(p, C.main); this.learn(p, C.sub); this.mergeCombo(p, w as ComboId); p.active = C.main; }
   }
   /** test room: remove every enemy (e.g. after switching the enemy type) */
-  sbClear() { for (const e of [...this.enemies]) this.removeEnemy(e); this.berryBombs.length = 0; }
+  sbClear() { for (const e of [...this.enemies]) this.removeEnemy(e); this.berryBombs.length = 0; this.frostArrows.length = 0; this.earthRifts.length = 0; this.iceOn = false; }
 
   /** test room: every upgrade of weapon w (rake, fruit weapon, or both weapons of a combo) with its level,
    *  the regular maximum from the level-up cards (0 = none) and a hard cap where more levels change nothing */
@@ -3035,7 +3308,11 @@ export class Sim {
 
   // ---------- per-player control ----------
   private updatePlayer(p: Player, dt: number) {
-    const P = this.cfg.player, it = p.intent;
+    const P = this.cfg.player;
+    // 29.11.2026 frost boss: frozen solid = no moving, no weapon, no work for frz s
+    if ((p.thorn ?? 0) > 0) p.thorn = Math.max(0, p.thorn! - dt);
+    if ((p.frz ?? 0) > 0) { p.frz = Math.max(0, p.frz! - dt); if (p.alive) p.intent = { ...p.intent, mx: 0, mz: 0, fire: null, aim: false, sprint: false, tapSeq: p.lastTap } as Intent; }
+    const it = p.intent;
     p.flash -= dt; p.swing -= dt; p.tillT -= dt;
     if (!p.alive) {
       p.chW = ''; p.chT = 0; p.benchWork = false; p.chestWork = false; p.compWork = false; p.shWork = 0; // a held throw is lost when the player falls
@@ -3044,13 +3321,13 @@ export class Sim {
       return;
     }
     const [mx, mz, ml] = normMove(it);
-    const sf = this.stunF(p); // stunned: movement and attacks ramp up from 0 to normal
+    const sf = this.moveF(p); // stunned: movement and attacks ramp up from 0 to normal (29.11.2026 frozen: 0)
     this.tickSprintShield(p, dt, ml > .05 && sf > 0 && !p.kb);
     if (p.stun > 0) p.stun = Math.max(0, p.stun - dt);
     this.tickPoison(p, dt, d => this.hurtPlayer(p, d, 'v'));
     if (!p.alive) return;
     if (p.kb) { const s = Math.min(p.kb.left, 12 * dt); p.x += p.kb.dx * s; p.z += p.kb.dz * s; p.kb.left -= s; if (p.kb.left <= 0) p.kb = null; }
-    else walkStep(this.cfg, p, it, mx, mz, ml, sf, dt);
+    else walkStep(this.cfg, p, it, mx, mz, ml, sf, dt, this.iceGrip());
     [p.x, p.z] = this.clampArena(p.x, p.z);
     if (!this.sb) chasmPush(chasmLayout(this.cfg), p, PLAYER_R); // 29.11.2026 Schluchten: solid edge
     if (this.chestOn) chestPush(p); // the chest is solid
@@ -3207,8 +3484,10 @@ export class Sim {
     if (this.rsMode) { this.tickResearch(dt); this.tickChest(dt); this.tickOrbs(dt); this.tickMycDrain(dt); this.tickMycel(); this.tickShrooms(dt); this.pickShrooms(dt); this.tickCompost(dt); this.tickRummage(dt); this.tickBld(dt); }
     this.updateMerchant(dt);
     this.updateClouds(dt); this.updateBaits(dt);
+    this.tickIce(dt);
     // fields
     for (const f of this.fields) {
+      if (this.iceOn) { f.shake = Math.max(0, f.shake - dt); continue; } // 29.11.2026 frozen ground: nothing grows, no auto harvest, buildings stand still
       this.tickPoison(f, dt, d => this.hurtField(f, d));
       if (f.tilledT > 0) { f.tilledT -= dt; this.tillHeal(f, dt); if (f.tilledT <= 0) f.tilledBy = -1; }
       if (isBuilding(f.type)) this.tickBuilding(f, dt);
@@ -3286,6 +3565,8 @@ export class Sim {
     this.updateProjs(dt);
     this.updateCombos(dt);
     this.updateBerryBombs(dt);
+    this.updateFrostArrows(dt);
+    this.updateEarthRifts(dt);
   }
   private updateProjs(dt: number) {
     for (let i = this.projs.length - 1; i >= 0; i--) {
@@ -4121,6 +4402,8 @@ export class Sim {
         // rake in the hand: active weapon is the rake and no other weapon fired just now, or a rake stroke is running
         dk: p.dk > 0 ? r2(p.dk) : undefined,
         rh: p.swing > 0 || (p.active === 'rake' && p.handT <= 0) ? 1 : 0,
+        it: (p.thorn ?? 0) > 0 && p.alive ? 1 : undefined, // 29.11.2026 caught in thorns (earth boss)
+        iz: (p.frz ?? 0) > 0 && p.alive ? r2(p.frz! / Math.max(.05, p.frzMax ?? 1)) : undefined, // 29.11.2026 frozen solid, share left
         bw: p.benchWork ? 1 : p.chestWork ? 2 : p.compWork ? 3 : undefined, pk: p.shWork ? 1 : undefined, ws: p.compWork && (p.wkS ?? -1) >= 0 ? p.wkS : undefined, // 28.11.2026 picking a mushroom (bends down) // 25.11.2026 hammering at the Werkbank, 26.11.2026 2 = at the chest
       })),
       // 29.11.2026 climbing up: [id, 0..1, ...]; open rifts: [id, x, z, angle, size, open 0..1]
@@ -4130,10 +4413,18 @@ export class Sim {
         let fl = 0, aux = 0, aux2 = 0;
         if (e.stun > 0) fl |= EF.stun; if (e.bleed > 0) fl |= EF.bleed; if (e.burn > 0) fl |= EF.burn; if (e.flash > 0) fl |= EF.flash;
         if (this.airborne(e)) fl |= EF.air; if (e.fleeing) fl |= EF.flee; if (e.lunge > 0) fl |= EF.lunge; if (e.leave > 0) { fl |= EF.leave; fl &= ~EF.flee; } if (e.elite) fl |= EF.elite;
-        if (e.boss) { fl |= EF.boss; aux = e.boss.st === 'collect' ? 0 : e.boss.st === 'charge' ? 1 : 2; aux2 = e.boss.st === 'charge' ? r2(1 - e.boss.t / this.cfg.enemies.boss.chargeTime) : e.boss.atk; }
+        if (e.boss?.kind === 'frost') { // 29.11.2026 frost boss: 0 walk, 1 windup, 3 spin, 4 hail, 5 ice charge, 6 ram, 7 thaw; aux2 = progress of windup / charge
+          const F = this.cfg.enemies.boss.frost!, S = e.boss; fl |= EF.boss;
+          aux = ({ walk: 0, wind: 1, spin: 3, hail: 4, icec: 5, ram: 6, thaw: 7 } as Record<string, number>)[S.st] ?? 0;
+          aux2 = S.st === 'wind' ? r2(clamp(1 - S.t / F.windup, 0, 1)) : S.st === 'icec' ? r2(clamp(1 - S.t / F.ice.charge, 0, 1)) : 0;
+        } else if (e.boss?.kind === 'earth') { // 29.11.2026 earth boss: 0 walk, 1 windup (2 = tipping over before a roll), 3 rift, 4 summon, 6 roll, 7 rest
+          const F = this.cfg.enemies.boss.earth!, S = e.boss; fl |= EF.boss;
+          aux = S.st === 'wind' ? (S.atk === 2 ? 2 : 1) : ({ walk: 0, rift: 3, summon: 4, roll: 6, rest: 7 } as Record<string, number>)[S.st] ?? 0;
+          aux2 = S.st === 'wind' ? r2(clamp(1 - S.t / (S.atk === 2 ? F.roll.tip : F.windup), 0, 1)) : 0;
+        } else if (e.boss) { fl |= EF.boss; aux = e.boss.st === 'collect' ? 0 : e.boss.st === 'charge' ? 1 : 2; aux2 = e.boss.st === 'charge' ? r2(1 - e.boss.t / this.cfg.enemies.boss.chargeTime) : e.boss.atk; }
         if (e.hurtOnce || (e.shieldMax && e.shield < e.shieldMax)) fl |= EF.bar; if (e.shock > 0) fl |= EF.shock; if (e.pois > 0) { fl |= EF.poison; if (e.poisY) fl |= EF.sulfur; } if (e.frz > 0) fl |= EF.frozen; if (e.thorn > 0) fl |= EF.thorn;
         if (e.type === 'toad') { aux = r2(e.hop % 1); if (e.tongueT > 0) { fl |= EF.tongue; aux2 = r2(Math.sin(clamp(e.tongueT / .35, 0, 1) * Math.PI) * e.tongueLen); } }
-        if (e.sg !== undefined) aux = r2(e.sg % 1);
+        if (e.sg !== undefined && !e.boss) aux = r2(e.sg % 1); // 29.11.2026 not for the Erdpilz boss (aux = attack state)
         if (e.type === 'hedgehog') aux = r2(e.puff / (this.cfg.enemies.hedgehog.puffEvery || 2));
         if (e.type === 'squirrel') { aux = e.state === 'climb' ? 1 : 0; aux2 = r2(e.y); }
         if (e.type === 'sheep') { if (e.state === 'windup') { fl |= EF.windup; aux = r2(1 - e.st / this.cfg.enemies.sheep.windup!); aux2 = r2(Math.atan2(e.cdx, e.cdz)); } if (e.state === 'charge') fl |= EF.charge; }
@@ -4156,7 +4447,10 @@ export class Sim {
         return [f.slot, FRUITS.indexOf(f.type), r2(f.hp / f.maxHp), f.alive ? 1 : 0, r2(f.shake), f.rarity, f.prog, f.edge, r2(clamp(pr, 0, 1)), f.tilledT > 0 ? 1 : 0, Math.round(this.rate(f) * 1000) / 1000, fl, st, B || !this.cycle || this.isForest(f) ? 0 : r2(f.cyc === 0 ? Math.min(1, f.ct / (this.plantsPer * this.strokesOf(f.type))) : 1 + Math.min(1, f.ct / this.cycOf(f).grow)), f.myc ?? 0] as FiSnap; // [14] 26.11.2026 Myzellen
       }),
       pu: this.pools.map(p => [p.id, r2(p.x), r2(p.z), r2(p.r), r2(Math.max(0, p.t / p.dur)), p.fire ? 1 : 0]),
-      bb: this.berryBombs.map(b => { const fl = b.flight > 0 ? Math.min(1, b.t / b.flight) : 1, armed = b.t >= b.flight; const x = armed ? b.x : b.fx + (b.x - b.fx) * fl, z = armed ? b.z : b.fz + (b.z - b.fz) * fl, y = b.rain ? Math.max(0, 7 * (1 - b.t / b.fuse)) + .15 : armed ? .15 : .6 + Math.sin(fl * Math.PI) * 1.2; return [b.id, r2(x), r2(y), r2(z), armed ? 1 : 0, r2(armed ? (b.t - b.flight) / b.fuse : fl), b.rain ? 1 : 0, r2(b.r)]; }),
+      bb: this.berryBombs.map(b => { const fl = b.flight > 0 ? Math.min(1, b.t / b.flight) : 1, armed = b.t >= b.flight; const x = armed ? b.x : b.fx + (b.x - b.fx) * fl, z = armed ? b.z : b.fz + (b.z - b.fz) * fl, y = b.rain ? Math.max(0, 7 * (1 - b.t / b.fuse)) + .15 : armed ? .15 : .6 + Math.sin(fl * Math.PI) * 1.2; return [b.id, r2(x), r2(y), r2(z), armed ? 1 : 0, r2(clamp(armed ? (b.t - b.flight) / b.fuse : fl, 0, 1)), b.frost ? 2 : b.rain ? 1 : 0, r2(b.r)]; }),
+      fa: this.frostArrows.length ? this.frostArrows.map(a => [a.id, r2(a.x), r2(a.z), r2(Math.atan2(a.dx, a.dz))]) : undefined, // 29.11.2026 frost boss: ice arrows
+      ic: this.ice > 0 ? r2(this.ice) : undefined, // 29.11.2026 frozen ground 0..1
+      eq: this.earthRifts.length ? this.earthRifts.map(r => [r.id, r2(r.x0), r2(r.z0), r2(Math.atan2(r.dx, r.dz)), r2(r.head), r2(r.len), r.t < 0 ? -1 : r2(r.t)]) : undefined, // 29.11.2026 earth boss rifts
       bs: (() => { const b = this.enemies.find(e => e.boss); return b ? r2(b.hp / b.maxHp) : -1; })(),
       me, ev,
       ...(this.rsMode ? this.rsSnap() : {}),

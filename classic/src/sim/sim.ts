@@ -1,14 +1,17 @@
 // Host-authoritative game simulation. Pure data, no rendering: the view and the network
 // only ever see Snap objects + events produced here.
-import { surgeF, MUSHROOMS, MUSH_RARITIES, Balancing, BuildingType, BUILDINGS, ComboId, COMBOS, coopF, ENEMIES, EnemyType, FRUITS, FruitType, isBuilding, isGun, isWeaponFruit, SKILLS, SkillId, Weapon, WEAPONS, AMMO_OF, SOURCE_OF, Berry, BERRIES, isBerry, ammoPool, type ResearchNode } from '../config';
+import { surgeF, MUSHROOMS, MUSH_RARITIES, Balancing, BuildingType, BUILDINGS, ComboId, COMBOS, coopF, ENEMIES, EnemyType, FRUITS, FruitType, isBuilding, isGun, isWeaponFruit, SKILLS, SkillId, Weapon, WEAPONS, AMMO_OF, SOURCE_OF, Berry, BERRIES, isBerry, ammoPool, JUICE_FX, type ResearchNode } from '../config';
 import { BSnap, emptyIntent, EF, ESnap, Ev, FiSnap, Intent, MSnap, Offer, Priv, Snap } from './snap';
 import { benchPush, chestPush, clampArena, normMove, sprintStep, walkStep } from './move';
 import { chasmLayout, chasmPush, chasmSteer, inChasm, PLAYER_R } from './chasms';
 import { edgeKey, sackSpot, segDist, type Edge } from './sacks';
-import { applyResearchCfg, isRepeat, fertAfford, fertCost, fertLv, fertMax, fertMode, fertOpen, fertRecipe, fertTarget, fieldUpOf, isPlaceNode, newRState, nodeAvailable, nodeCost, nodeCount, nodeDone, researchCost, rIndex, rNode, rNodes, RState, seedCost, seedMode, seedTarget, segmentOpen, startTree, treeOpen } from './research';
+import { applyResearchCfg, isRepeat, fertAfford, fertCost, fertLv, fertMax, fertMode, fertOpen, fertRecipe, fertTarget, fieldUpOf, isPlaceNode, newRState, nodeAvailable, nodeCost, nodeCount, nodeDone, researchCost, rIndex, rNode, rNodes, RState, seedCost, seedMode, seedTarget, segmentOpen, soilMode, startTree, treeOpen } from './research';
 export { nodeAvailable, nodeDone, researchCost, segmentOpen } from './research';
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
+/** 29.11.2026 (Basti) building windows: Pilzkomposter, Saftpresse, Myzellenmanufaktur, seeds at an empty bed (snapshot index + 1 in Priv pn) */
+export type PanelKind = 'comp' | 'press' | 'myco' | 'seed';
+export const PANELS: PanelKind[] = ['comp', 'press', 'myco', 'seed'];
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()); // standard normal (Box-Muller)
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -143,6 +146,9 @@ export interface Player {
   /** 27.11.2026 composting this tick (Kompostierer), the panel was opened at the composter (fertilizer tab) */
   compWork?: boolean; rsFert?: boolean;
   /** 28.11.2026 id of the wild mushroom this player is picking (holding the harvest action next to it), 0 = none */ shWork?: number;
+  /** 29.11.2026 slot of the building this player works at (compWork: Pilzkomposter, Saftpresse, Manufaktur); building window open (with rsUi 1) and its slot;
+   *  time of the last juice debuff per weapon */
+  wkS?: number; pn?: PanelKind; pnS?: number; jT?: Partial<Record<SkillId, number>>;
 }
 interface Field { slot: number; type: FruitType; x: number; z: number; hp: number; maxHp: number; alive: boolean; t: number; shake: number; poison: Poison[]; rarity: number; prog: number; edge: number; tilledT: number; tilledBy: number; starter: boolean;
   /** buildings: input stock per item, s of work left on the running batch (0 = idle), broken (0 HP: stands still until repaired to full) */
@@ -206,7 +212,7 @@ interface Proj { id: number; kind: ProjKind; x: number; y: number; z: number; dx
   /** combo extras: blast radius / share (jam, rocket), burn stacks + tick (lance, hot), shock share (sour), stats of the shot */
   r?: number; b?: number; burn?: number; tick?: number; dmgPct?: number; shk?: number; cs?: ComboStats;
   /** lemon ball lightning: s to the next zap tick, chain targets, chance per chain target to jump back to the main target */
-  zt?: number; ch?: number; rc?: number; cd?: number; tr?: number }
+  zt?: number; ch?: number; rc?: number; cd?: number; tr?: number; /** 29.11.2026 player who fired it (Saftpresse debuff timer) */ po?: number }
 export const BK = ['cab', 'cole', 'cabboom', 'kimchi', 'egg'] as const; // egg = Eierschleuder (24.11.2026)
 /** Mehlsack flour cloud (23.11.2026): hangs life s (fades the last fade s); fire ignites it at (ix, iz) -> burn front grows at frontSpeed */
 /** Spiegelei bait (23.11.2026): waits delay s in the pan (spin), flies fl s from (sx, sz) to (x, z), then lures every animal within r m.
@@ -460,7 +466,7 @@ export class Sim {
     if (!this.rsMode && this.chainLeft(t) <= 0) return false; // 26.11.2026 research: the techtree is the gate, no chain rules
     const f = this.fieldAt(slot);
     if (f) return this.cfg.fields.stacking !== false && f.alive && f.type === t && f.rarity < this.maxR; // 25.11.2026 stacking: false = no tile levels
-    if (this.cfg.fields.unique && this.fields.some(o => o.alive && o.type === t)) return false; // 25.11.2026: every field type only once
+    if (this.cfg.fields.unique && t !== 'soil' && this.fields.some(o => o.alive && o.type === t)) return false; // 29.11.2026 any number of empty beds // 25.11.2026: every field type only once
     const nx = this.rsMode ? undefined : this.cfg.chains?.[t]?.nextTo; // stage 2 (Bäckerei): new tile only next to its secondary building (Brunnen)
     return !nx || this.fields.some(o => o.alive && o.type === nx && hexDist(s, this.slots[o.slot]) === 1);
   }
@@ -730,7 +736,7 @@ export class Sim {
   /** 23.11.2026 (Basti): processing buildings only work while someone works at them (raking keeps them going for tillDuration s)
    *  and has the ingredients; sources (well, cow) keep running by themselves */
   tickBuilding(f: Field, dt: number) {
-    if (!f.alive || f.broken || f.type === 'compost') return; // 27.11.2026 the Kompostierer only works by hand (tickCompost)
+    if (!f.alive || f.broken || f.type === 'compost' || f.type === 'myco' || f.type === 'soil' || (f.type === 'press' && this.bMode)) return; // 27.11.2026 the Kompostierer only works by hand (tickCompost); 29.11.2026 Manufaktur, leeres Beet, neue Saftpresse: tickBld
     const B = this.cfg.buildings[f.type as BuildingType];
     if (!B.interval && f.tilledT <= 0) return;
     const pressing = f.type === 'press' && (f.work > 0 || this.batchReady(f));
@@ -759,7 +765,7 @@ export class Sim {
       else this.emit({ k: 'repair', s: f.slot });
       return;
     }
-    if (f.type === 'compost') return; // 27.11.2026 nothing to put in: the mushrooms are the team's stock
+    if (f.type === 'compost' || f.type === 'myco' || f.type === 'soil' || (f.type === 'press' && this.bMode)) return; // 27.11.2026 nothing to put in: the mushrooms are the team's stock (29.11.2026 same for the new buildings)
     const B = this.cfg.buildings[f.type as BuildingType];
     let fed = 0;
     let feedList = [...Object.keys(B.needs || {}), ...(B.needsAny || [])] as FruitType[];
@@ -794,6 +800,7 @@ export class Sim {
     }
     const v = fr.val, xp = fr.nx || this.rsMode ? 0 : this.itemXP(fr.type) * (fr.xm ?? 1); // 26.11.2026 research: XP only from Myzel-XP orbs
     if (xp > 0) { const xv = v * xp * (this.cfg.xp.gain ?? 1) * this.f(this.cfg.coop.xpValueExponent); this.collectedXP += v * xp; if (fr.src === -1) this.xpNow.e += xv; else this.xpNow.h += xv; this.addXP(xv); }
+    this.markKnown(fr.type); // 29.11.2026 a "new fruit" from the chest is one the team never had
     if (fr.type === 'nut') p.nuts += v;
     else if (SKILLS.some(k => AMMO_OF[k] === fr.type && p.skills[k].learned)) { const k = SKILLS.find(k => AMMO_OF[k] === fr.type && p.skills[k].learned)!; p.ammo[k] += v; p.collected[k] += v; } // Mehl / Spiegeleier: ammo once their weapon is learned
     else if (isWeaponFruit(fr.type)) { const o = this.comboOwner(p, fr.type); if (o) p.ammo[o.id] += v * o.f; else p.ammo[fr.type] += v; p.collected[fr.type] += v; } // merged sub weapon: its fruit feeds the combo
@@ -1067,7 +1074,7 @@ export class Sim {
   }
   /** workers turn the mushrooms into the chosen fertilizer; walking onto the composter with nothing chosen opens the panel (fertilizer tab) */
   private tickCompost(dt: number) {
-    const C = this.cfg.compost, f = this.compostField(), st = this.rs; if (!C || !f) return;
+    const C = this.cfg.compost, f = this.compostField(), st = this.rs; if (!C || !f || !fertMode(this.cfg)) return; // 29.11.2026 Soil: tickBld
     const tg = fertTarget(this.cfg, st), n = this.players.filter(p => p.alive && p.compWork).length;
     if (n && tg && fertAfford(this.cfg, this.shStock, tg)) {
       st.sw += dt * n; f.shake = Math.max(f.shake, .12);
@@ -1081,6 +1088,177 @@ export class Sim {
       }
     }
     // 29.11.2026 (Basti) walking onto the composter opens nothing any more: the fertilizer is chosen in the techtree panel only
+  }
+  // ---------- 29.11.2026 (Basti) Gebäude-Techtree: Thinktank, Truhe durchwühlen, Samen, Pilzkomposter (Soil), Saftpresse, Myzellenmanufaktur ----------
+  /** buildings techtree on (research.show): weapons + upgrades off, the buildings with their new rules */
+  get bMode() { return this.rsMode && !!this.cfg.research?.show; }
+  /** team seed stock per crop; crops ever found as seed (a "new seed" from the chest is one not in this list) */
+  seeds: Partial<Record<FruitType, number>> = {}; seedSeen: FruitType[] = [];
+  /** fruits the team has had (a "new fruit" from the chest is one not in this list) */
+  known: FruitType[] = ['pea'];
+  /** s of rummaging in the chest towards the next find */
+  rumW = 0;
+  /** Pilzkomposter: Soil made so far (price step), the one in work is paid, s of work on it */
+  soilN = 0; soilPaid = false; soilW = 0;
+  /** Saftpresse: juice in work (fruit, weapon, ordered by), s of pressing; the juice on each weapon (fruit, times pressed) */
+  jOrd: { f: FruitType; w: SkillId; by: number } | null = null; jW = 0; wJuice: Partial<Record<SkillId, { f: FruitType; n: number }>> = {};
+  /** Myzellenmanufaktur: the battery in work is paid, s of work on it */
+  batPaid = false; batW = 0;
+  /** the building of this type that works (alive, not broken), null none */
+  bldField(t: BuildingType) { return this.fields.find(f => f.type === t && f.alive && !f.broken) ?? null; }
+  markKnown(t: FruitType) { if (this.bMode && !this.known.includes(t)) { this.known.push(t); this.emit({ k: 'known', t: FRUITS.indexOf(t) }); } }
+  /** a fruit into the player's stock (weapon fruit = ammo, else the bag) */
+  giveFruit(p: Player, t: FruitType, n: number) {
+    if (isWeaponFruit(t)) { p.ammo[t] += n; p.collected[t] += n; } else p.inv[t] = (p.inv[t] || 0) + n;
+    this.markKnown(t);
+  }
+  /** may this player rummage in the chest (hold the action within chest.rummage.work m) */
+  canRummage(p: Player) {
+    const R = this.cfg.chest?.rummage; if (!this.bMode || !R || !this.chestOn || !p.alive || p.rsUi || this.phase !== 'play') return false;
+    return Math.hypot(p.x, p.z) <= R.work;
+  }
+  private tickRummage(dt: number) {
+    const R = this.cfg.chest?.rummage; if (!R || !this.bMode) return;
+    const ws = this.players.filter(p => p.alive && p.chestWork); if (!ws.length) return;
+    this.rumW += dt * ws.length;
+    if (this.rumW >= R.time) { this.rumW -= R.time; this.rummageFind(ws[Math.floor(Math.random() * ws.length)]); }
+  }
+  /** one find (chest.rummage.weights): a known fruit, a new fruit, 3 known fruits or a new seed */
+  rummageFind(p: Player) {
+    const R = this.cfg.chest!.rummage!, W = R.weights, tot = W.known + W.fresh + W.three + W.seed, pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+    const kn = R.fruits.filter(t => this.known.includes(t)), fresh = R.fruits.filter(t => !this.known.includes(t)), K = kn.length ? kn : [R.fruits[0]];
+    let r = Math.random() * tot; const got: FruitType[] = []; let seed: FruitType | null = null, nw = false;
+    if ((r -= W.known) < 0) got.push(pick(K));
+    else if ((r -= W.fresh) < 0) { if (fresh.length) { got.push(pick(fresh)); nw = true; } else got.push(pick(K)); }
+    else if ((r -= W.three) < 0) for (let i = 0; i < 3; i++) got.push(pick(K));
+    else { const ns = R.seeds.filter(t => !this.seedSeen.includes(t)); seed = pick(ns.length ? ns : R.seeds); nw = ns.length > 0; }
+    for (const t of got) this.giveFruit(p, t, 1);
+    if (seed) { this.seeds[seed] = (this.seeds[seed] ?? 0) + 1; if (!this.seedSeen.includes(seed)) this.seedSeen.push(seed); }
+    const t = seed ?? got[0];
+    this.emit({ k: 'loot', p: p.id, t: FRUITS.indexOf(t), n: seed ? 1 : got.length, sd: seed ? 1 : 0, nw: nw ? 1 : 0, x: 0, z: 0 });
+    this.sfx(seed ? 'research.seed' : 'mushroom.pick', 0, 0); this.burst(0, .9, 0, seed ? 0x9fe060 : 0xffd27a, seed ? 24 : 10, 2, .1, .5);
+  }
+  // --- Pilzkomposter: mushrooms -> Soil (empty bed, built with the Bauen button) ---
+  /** mushroom points one Soil costs now */
+  soilCost() { const S = this.cfg.compost?.soil; return S ? S.cost + (S.step ?? 0) * this.soilN : 0; }
+  /** points of one mushroom of kind i (by its rarity) */
+  shPts(i: number) { const S = this.cfg.compost?.soil, M = this.cfg.mushrooms; return S?.points[M?.kinds[MUSHROOMS[i]]?.rarity ?? 'common'] ?? 1; }
+  soilHave() { let n = 0; this.shStock.forEach((k, i) => { n += k * this.shPts(i); }); return n; }
+  /** pays a Soil with the commonest mushrooms first; false = not enough / one in work / no composter */
+  orderSoil(id: number) {
+    const p = this.player(id); if (!p || !this.bMode || !soilMode(this.cfg) || this.soilPaid || !this.compostField()) return false;
+    let need = this.soilCost(); if (this.soilHave() < need) return false;
+    const order = this.shStock.map((_, i) => i).sort((a, b) => this.shPts(a) - this.shPts(b) || a - b);
+    for (const i of order) while (need > 0 && this.shStock[i] > 0) { this.shStock[i]--; need -= this.shPts(i); }
+    this.soilPaid = true; this.soilW = 0; this.closeResearch(id); this.emit({ k: 'soilOrder', p: id });
+    return true;
+  }
+  // --- Saftpresse: a juice gives one weapon a debuff ---
+  /** fruit for the juice (stock of this player) */
+  juiceStock(p: Player, t: FruitType) { return isWeaponFruit(t) ? p.ammo[t] : p.inv[t] ?? 0; }
+  orderJuice(id: number, fi: number, wi: number) {
+    const p = this.player(id), J = this.cfg.juice, f = FRUITS[fi], w = SKILLS[wi];
+    if (!p || !this.bMode || !J?.effects?.[f] || this.jOrd || !this.bldField('press') || !w || !p.skills[w]?.learned) return false;
+    const c = J.cost ?? 1; if (this.juiceStock(p, f) + 1e-6 < c) return false;
+    if (isWeaponFruit(f)) p.ammo[f] -= c; else p.inv[f] = (p.inv[f] ?? 0) - c;
+    this.jOrd = { f, w, by: id }; this.jW = 0; this.closeResearch(id); this.emit({ k: 'juiceOrder', p: id, t: fi, w: wi });
+    return true;
+  }
+  /** s between two debuffs of this weapon (juice.interval / times pressed), 0 = no juice on it */
+  juiceIv(w: SkillId) { const j = this.wJuice[w]; return j ? (this.cfg.juice?.interval ?? 8) / Math.max(1, j.n) : 0; }
+  /** a hit of weapon w (by player pid): its juice debuff, at most every juiceIv s per player */
+  juiceHit(pid: number | undefined, w: SkillId, e: Enemy, dmg: number) {
+    const J = this.cfg.juice, jj = this.wJuice[w]; if (!jj || !J?.effects || e.dead) return;
+    const p = pid !== undefined ? this.player(pid) : undefined, T = p ? (p.jT ??= {}) : this.jTeam;
+    if (this.time - (T[w] ?? -1e9) < this.juiceIv(w) - 1e-6) return;
+    const E = J.effects[jj.f]; if (!E) return;
+    T[w] = this.time; const pw = E.power ?? 1;
+    switch (E.fx) {
+      case 'thorns': this.thornBind(e); break;
+      case 'frost': if (!e.boss) e.frz = Math.max(e.frz, this.cfg.skills.blue.freeze); break;
+      case 'bleed': e.bleed = Math.max(e.bleed, this.cfg.skills.cran.bleedDuration); break;
+      case 'shock': if (this.cfg.combos) this.applyShock(e, dmg * pw, { shockTick: this.CB.shock.tick, shockR: this.CB.shock.radius } as ComboStats); break;
+      case 'burn': this.ignite(e, { tick: this.cfg.skills.chili.burnTick, dmgPct: pw }); break;
+      case 'poison': this.poisonEnemy(e, dmg * pw); break;
+    }
+    this.emit({ k: 'juiceFx', e: e.id, f: JUICE_FX.indexOf(E.fx), x: r2(e.x), z: r2(e.z) });
+    if (E.fx === 'frost') this.emit({ k: 'freeze', x: r2(e.x), z: r2(e.z) });
+  }
+  /** juice timers of hits without a player (none so far) */
+  private jTeam: Partial<Record<SkillId, number>> = {};
+  // --- Myzellenmanufaktur: Myzellenbatterien ---
+  orderBattery(id: number) {
+    const p = this.player(id), B = this.cfg.mycel?.battery; if (!p || !this.bMode || !B || this.batPaid || !this.bldField('myco')) return false;
+    if (this.mycStock + 1e-6 < B.cost) return false;
+    this.mycStock = Math.max(0, this.mycStock - B.cost); this.batPaid = true; this.batW = 0; this.closeResearch(id); this.emit({ k: 'batOrder', p: id });
+    return true;
+  }
+  // --- leeres Beet: a found seed goes in ---
+  plantSeed(id: number, slot: number, fi: number) {
+    const p = this.player(id), t = FRUITS[fi], f = this.fieldAt(slot);
+    if (!p || !this.bMode || !f || f.type !== 'soil' || !f.alive || !t || !((this.seeds[t] ?? 0) > 0) || !this.cfg.plants[t] || isBuilding(t)) return false;
+    this.seeds[t] = (this.seeds[t] ?? 0) - 1;
+    this.placeField(slot, t); this.closeResearch(id);
+    this.emit({ k: 'planted', p: id, s: slot, t: fi }); this.sfx('research.place', f.x, f.z);
+    return true;
+  }
+  /** a building window (Pilzkomposter, Saftpresse, Manufaktur, seeds at an empty bed); the world pauses like with the techtree */
+  openPanel(id: number, kind: PanelKind, slot = -1) {
+    const p = this.player(id); if (!p || !this.bMode || p.rsUi || p.rsPlace || this.phase !== 'play') return false;
+    if (kind === 'comp' && !this.compostField()) return false;
+    if (kind === 'press' && !this.bldField('press')) return false;
+    if (kind === 'myco' && !this.bldField('myco')) return false;
+    if (kind === 'seed') { const f = this.fieldAt(slot); if (!f || f.type !== 'soil' || !f.alive) return false; }
+    p.rsUi = 1; p.pn = kind; p.pnS = slot; this.emit({ k: 'bPanel', p: id, w: PANELS.indexOf(kind) });
+    return true;
+  }
+  /** the building a player works at when holding the action next to it: Pilzkomposter (Soil paid), Saftpresse (juice paid),
+   *  Manufaktur (battery paid); old flow: the composter while a fertilizer is affordable */
+  workBld(p: Player): Field | null {
+    if (!this.bMode) return this.canWorkCompost(p) ? this.compostField() : null;
+    if (!p.alive || p.rsUi || this.phase !== 'play') return null;
+    const W = this.cfg.compost?.work ?? 1.6; let best: Field | null = null, bd = 1e9;
+    for (const [t, on] of [['compost', this.soilPaid], ['press', !!this.jOrd], ['myco', this.batPaid]] as [BuildingType, boolean][]) {
+      if (!on) continue; const f = this.bldField(t); if (!f) continue;
+      const d = Math.hypot(p.x - f.x, p.z - f.z); if (d <= W && d < bd) { bd = d; best = f; }
+    }
+    return best;
+  }
+  /** the three buildings work off what was paid while players hold the action at them */
+  private tickBld(dt: number) {
+    if (!this.bMode) return;
+    const at = (f: Field) => this.players.filter(p => p.alive && p.compWork && p.wkS === f.slot);
+    const kf = this.compostField(), S = this.cfg.compost?.soil;
+    if (kf && S && this.soilPaid) {
+      const ws = at(kf); if (ws.length) { this.soilW += dt * ws.length; kf.shake = Math.max(kf.shake, .12);
+        if (this.soilW >= S.time) { this.soilPaid = false; this.soilW = 0; this.soilN++; this.rsPend.push('soil'); for (const p of ws) p.compWork = false;
+          this.emit({ k: 'soilDone', s: kf.slot }); this.sfx('compost.done', kf.x, kf.z); this.burst(kf.x, 1, kf.z, 0x9a6a3a, 40, 3, .15, 1); } }
+    }
+    const pf = this.bldField('press'), J = this.cfg.juice;
+    if (pf && J && this.jOrd) {
+      const ws = at(pf); if (ws.length) { this.jW += dt * ws.length; pf.shake = Math.max(pf.shake, .12);
+        if (this.jW >= (J.time ?? 8)) { const o = this.jOrd, cur = this.wJuice[o.w]; this.jOrd = null; this.jW = 0; for (const p of ws) p.compWork = false;
+          this.wJuice[o.w] = cur && cur.f === o.f ? { f: o.f, n: cur.n + 1 } : { f: o.f, n: 1 };
+          for (const p of this.players) if (p.jT) p.jT[o.w] = -1e9;
+          this.emit({ k: 'juiceDone', s: pf.slot, w: SKILLS.indexOf(o.w), t: FRUITS.indexOf(o.f), n: this.wJuice[o.w]!.n }); this.sfx('compost.done', pf.x, pf.z); this.burst(pf.x, 1, pf.z, FRUIT_BURST[o.f] ?? 0xd0203a, 40, 3, .15, 1); } }
+    }
+    const mf = this.bldField('myco'), B = this.cfg.mycel?.battery;
+    if (mf && B && this.batPaid) {
+      const ws = at(mf); if (ws.length) { this.batW += dt * ws.length; mf.shake = Math.max(mf.shake, .12);
+        if (this.batW >= B.time) { this.batPaid = false; this.batW = 0; this.mycPend++; this.mycBy = ws[0].id; for (const p of ws) p.compWork = false;
+          this.emit({ k: 'batDone', s: mf.slot }); this.sfx('mycel.gain', mf.x, mf.z); this.burst(mf.x, 1, mf.z, 0xc080ff, 40, 3, .15, 1); } }
+    }
+  }
+  /** 29.11.2026 snapshot part of the buildings techtree */
+  private bSnap(): Pick<Snap, 'sd' | 'kn' | 'ru' | 'so' | 'jo' | 'wj' | 'bt'> {
+    const R = this.cfg.chest?.rummage, S = this.cfg.compost?.soil, J = this.cfg.juice, B = this.cfg.mycel?.battery, q = (v: number) => Math.round(clamp(v, 0, 1) * 1000) / 1000;
+    return {
+      sd: FRUITS.map(t => this.seeds[t] ?? 0), kn: this.known.map(t => FRUITS.indexOf(t)), ru: R ? q(this.rumW / R.time) : 0,
+      so: S ? [this.soilPaid ? 1 : 0, q(this.soilW / S.time), this.soilCost(), this.soilHave()] : undefined,
+      jo: J && this.jOrd ? [FRUITS.indexOf(this.jOrd.f), SKILLS.indexOf(this.jOrd.w), q(this.jW / (J.time ?? 8))] : undefined,
+      wj: Object.entries(this.wJuice).flatMap(([w, j]) => [SKILLS.indexOf(w as SkillId), FRUITS.indexOf(j!.f), j!.n]),
+      bt: B ? [this.batPaid ? 1 : 0, q(this.batW / B.time)] : undefined,
+    };
   }
   // ---------- skill stats ----------
   stats(id: SkillId, s: SkillState): SkillStats {
@@ -1655,7 +1833,7 @@ export class Sim {
       s.heat = Math.min(1, h + st.cd / st.dur); s.idle = 0;
     } else if (id === 'pea') { // 25.11.2026 Erbsenpistole: one big heavy pea; 26.11.2026 Basti: pierces pea.pierce enemies, damage x pierceFactor after each
       const E = S.pea;
-      this.projs.push({ id: this.nid++, kind: 'pea', x: fx, y: fy, z: fz, dx, dz, speed: E.speed, left: st.range, total: st.range, dmg: st.dmg, pierceLeft: E.pierce ?? 0, pf: E.pierceFactor ?? 1, mine: 0, w: E.width, hit: new Set() });
+      this.projs.push({ id: this.nid++, kind: 'pea', x: fx, y: fy, z: fz, dx, dz, speed: E.speed, left: st.range, total: st.range, dmg: st.dmg, pierceLeft: E.pierce ?? 0, pf: E.pierceFactor ?? 1, mine: 0, w: E.width, hit: new Set(), po: p.id });
       this.sfx('weapons.pea', p.x, p.z); this.burst(fx, fy, fz, 0x9ad860, 6, 2, .12, .25);
     } else if (id === 'wall') { // 25.11.2026 Steinkohle: one post where the player is (just behind him)
       this.layWall(p);
@@ -2924,17 +3102,18 @@ export class Sim {
     if ((it.fire === 'prim' || it.fire === 'sec') && fw !== 'rake') p.active = fw!; // the fired weapon is the one in the hand (model swap like a switch)
     if (fw === 'rake' && (it.fire === 'prim' || it.fire === 'sec')) fw = null; // empty group: nothing to fire
     // 25.11.2026 Werkbank: holding the harvest action next to the bench hammers on the idea instead of raking
-    const hold = fw === 'rake' && it.fire === 'rake', bOk = hold && this.canWork(p), cOk = hold && this.canWorkChest(p), kOk = hold && this.canWorkCompost(p);
+    const hold = fw === 'rake' && it.fire === 'rake', bOk = hold && this.canWork(p), cOk = hold && (this.canWorkChest(p) || this.canRummage(p)), kf = hold ? this.workBld(p) : null, kOk = !!kf; // 29.11.2026 + durchwühlen, Presse, Manufaktur
     { // several in reach: the nearest one (bench, chest, 27.11.2026 Kompostierer)
-      const b = this.benchCircle(), kf = kOk ? this.compostField() : null, D = (o: { x: number; z: number } | null, ok: boolean) => ok && o ? Math.hypot(p.x - o.x, p.z - o.z) : 1e9;
+      const b = this.benchCircle(), D = (o: { x: number; z: number } | null, ok: boolean) => ok && o ? Math.hypot(p.x - o.x, p.z - o.z) : 1e9;
       const db = D(b, bOk), dc = D({ x: 0, z: 0 }, cOk), dk = D(kf, kOk), m = Math.min(db, dc, dk);
       p.benchWork = m < 1e9 && m === db; p.chestWork = m < 1e9 && !p.benchWork && m === dc; p.compWork = m < 1e9 && !p.benchWork && !p.chestWork;
+      p.wkS = p.compWork && kf ? kf.slot : -1;
     }
     // 28.11.2026 (Basti) Wildpilze: holding the harvest action within mushrooms.reach m picks the nearest one (mushrooms.time s, bar over it),
     // unless an animal is right there (then the rake strikes)
     { const sm = hold && !p.benchWork && !p.chestWork && !p.compWork ? this.shroomInReach(p) : null; p.shWork = sm ? sm.id : 0;
       if (sm) { fw = null; p.dk = 0; p.dDir = 0; p.pend = null; p.swing = 0; p.rakeHit = false; p.face = Math.atan2(sm.x - p.x, sm.z - p.z); } }
-    if (p.benchWork || p.chestWork || p.compWork) { fw = null; p.dk = 0; p.dDir = 0; p.pend = null; p.swing = 0; p.rakeHit = false; const b = p.benchWork ? this.benchCircle()! : p.compWork ? this.compostField()! : { x: 0, z: 0 }; p.face = Math.atan2(b.x - p.x, b.z - p.z); }
+    if (p.benchWork || p.chestWork || p.compWork) { fw = null; p.dk = 0; p.dDir = 0; p.pend = null; p.swing = 0; p.rakeHit = false; const b = p.benchWork ? this.benchCircle()! : p.compWork ? (this.fieldAt(p.wkS ?? -1) ?? this.compostField()!) : { x: 0, z: 0 }; p.face = Math.atan2(b.x - p.x, b.z - p.z); }
     for (const id of SKILLS) if (fw !== id) p.skills[id].firing = false;
     if (it.aim && Math.hypot(it.ax, it.az) > .01) { const l = Math.hypot(it.ax, it.az); p.aimX = it.ax / l; p.aimZ = it.az / l; p.face = Math.atan2(p.aimX, p.aimZ); }
     if (p.swing > 0 || p.rakeHit) { // running stroke: turns with the player at once, impact at the end of the push
@@ -3023,7 +3202,7 @@ export class Sim {
     this.time += dt;
     if (this.sb) for (const p of this.players) { for (const id of SKILLS) p.ammo[id] = 9999; p.hp = this.cfg.player.hp; } // test room: endless ammo, full health
     for (const p of this.players) { const back = this.rewindFor?.(p); this.updatePlayer(p, dt); back?.(); }
-    if (this.rsMode) { this.tickResearch(dt); this.tickChest(dt); this.tickOrbs(dt); this.tickMycDrain(dt); this.tickMycel(); this.tickShrooms(dt); this.pickShrooms(dt); this.tickCompost(dt); }
+    if (this.rsMode) { this.tickResearch(dt); this.tickChest(dt); this.tickOrbs(dt); this.tickMycDrain(dt); this.tickMycel(); this.tickShrooms(dt); this.pickShrooms(dt); this.tickCompost(dt); this.tickRummage(dt); this.tickBld(dt); }
     this.updateMerchant(dt);
     this.updateClouds(dt); this.updateBaits(dt);
     // fields
@@ -3131,6 +3310,7 @@ export class Sim {
           this.ballHit(pr, e); done = true; break;
         } else if (pr.kind === 'pea' || pr.kind === 'wshot') { // 25.11.2026 Erbse (one big hit) / Weizen-Schrot (grain pellet, no debuff)
           this.hurtEnemy(e, pr.dmg, { color: 'w', src: pr.kind === 'pea' ? 'pea' : 'wheat', phys: true, punch: pr.kind === 'pea' });
+          this.juiceHit(pr.po, pr.kind === 'pea' ? 'pea' : 'wshot', e, pr.dmg); // 29.11.2026 Saftpresse
           this.burst(e.x, .45, e.z, pr.kind === 'pea' ? 0x8fd050 : 0xe8c060, pr.kind === 'pea' ? 10 : 4, 1.8, pr.kind === 'pea' ? .1 : .06, .3); this.emit({ k: 'impact', x: r2(e.x), z: r2(e.z), c: pr.kind === 'pea' ? 4 : 5 });
           if (pr.pierceLeft > 0) { pr.pierceLeft--; pr.dmg *= pr.pf; continue; }
           done = true; break;
@@ -3597,7 +3777,7 @@ export class Sim {
   }
   /** techtree panel: choose the idea to research (node id or index; only available ones). Progress of every node is kept. Closes the panel. */
   chooseResearch(id: number, node: string | number) {
-    const p = this.player(id); if (!p || !this.rsMode || p.rsUi !== 1) return false;
+    const p = this.player(id); if (!p || !this.rsMode || p.rsUi !== 1 || p.pn) return false;
     const nid = typeof node === 'number' ? rNodes(this.cfg)[node]?.id : node;
     if (!nid || !nodeAvailable(this.cfg, this.rs, nid)) return false;
     const nd = rNode(this.cfg, nid);
@@ -3676,12 +3856,12 @@ export class Sim {
   /** close the panel / popup (a popup closed without "Fertigstellen" keeps the idea ready at the bench); walk away to open it again */
   closeResearch(id: number) {
     const p = this.player(id); if (!p || !p.rsUi) return;
-    p.rsLock |= p.rsUi === 2 ? 3 : 1; p.rsUi = 0; p.rsFert = false; this.emit({ k: 'rsClose', p: p.id });
+    p.rsLock |= p.rsUi === 2 ? 3 : 1; p.rsUi = 0; p.rsFert = false; p.pn = undefined; p.pnS = -1; this.emit({ k: 'rsClose', p: p.id });
   }
   /** open the techtree panel from anywhere (e.g. a HUD button), to look or to switch the idea */
   openResearch(id: number) {
     const p = this.player(id); if (!p || !this.rsMode || p.rsUi || p.rsPlace || this.phase !== 'play') return;
-    p.rsUi = 1; this.emit({ k: 'rsPanel', p: p.id });
+    p.rsUi = 1; p.pn = undefined; this.emit({ k: 'rsPanel', p: p.id });
   }
   /** cheat: research everything (fields go onto the nearest free slots, weapons to every player) */
   private researchAll() {
@@ -3918,6 +4098,7 @@ export class Sim {
         id: p.ideas, sh: p.shop, so: p.shopOpen ? 1 : 0, rc: this.rerollCost(p), rn: p.rerolls, ps: p.placing && p.placeMode === 'any' ? this.placeSlots(p.placing) : undefined,
         cb: SKILLS.map(id => p.skills[id].combo ? COMBOS.indexOf(p.skills[id].combo as ComboId) : -1),
         ro: this.rsMode ? p.rsUi : undefined, rf: p.rsFert && p.rsUi === 1 ? 1 : undefined,
+        pn: p.pn && p.rsUi === 1 ? PANELS.indexOf(p.pn) + 1 : undefined, pS: p.pn === 'seed' && p.rsUi === 1 ? p.pnS : undefined, // 29.11.2026 building window
       };
       if (p.mycPlace) { const P = me[p.id]; P.my = 1; P.pc = FRUITS.indexOf(this.cfg.arena.startField?.type ?? 'pea'); P.pm = 2; P.ps = this.mycSlots(); } // 26.11.2026 placing a Myzelle: top-down view, crop fields with room
     }
@@ -3938,7 +4119,7 @@ export class Sim {
         // rake in the hand: active weapon is the rake and no other weapon fired just now, or a rake stroke is running
         dk: p.dk > 0 ? r2(p.dk) : undefined,
         rh: p.swing > 0 || (p.active === 'rake' && p.handT <= 0) ? 1 : 0,
-        bw: p.benchWork ? 1 : p.chestWork ? 2 : p.compWork ? 3 : undefined, pk: p.shWork ? 1 : undefined, // 28.11.2026 picking a mushroom (bends down) // 25.11.2026 hammering at the Werkbank, 26.11.2026 2 = at the chest
+        bw: p.benchWork ? 1 : p.chestWork ? 2 : p.compWork ? 3 : undefined, pk: p.shWork ? 1 : undefined, ws: p.compWork && (p.wkS ?? -1) >= 0 ? p.wkS : undefined, // 28.11.2026 picking a mushroom (bends down) // 25.11.2026 hammering at the Werkbank, 26.11.2026 2 = at the chest
       })),
       // 29.11.2026 climbing up: [id, 0..1, ...]; open rifts: [id, x, z, angle, size, open 0..1]
       er: this.enemies.some(e => e.rise !== undefined) ? this.enemies.flatMap(e => e.rise !== undefined ? [e.id, r2(clamp(1 - e.rise / (this.cfg.chasms?.emerge?.rise || 1), 0, 1))] : []) : undefined,
@@ -3977,6 +4158,7 @@ export class Sim {
       bs: (() => { const b = this.enemies.find(e => e.boss); return b ? r2(b.hp / b.maxHp) : -1; })(),
       me, ev,
       ...(this.rsMode ? this.rsSnap() : {}),
+      ...(this.bMode ? this.bSnap() : {}), // 29.11.2026 Gebäude-Techtree
     };
   }
   /** 25.11.2026 research + Steinkohle part of the snapshot (see Snap rs / rd / rp / bn / wl) */

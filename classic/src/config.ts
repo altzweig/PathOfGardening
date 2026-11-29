@@ -6,7 +6,7 @@ export type SkillId = 'asp' | 'cran' | 'cab' | 'lemon' | 'chili' | 'blue' | 'flo
 export type Weapon = 'rake' | SkillId;
 /** crops (fields), buildings (processing tiles) and products: every tile type and every item that can lie on the ground */
 export type CropType = 'blue' | 'black' | 'asp' | 'cran' | 'cab' | 'lemon' | 'chili' | 'nut' | 'wheat' | 'pea'; // 25.11.2026 pea = Erbsenfeld
-export type BuildingType = 'well' | 'mill' | 'press' | 'bakery' | 'hens' | 'kitchen' | 'compost'; // 27.11.2026 compost = Kompostierer (mushrooms -> fertilizer, makes nothing that lies around) // 23.11.2026 Kuh + Käserei vorerst ausgebaut (Basti)
+export type BuildingType = 'well' | 'mill' | 'press' | 'bakery' | 'hens' | 'kitchen' | 'compost' | 'myco' | 'soil'; // 29.11.2026 myco = Myzellenmanufaktur, soil = leeres Beet aus dem Pilzkomposter (Samen pflanzen) // 27.11.2026 compost = Kompostierer (mushrooms -> fertilizer, makes nothing that lies around) // 23.11.2026 Kuh + Käserei vorerst ausgebaut (Basti)
 export type ProductType = 'flour' | 'water' | 'egg' | 'juice' | 'bread' | 'fegg'; // Milch + Käse vorerst ausgebaut
 export type FruitType = CropType | BuildingType | ProductType;
 export type EnemyType = 'raccoon' | 'panda' | 'toad' | 'sheep' | 'hedgehog' | 'squirrel' | 'stump';
@@ -14,6 +14,9 @@ export const SKILLS: SkillId[] = ['asp', 'cran', 'cab', 'lemon', 'chili', 'blue'
 /** 23.11.2026: one shotgun (skill 'blue', the start weapon) fires whichever berry is selected; the berries are only its ammo
  *  (cran and black are no weapons of their own any more): blue = freeze, black = thorn bind, cran = bleeding */
 export type Berry = 'blue' | 'black' | 'cran';
+/** 29.11.2026 (Basti) Saftpresse: debuff a juice gives a weapon */
+export type JuiceFx = 'thorns' | 'frost' | 'bleed' | 'shock' | 'burn' | 'poison';
+export const JUICE_FX: JuiceFx[] = ['thorns', 'frost', 'bleed', 'shock', 'burn', 'poison'];
 export const BERRIES: Berry[] = ['blue', 'black', 'cran'];
 export const isBerry = (t: string): t is Berry => t === 'blue' || t === 'black' || t === 'cran';
 /** shotguns share the pellet code: cranberries bleed + pop when missed, blueberries freeze */
@@ -22,9 +25,9 @@ export const WEAPONS: Weapon[] = ['rake', 'blue', 'asp', 'cran', 'cab', 'lemon',
 /** 25.11.2026: weapons that share the ammo pool of another weapon (p.ammo key): Weizen-Schrotflinte shoots the wheat of the MP, Steinkohle uses cabbage */
 export const AMMO_POOL: Partial<Record<SkillId, SkillId>> = { wshot: 'wheat', wall: 'cab' };
 export const ammoPool = (id: SkillId): SkillId => AMMO_POOL[id] ?? id;
-export const BUILDINGS: BuildingType[] = ['well', 'mill', 'press', 'bakery', 'hens', 'kitchen', 'compost']; // compost appended 27.11.2026
+export const BUILDINGS: BuildingType[] = ['well', 'mill', 'press', 'bakery', 'hens', 'kitchen', 'compost', 'myco', 'soil']; // compost appended 27.11.2026, myco + soil 29.11.2026
 export const PRODUCTS: ProductType[] = ['flour', 'water', 'egg', 'juice', 'bread', 'fegg'];
-export const FRUITS: FruitType[] = ['blue', 'black', 'asp', 'cran', 'cab', 'lemon', 'chili', 'nut', 'wheat', 'well', 'mill', 'press', 'bakery', 'hens', 'kitchen', ...PRODUCTS, 'pea', 'compost']; // pea appended 25.11.2026 (snapshot indices)
+export const FRUITS: FruitType[] = ['blue', 'black', 'asp', 'cran', 'cab', 'lemon', 'chili', 'nut', 'wheat', 'well', 'mill', 'press', 'bakery', 'hens', 'kitchen', ...PRODUCTS, 'pea', 'compost', 'myco', 'soil']; // pea appended 25.11.2026 (snapshot indices), myco + soil 29.11.2026
 /** 27.11.2026 Wildpilze: ten kinds growing at the edge of the area (index = snapshot index; rarity and spawn weight in balancing mushrooms.kinds) */
 export const MUSHROOMS = ['champ', 'stein', 'pfiff', 'flieg', 'tint', 'lila', 'glimm', 'krake', 'schleim', 'stern'] as const;
 export type MushId = typeof MUSHROOMS[number];
@@ -32,7 +35,7 @@ export type MushRarity = 'common' | 'uncommon' | 'rare' | 'epic';
 export const MUSH_RARITIES: MushRarity[] = ['common', 'uncommon', 'rare', 'epic'];
 export const isBuilding = (t: FruitType | null | undefined): t is BuildingType => !!t && (BUILDINGS as string[]).includes(t);
 /** one building: source (interval: makes one item every x s by itself) or processor (needs/needsAny -> makes, time s) */
-export interface BuildingCfg { minLevel?: number; makes: ProductType | 'compost'; interval?: number; needs?: Partial<Record<FruitType, number>>; needsAny?: FruitType[]; count?: number; time?: number; /** items per finished batch (Spiegeleierei: 3) */ amount?: number; /** hens: eggs are stacked into a square pyramid of so many layers next to the coop (instead of lying scattered) */ stack?: number; buffer?: number; hp?: number; /** Brunnen (23.11.2026): production bonus of every crop field per well level 1/2/3 (best well counts) */ cropBonus?: number[] }
+export interface BuildingCfg { minLevel?: number; makes: ProductType | 'compost' | 'myco' | 'soil'; interval?: number; needs?: Partial<Record<FruitType, number>>; needsAny?: FruitType[]; count?: number; time?: number; /** items per finished batch (Spiegeleierei: 3) */ amount?: number; /** hens: eggs are stacked into a square pyramid of so many layers next to the coop (instead of lying scattered) */ stack?: number; buffer?: number; hp?: number; /** Brunnen (23.11.2026): production bonus of every crop field per well level 1/2/3 (best well counts) */ cropBonus?: number[] }
 /** item on the ground: xp when picked up (x xp.gain), heal = player HP, ammo = goes into the player's bag (feed buildings) */
 export interface ItemCfg { xp?: number; heal?: number }
 /** fruit that is ammo for a weapon (nut and blueberry are not) */
@@ -110,6 +113,8 @@ export interface ResearchCfg {
   /** 29.11.2026 Bauen: max distance m from the player to the centre of the slot the ghost stands on */ buildReach?: number;
   /** 29.11.2026 buildings standing from the start (e.g. the Kompostierer) on a fixed hex slot [q, r] */ startBuildings?: { type: FruitType; slot: [number, number] }[];
   segments: ResearchSegment[]; nodes: ResearchNode[];
+  /** 29.11.2026 (Basti) Gebäude-Techtree: only these trees are shown / can be researched (the others stay in the yaml, switched off) */ show?: string[];
+  /** 29.11.2026 the bench is the Thinktank (rusty tank, the player meditates next to it) */ tank?: boolean;
   /** 26.11.2026 Einzelbäume: tabs (one tree per fruit) */ trees?: ResearchTree[];
   /** upgrade nodes: cost x upgradeCost x (1 + upgradeGrowth)^(place in chain - 1); a finished upgrade counts as upgradeCount ideas for costGrowth */
   upgradeCost?: number; upgradeGrowth?: number; upgradeCount?: number;
@@ -129,14 +134,17 @@ export interface Balancing {
   mushrooms?: { ring: [number, number]; interval: number; max: number; start: number; life: number; pick: number; /** 28.11.2026 m from the player: a mushroom this near can be picked; s per mushroom */ reach?: number; time?: number; weights: Record<MushRarity, number>; kinds: Record<MushId, { rarity: MushRarity }> };
   /** 27.11.2026 Kompostierer: fertilizer per tree (recipes: mushrooms per level), made by working at the composter (work m from its centre; touch m: the panel opens),
    *  times[level] s of work (last value repeats), up to max levels, each level +yield harvest of that plant; level 1 opens the tree */
-  compost?: { work: number; touch: number; times: number[]; max: number; yield: number; recipes: Record<string, Partial<Record<MushId, number>>> };
+  compost?: { work: number; touch: number; times: number[]; max: number; yield: number; recipes: Record<string, Partial<Record<MushId, number>>>;
+    /** 29.11.2026 (Basti) Pilzkomposter: mode soil = makes Soil (an empty bed) from mushrooms instead of fertilizer; soil.cost = mushroom points
+     *  (points per rarity), +step per Soil made so far, time s of work */
+    mode?: 'fert' | 'soil'; soil?: { cost: number; step?: number; points: Record<MushRarity, number>; time: number } };
   /** 25.11.2026: 'research' = Werkbank-Techtree (no level-up cards, no ideas, no merchant, start: pea field + Erbsenpistole + bench), 'xp' = the old flow */
   progression?: 'xp' | 'research';
   research?: ResearchCfg;
   /** Cheat-Optionen (24.11.2026): ammo a weapon unlocked by cheat starts with */
   cheats?: { ammo?: number };
   names: { /** notification when the merchant comes (24.11.2026) */ merchant?: string; skills: Record<Weapon, string>; plants: Partial<Record<FruitType, string>>; fields: Partial<Record<FruitType, string>>; items?: Partial<Record<FruitType, string>>; tea: string; care: string; hints?: Record<string, string>; effects?: Partial<Record<Weapon, string>>; combos?: Partial<Record<ComboId, string>>; comboFx?: Partial<Record<ComboId, string>>;
-    /** 25.11.2026 Techtree-UI: names in the panel / pickup popup (title, speed, kind labels, button, level) */ research?: Partial<Record<'title' | 'speed' | 'field' | 'weapon' | 'finish' | 'level' | 'hp' | 'building' | 'upgrade' | 'repair' | 'cost' | 'seed' | 'mycel' | 'fert' | 'yield' | 'battery' | 'levelUp' | 'prod' | 'build' | 'craft' | 'unlock', string>>; /** 27.11.2026 */ mushrooms?: Partial<Record<MushId, string>>; rarities?: Partial<Record<MushRarity, string>>; /** 26.11.2026 upgrade node names (offer key) */ upgrades?: Record<string, string> };
+    /** 25.11.2026 Techtree-UI: names in the panel / pickup popup (title, speed, kind labels, button, level) */ research?: Partial<Record<'title' | 'speed' | 'field' | 'weapon' | 'finish' | 'level' | 'hp' | 'building' | 'upgrade' | 'repair' | 'cost' | 'seed' | 'mycel' | 'fert' | 'yield' | 'battery' | 'levelUp' | 'prod' | 'build' | 'craft' | 'unlock' | 'tank' | 'soil' | 'seeds' | 'plant' | 'compost' | 'press' | 'juice' | 'myco' | 'interval' | 'fruit', string>>; /** 27.11.2026 */ mushrooms?: Partial<Record<MushId, string>>; rarities?: Partial<Record<MushRarity, string>>; /** 26.11.2026 upgrade node names (offer key) */ upgrades?: Record<string, string> };
   player: { hp: number; speed: number; respawnBase: number; respawnPerDeath: number; pickupRadius: number; pickupPerTier: number; magnetRadius: number; magnetSpeed: number; /** s to draw the weapon from the back / put it back (24.11.2026) */ drawTime?: number;
     /** 24.11.2026 sprint (Shift) with stamina, energy shield before HP, enemy damage multiplier on players */
     sprint?: { speed: number; duration: number; regen: number; regenDelay: number; exhausted: number }; shield?: { hp: number; regen: number; regenDelay: number }; damageTaken?: number };
@@ -161,7 +169,10 @@ export interface Balancing {
     /** 26.11.2026 research mode: the animals want to destroy the chest (0 HP = lost). hp, regen HP/s by itself, heal HP/s per player working at it, work = m from the centre */
     hp?: number; regen?: number; heal?: number; work?: number;
     /** 27.11.2026 Ausbau: working at the whole chest fills a small bar (times[level] s, last value repeats); every fill +step x hp max HP (additive) */ upgrade?: { step: number; times: number[] };
-    /** 29.11.2026 (Basti) Myzellenbatterie in the chest (sim chestBat): it repairs itself by regen HP/s; without one it is never repaired */ battery?: { regen: number } };
+    /** 29.11.2026 (Basti) Myzellenbatterie in the chest (sim chestBat): it repairs itself by regen HP/s; without one it is never repaired */ battery?: { regen: number };
+    /** 29.11.2026 (Basti) Starttruhe durchwühlen: hold the action within work m for time s, then one find by weight (known fruit, new fruit,
+     *  3 known fruits, new seed); fruits / seeds = the pools */
+    rummage?: { time: number; work: number; weights: { known: number; fresh: number; three: number; seed: number }; fruits: FruitType[]; seeds: FruitType[] } };
   /** 29.11.2026 Schluchten: glowing cracks at the edge of the garden (layout: sim/chasms.ts, look: view/world.ts) */
   chasms?: import('./sim/chasms').ChasmCfg & { look?: ChasmLook };
   /** 29.11.2026 ground colours (painted ground + bed earth) */
@@ -244,7 +255,11 @@ export interface Balancing {
   /** processing chains: every level-3 tile of "from" unlocks one tile of this type; stage 2 also needs a "nextTo" neighbour */
   chains?: Partial<Record<FruitType, { from: FruitType | FruitType[]; stage: number; nextTo?: FruitType }>>;
   /** Saftpresse (23.11.2026): juice XP = xpFactor x a crop field's XP rate; fill = s of active pressing per bar, step = debuff duration per fill */
-  juice?: { xpFactor: number; fill: number; step: number; names?: Partial<Record<Berry, string>> };
+  juice?: { xpFactor: number; fill: number; step: number; names?: Partial<Record<Berry, string>>;
+    /** 29.11.2026 (Basti) Saftpresse neu (mode weapon): a juice costs `cost` fruits, `time` s of pressing; on a weapon it acts at most every interval / n s
+     *  (n = juices of the same fruit on it); fruits = order in the window, effects = fruit -> debuff (power = share of the hit damage for damage effects) */
+    mode?: 'xp' | 'weapon'; cost?: number; time?: number; interval?: number; fruits?: FruitType[];
+    effects?: Partial<Record<FruitType, { fx: JuiceFx; power?: number }>>; fxNames?: Partial<Record<JuiceFx, string>> };
   /** Werkstatt at the chest between waves: ideas (1 per level-up) buy upgrades */
   werkstatt?: { slots: number; cost: number; goldenCost: number; golden: string[]; names?: Record<string, string>; maxBulbs?: number; /** weapons offered on the bench from the first Werkstatt on (first bench: as ideas of their own) */ firstLearn?: SkillId[] };
   /** 24.11.2026 Händler: comes every everyLevels levels (after the running wave) with his cart; reroll price rerollCost + rerollStep per reroll, ready for stay s, talk radius m */

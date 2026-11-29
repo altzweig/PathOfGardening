@@ -154,7 +154,8 @@ export interface Balancing {
   chest?: { radius: number; maxThieves: number; stealInterval: number; carryStart: number; carryPerWave: number; fleeSpeed: number; /** s a raccoon chases a player for its one attack before it goes to the chest (24.11.2026) */ attackFirst?: number;
     /** 26.11.2026 research mode: the animals want to destroy the chest (0 HP = lost). hp, regen HP/s by itself, heal HP/s per player working at it, work = m from the centre */
     hp?: number; regen?: number; heal?: number; work?: number;
-    /** 27.11.2026 Ausbau: working at the whole chest fills a small bar (times[level] s, last value repeats); every fill +step x hp max HP (additive) */ upgrade?: { step: number; times: number[] } };
+    /** 27.11.2026 Ausbau: working at the whole chest fills a small bar (times[level] s, last value repeats); every fill +step x hp max HP (additive) */ upgrade?: { step: number; times: number[] };
+    /** 29.11.2026 (Basti) Myzellenbatterie in the chest (sim chestBat): it repairs itself by regen HP/s; without one it is never repaired */ battery?: { regen: number } };
   /** forest slots outside the garden (only nut trees grow there) */
   forest?: { slots: number; radius: number; angleOffset: number; types: FruitType[] };
   fields: { /** 25.11.2026: false = no building onto a field of the same type (no tile levels); unique = every field type only once */ stacking?: boolean; unique?: boolean; hp: number; rarityHp: number; healPerSecond: number; tillHealField: number; tillHealPlayer: number; tillDuration: number; tillStroke: number; rarityNames: string[]; rarityCost: number[]; rarityProduction: number; neighborBonus: number; /** crop cycle s: grows grow s, then ripe; harvest s of active raking, then grows again */ cycle?: { harvest: number; grow: number; rakeGrow?: number; /** plants per field, one harvested per rake stroke (24.11.2026) */ plants?: number };

@@ -5,6 +5,8 @@ import { Balancing, BERRIES, COMBOS, BuildingType, ENEMIES, EnemyType, FRUITS, F
 import { buildBuilding, chestModel, type BuildingView } from './buildings';
 import { BK, Slot, accepts, cornerAngle, hexDist, hexR, outType, plantOrder, tileContrib, tileCost, triPlant, slotAt, slotFits, slotPositions } from '../sim/sim';
 // soft round glow for the rim pulse
+/** 29.11.2026 (Basti) health bars of things that get repaired (chest, fields, buildings): yellow while lightly hurt, red from half down */
+const BAR_YELLOW = 0xffbf00, BAR_RED = 0xd23a2e, dmgCol = (f: number) => f > .5 ? BAR_YELLOW : BAR_RED;
 const pulseTex = (() => { const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d')!; const grd = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(.3, 'rgba(255,255,255,.5)'); grd.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = grd; g.fillRect(0, 0, S, S); return new THREE.CanvasTexture(cv); })();
 import { EF, ESnap, Ev, PSnap, Snap } from '../sim/snap';
 // glowing lava cracks under the chili bed (white, tinted by the material)
@@ -29,7 +31,7 @@ import { BUILD_SND_EVERY, benchWork, buildingSound, loopSfx, play, setListener, 
 import { FireSprites, FlameFx, GroundHeat, flameLight, makeFlame, resetFlameLight, updateFlame } from './flame';
 import { fieldArt, fruitIcon, mini, mushIcon, skillIcon } from '../ui/icons';
 import {
-  GEO, M, PART, V, addMat, lightning, updateBolts, clearBolts, barGroup, enemyBars, burst, camera, clamp, clearFx, composer, decal, gradePass, lerp, lerpAngle, makeBar, moon,
+  GEO, M, PART, V, addMat, lightning, updateBolts, clearBolts, barGroup, barOccluders, barScene, syncBarPass, enemyBars, burst, camera, clamp, clearFx, composer, decal, gradePass, lerp, lerpAngle, makeBar, moon,
   part, punchStar, dustCloud, pxScale, rand, rakeSweep, rectGeo, scene, sectorGeo, setBar, torch, updateFx, windU, gardenLight, renderer, envU,
 } from './core';
 import { ASP_TIP_BUSH, BUSH_MAT, juiceBottle, CHILI_STEM, EYE_COL, FRUIT_COL, FRUIT_HEX, PLAYER_RING, PROJ_ASP, PROJ_ASP_TIP, PlantMats, ELITE_COL, INK, buildEnemy, buildPlant, buildPlayer, fruitMesh, EnemyParts } from './models';
@@ -277,7 +279,7 @@ export class GameView {
   /** 26.11.2026 Myzel-XP orbs, Myzellen shimmer + auto-harvest bolts */
   private myc = new MycelFx(scene);
   /** 26.11.2026 chest HP bar (animals attack the chest), knock of the last hit */
-  private chestBar: THREE.Group | null = null; private chestKick = 0; private chestAtk = false;
+  private chestBar: THREE.Group | null = null; private chestKick = 0; private chestAtk = false; private chestBat = false;
   /** Steinkohle posts + links (one instanced pool, wallpool.ts); first sync after a load / join without the build-up animation */
   private wallPool = createWallPool(scene);
   private wallInit = false; private wallSig = NaN; private wallList: WallPiece[] = [];
@@ -601,13 +603,13 @@ export class GameView {
     if (s.ch !== undefined && !this.chest) {
       const g = new THREE.Group(), H = hexR(this.cfg), bed = buildBed(H, []); g.add(bed); this.chestFn = chestModel(g); this.dyn.add(g); this.chest = g;
     }
-    this.chestN = s.ch ?? 0;
+    this.chestN = s.ch ?? 0; this.chestBat = !!s.cb;
     this.chestAtk = !!s.cv;
     if (s.cv && this.chest) { // 26.11.2026 the animals attack the chest: HP bar over it while it is hurt
       if (!this.chestBar) { this.chestBar = makeBar(1.1, .1, 0xe3b964); }
       const f = s.cv[1] > 0 ? s.cv[0] / s.cv[1] : 1;
       this.chestBar.visible = f < .999 && s.ph !== 'over'; this.chestBar.position.set(0, 1.55, 0); setBar(this.chestBar, f);
-      (this.chestBar.userData.fg.material as THREE.MeshBasicMaterial).color.set(f > .5 ? 0x6fcf4a : f > .25 ? 0xe3b964 : 0xd23a2e);
+      (this.chestBar.userData.fg.material as THREE.MeshBasicMaterial).color.set(dmgCol(f));
     }
     this.myc.syncOrbs(s.xo, this.smooth ? .5 : 1);
     this.applyBench(s);
@@ -646,7 +648,7 @@ export class GameView {
         v.alive = !!f[3]; v.flags = f[11] ?? 0; v.stock = f[12] ?? '';
         if (v.rarity !== f[5]) { v.rarity = f[5]; v.g.scale.setScalar(1 + Math.min(f[5], 6) * .03); }
         v.prog = f[6]; v.rate = f[10] ?? 0; v.edge = f[7]; v.ep = f[8]; v.tilled = !!f[9];
-        setBar(v.bar, f[2]); v.bar.visible = v.alive && f[2] < 1; (v.bar.userData.fg.material as THREE.MeshBasicMaterial).color.set(f[11] & 1 ? 0xd23a2e : f[2] > .5 ? 0x6fcf4a : 0xe3b964);
+        setBar(v.bar, f[2]); v.bar.visible = v.alive && f[2] < 1; (v.bar.userData.fg.material as THREE.MeshBasicMaterial).color.set(f[11] & 1 ? BAR_RED : dmgCol(f[2]));
         v.shake = f[4]; continue;
       }
       if (v.alive && !f[3]) this.killField(v);
@@ -656,7 +658,7 @@ export class GameView {
       else if (v.wilt && f[2] > 0) { this.removeField(f[0], v); v = this.makeField(f[0], FRUITS[f[1]], slots[f[0]]); }
       if (v.rarity !== f[5]) { v.rarity = f[5]; (v.rim.material as THREE.MeshBasicMaterial).color.set(RARITY_COL[f[5]] ?? RARITY_COL[0]); v.plant.scale.setScalar(1 + f[5] * .08); }
       v.prog = f[6]; v.rate = f[10] ?? 0; v.edge = f[7]; v.ep = f[8]; v.tilled = !!f[9]; v.cy = f[13] ?? 0;
-      setBar(v.bar, f[2]); v.bar.visible = v.alive && f[2] < 1; (v.bar.userData.fg.material as THREE.MeshBasicMaterial).color.set(f[2] > .5 ? 0x6fcf4a : f[2] > .25 ? 0xe3b964 : 0xd23a2e);
+      setBar(v.bar, f[2]); v.bar.visible = v.alive && f[2] < 1; (v.bar.userData.fg.material as THREE.MeshBasicMaterial).color.set(dmgCol(f[2]));
       v.shake = f[4]; v.plant.scale.y = (v.alive && !v.wilt ? 1 + v.rarity * .08 : .55) * (v.ftype === 'nut' ? 1 : 1 + f[4] * .4); // a tree only sways
       v.myc = f[14] ?? 0; this.myc.setField(f[0], v.x, v.z, v.alive ? v.myc : 0, this.cfg.mycel?.max ?? 5); // 26.11.2026 Myzellen: purple-yellow shimmer
     }
@@ -1372,7 +1374,10 @@ export class GameView {
     // a burning flour cloud through its normal path (for this one frame only), then draw everything once:
     // shadow pass + post: depth variants, texture uploads
     this.flourFx.sync([[-1, 0, 0, 2, 1, 6, .1, 0, 0]]); this.flourFx.frame(.016);
-    composer.render();
+    enemyBars.begin(); enemyBars.add(0, -50, 0, .6, .07, .5, .5, 0xd23a2e); enemyBars.end(); // 29.11.2026 bars live in their own scene: compile them here too
+    const wb = makeBar(.5, .05, 0xd23a2e); wb.position.set(0, -50, 0);
+    try { renderer.compile(barScene, camera); } catch { /* the render below still compiles */ }
+    syncBarPass(); composer.render(); barGroup.remove(wb); enemyBars.begin(); enemyBars.end();
     scene.remove(G); this.myc.unwarm(); this.flourFx.clear(); this.minePool.clear(); this.shroomPool?.clear(); this.benchDust.clear(); this.wallPool.clear(); this.wallSig = NaN; this.sackPool.clear(); this.sackSig = NaN; merchantReset();
   }
   frame(dt: number) {
@@ -1414,6 +1419,10 @@ export class GameView {
     updateDayNight(dt, s ? s.dh ?? 0 : 0, s?.dc || 24, this.cfg.dayNight?.dayWaves ?? 16);
     updateEyes(dt); updateFog(dt); updateGround(dt); updateTorches(dt); setArsenalLight(dayNow().day); setCraftLight(dayNow().day);
     this.night = 1 - dayNow().day;
+    if (this.chestBat && this.chest && s?.ph === 'play') { // 29.11.2026 Myzellenbatterie in the chest: yellow-purple Myzel sparks, rising faster while it repairs
+      const rep = !!s.cv && s.cv[0] < s.cv[1];
+      for (let i = rep ? 2 : 1; i > 0; i--) if (Math.random() < dt * (rep ? 12 : 3)) PART.spawn(V(rand(-.45, .45), rand(.6, 1), rand(-.35, .35)), V(rand(-.06, .06), rep ? .9 : .35, rand(-.06, .06)), Math.random() < .5 ? 0xb46bff : 0xffd860, rep ? .15 : .1, rep ? 1.3 : .9, { a: 1, s1: .03 });
+    }
     this.chestFn?.(dt, this.chestN, this.chestAtk, this.chestKick); this.chestKick = Math.max(0, this.chestKick - dt * 5); if (this.chestBar) this.chestBar.quaternion.copy(camera.quaternion);
     this.myc.frame(dt); this.shroomPool?.frame(dt); this.updateChips(dt);
     this.bench?.wb.update(dt, camera); this.benchDust.update(dt); this.wallPool.update(dt); this.sackPool.update(dt);
@@ -1430,6 +1439,7 @@ export class GameView {
     gradePass.uniforms.uLow.value = meV ? this.lowHp : 0;
     (document.getElementById('hurt') as HTMLElement).style.opacity = (this.hurtT * 1.2).toFixed(2);
     if (this.noRender) return; // Werkstatt open: the world is hidden behind the full-screen shop, nothing to draw
+    barOccluders.length = 0; for (const v of this.players.values()) barOccluders.push(v.g); syncBarPass(); // 29.11.2026 only players cover health bars
     composer.render();
   }
   /** true while a full-screen UI covers the world (Werkstatt): skip the 3D render */

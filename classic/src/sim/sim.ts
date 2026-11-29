@@ -291,6 +291,8 @@ export class Sim {
   shStock: number[] = MUSHROOMS.map(() => 0); shT = 0;
   /** chest level (every Ausbau: + chest.upgrade.step x chest.hp max HP), s of work on the next one */
   chestLv = 0; chestUp = 0;
+  /** 29.11.2026 (Basti) a Myzellenbatterie lies in the chest: it repairs itself slowly (chest.battery.regen), without one it cannot be repaired */
+  chestBat = false;
   /** Steinkohle posts, oldest first */
   walls: WallPiece[] = [];
   /** 26.11.2026 Mehlsäcke stacks, oldest first */
@@ -924,14 +926,17 @@ export class Sim {
   /** may this player work at the chest now (hold the harvest action within chest.work m): heal it, or search seeds when it is whole */
   canWorkChest(p: Player) {
     if (!this.chestAtk || !p.alive || p.rsUi || this.phase !== 'play') return false;
-    if (Math.hypot(p.x, p.z) > (this.cfg.chest!.work ?? 1.6)) return false;
+    if (!this.cfg.chest!.work) return false; // 29.11.2026 (Basti) no interaction with the chest any more (chest.work: 0)
+    if (Math.hypot(p.x, p.z) > this.cfg.chest!.work) return false;
     return this.chestHp < this.chestMax - 1e-6 || !!this.cfg.chest!.upgrade || (seedMode(this.cfg) && !fertMode(this.cfg) && !!seedTarget(this.cfg, this.rs));
   }
   /** chest heals itself (regen), workers heal it (heal each) or, whole, search seeds for the next tree (research.seeds) */
   private tickChest(dt: number) {
     if (!this.chestAtk || this.phase === 'over') return;
     const C = this.cfg.chest!, n = this.players.filter(p => p.alive && p.chestWork).length, M = this.chestMax;
-    if (this.chestHp < M) { this.chestHp = Math.min(M, this.chestHp + ((C.regen ?? 0) + n * (C.heal ?? 0)) * dt); return; }
+    if (this.chestHp > M) this.chestHp = M; // old saves: Ausbau levels without chest.upgrade no longer count
+    const bat = this.chestBat ? C.battery?.regen ?? 0 : 0; // 29.11.2026 (Basti) only with a Myzellenbatterie inside: slow repair by itself
+    if (this.chestHp < M) { this.chestHp = Math.min(M, this.chestHp + ((C.regen ?? 0) + bat + n * (C.heal ?? 0)) * dt); return; }
     if (C.upgrade) { // 27.11.2026 (Basti) the whole chest is built up: a small bar, every fill + step x hp max HP
       if (!n) return;
       this.chestUp += dt * n;
@@ -1493,8 +1498,8 @@ export class Sim {
     }
     rows.push(['care', 'Felder', N.care, this.tillHealLv]);
     if (this.rsMode) rows.push(['research.next', 'Forschung', 'Idee sofort fertig (+)', this.rs.cur ? 1 : 0], ['research.all', 'Forschung', 'Alles erforschen (+)', this.rs.done.length], ['research.speed', 'Forschung', 'Forschungstempo', this.rs.speedLv]); // 25.11.2026
-    if (this.chestAtk) rows.push(['mycel.add', 'Forschung', 'Myzelle (+)', this.mycPend], ['chest.hp', 'Forschung', 'Truhe heilen (+) / −50 (−)', Math.round(this.chestHp)]); // 26.11.2026
-    if (this.rsMode && this.cfg.mushrooms) rows.push(['shroom.all', 'Forschung', 'Pilze: +5 von jeder Art (+)', this.shStock.reduce((a, b) => a + b, 0)], ['chest.lv', 'Forschung', 'Truhe ausbauen', this.chestLv]); // 27.11.2026
+    if (this.chestAtk) rows.push(['mycel.add', 'Forschung', 'Myzelle (+)', this.mycPend], ['chest.hp', 'Forschung', 'Truhe heilen (+) / −50 (−)', Math.round(this.chestHp)], ['chest.bat', 'Forschung', 'Myzellenbatterie in der Truhe (+ / −)', this.chestBat ? 1 : 0]); // 26.11.2026
+    if (this.rsMode && this.cfg.mushrooms) rows.push(['shroom.all', 'Forschung', 'Pilze: +5 von jeder Art (+)', this.shStock.reduce((a, b) => a + b, 0)], ...(this.cfg.chest?.upgrade ? [['chest.lv', 'Forschung', 'Truhe ausbauen', this.chestLv] as [string, string, string, number]] : [])); // 27.11.2026
     if (this.cfg.combos) for (const cid of COMBOS) { const C = this.CB.list[cid]; rows.push([`combo.${cid}`, 'Kombiwaffen', `${N.combos?.[cid] ?? cid} (${N.skills[C.main]} + ${N.skills[C.sub]})`, p.skills[C.main].combo === cid ? 1 : 0]); }
     return rows;
   }
@@ -1507,6 +1512,7 @@ export class Sim {
     if (key === 'level') { this.level = Math.max(1, this.level + d); this.xp = 0; return; }
     if (a === 'research') { this.cheatResearch(b, d); return; } // 25.11.2026
     if (key === 'mycel.add') { if (d > 0 && this.cfg.mycel) this.mycPend++; return; } // 26.11.2026
+    if (key === 'chest.bat') { this.chestBat = d > 0; return; } // 29.11.2026 placeholder until the Werkbank makes batteries
     if (key === 'chest.hp') { this.chestHp = d > 0 ? this.chestMax : Math.max(1, this.chestHp - 50); return; }
     if (key === 'shroom.all') { if (d > 0) this.shStock = MUSHROOMS.map((_, i) => (this.shStock[i] ?? 0) + 5); return; } // 27.11.2026
     if (key === 'chest.lv') { this.chestLv = Math.max(0, this.chestLv + d); this.chestHp = Math.min(this.chestMax, d > 0 ? this.chestMax : this.chestHp); return; }
@@ -3821,14 +3827,15 @@ export class Sim {
     };
   }
   /** 25.11.2026 research + Steinkohle part of the snapshot (see Snap rs / rd / rp / bn / wl) */
-  private rsSnap(): Pick<Snap, 'rs' | 'rd' | 'rp' | 'bn' | 'wl' | 'sk' | 'rt' | 'cv' | 'xo' | 'fu' | 'mp' | 'sh' | 'sm' | 'fe'> {
+  private rsSnap(): Pick<Snap, 'rs' | 'rd' | 'rp' | 'bn' | 'wl' | 'sk' | 'rt' | 'cv' | 'cb' | 'xo' | 'fu' | 'mp' | 'sh' | 'sm' | 'fe'> {
     const ns = rNodes(this.cfg), st = this.rs, c = this.rsCost(), T = this.cfg.research?.trees ?? [], FM = fertMode(this.cfg), sd = FM ? fertTarget(this.cfg, st) : seedTarget(this.cfg, st);
     const M = this.cfg.mushrooms;
     return {
       rs: [rIndex(this.cfg, st.cur), st.ready ? 1 : 0, st.speedLv, st.n, Math.round(c * 1000) / 1000, this.players.find(p => p.rsUi === 2)?.id ?? -1,
         sd ? T.findIndex(t => t.id === sd) : -1, sd ? Math.round(Math.min(1, st.sw / (FM ? fertCost(this.cfg, st, sd) : seedCost(this.cfg, st))) * 1000) / 1000 : 0], // 26.11.2026 [6] tree of the next seed search, [7] its progress
       rt: st.trees.map(id => T.findIndex(t => t.id === id)).filter(i => i >= 0), // 26.11.2026 trees found
-      cv: this.chestAtk ? [Math.ceil(this.chestHp), Math.round(this.chestMax), this.chestLv, this.cfg.chest!.upgrade ? Math.round(Math.min(1, this.chestUp / this.chestUpCost()) * 1000) / 1000 : -1] : undefined, // 26.11.2026 chest HP, 27.11.2026 + level, Ausbau progress
+      cb: this.chestAtk && this.chestBat ? 1 : undefined, // 29.11.2026 Myzellenbatterie in the chest
+      cv: this.chestAtk ? [Math.ceil(this.chestHp), Math.round(this.chestMax), this.chestLv, this.cfg.chest!.upgrade && this.cfg.chest!.work ? Math.round(Math.min(1, this.chestUp / this.chestUpCost()) * 1000) / 1000 : -1] : undefined, // 26.11.2026 chest HP, 27.11.2026 + level, Ausbau progress
       sh: M ? this.shrooms.map(m => m.pk ? [m.id, m.k, r2(m.x), r2(m.z), r2(m.t0), r2(Math.min(1, m.pk / Math.max(.05, M.time ?? 1)))] : [m.id, m.k, r2(m.x), r2(m.z), r2(m.t0)]) : undefined, /* 28.11.2026 6th: picked 0..1 */ sm: M ? this.shStock.slice() : undefined, fe: FM ? T.map(t => fertLv(st, t.id)) : undefined, // 27.11.2026 Wildpilze, stock, Dünger
       xo: this.xorbs.map(o => [o.id, r2(o.x), r2(o.y), r2(o.z)]), // 26.11.2026 Myzel-XP orbs
       fu: FRUITS.map(t => this.fieldLv[t] ?? 0), mp: this.mycPend,

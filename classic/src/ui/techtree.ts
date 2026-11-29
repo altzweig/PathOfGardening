@@ -88,15 +88,21 @@ export class TechTree {
   /** 29.11.2026 (Basti) Techtree and Produktion (Dünger, Myzellenbatterie) are two windows with a button each */
   mode: 'tech' | 'prod' = 'tech'; private want: 'tech' | 'prod' | null = null;
   /** opens the panel as techtree or as production window */
-  openAs(m: 'tech' | 'prod') { this.want = m; this.onOpen(); }
+  openAs(m: 'tech' | 'prod') { if (!this.canOpen(m)) { this.deny(m === 'prod' ? this.prBtn : this.btn); return; } this.want = m; this.onOpen(); }
+  /** 29.11.2026 tutorial: only the window of the current step */
+  canOpen: (m: 'tech' | 'prod') => boolean = () => true;
   /** switch the open panel to the other window (key of the other one pressed) */
-  setMode(m: 'tech' | 'prod') { if (this.mode === m) return; this.mode = m; this.key = ''; this.tabPicked = false; if (m === 'tech') this.tab = ''; this.scroll.scrollLeft = 0; this.scroll.scrollTop = 0; this.wantFront = true; }
+  setMode(m: 'tech' | 'prod') { if (this.mode === m || (!this.canOpen(m) && !this.hint)) return; this.mode = m; this.key = ''; this.tabPicked = false; if (m === 'tech') this.tab = ''; this.scroll.scrollLeft = 0; this.scroll.scrollTop = 0; this.wantFront = true; }
   private prBtn: HTMLButtonElement;
   private root: HTMLElement; private panel: HTMLElement; private scroll: HTMLElement; private canvas: HTMLElement; private pop: HTMLElement; private tabs: HTMLElement; private speed: HTMLButtonElement;
   /** 29.11.2026 Myzellenbatterie in the header (made at the bench, costs Myzel once) */
   private bat: HTMLButtonElement;
   /** 29.11.2026 tutorial: element to light up in the panel ('fert:<tree id>' = fertilizer card, 'node:<node id>', 'bat') */
   hint: string | null = null; private hintShown = '';
+  /** 29.11.2026 (Basti) what to do there, shown with an arrow at the lit-up element ("Weizendünger herstellen") */
+  hintTx = ''; private tag: HTMLElement;
+  /** tutorial: a click anywhere but on the lit-up element does nothing */
+  private blocked(t: HTMLElement) { const h = this.root.querySelector('.rtHint'); if (!this.hint || !h) return false; if (h.contains(t)) return false; return true; }
   private btn: HTMLButtonElement;
   private key = ''; private popKey = ''; private ro = 0; private lay: ReturnType<TechTree['layout']> | null = null;
   /** 26.11.2026 Einzelbäume: tree shown (tab), chosen by the player (kept while the panel is open) */
@@ -112,10 +118,11 @@ export class TechTree {
       <button class="rtClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button></div>
       <div class="rtScroll"><div class="rtCanvas"></div></div></div>`;
     hud.appendChild(this.root);
+    this.tag = document.createElement('div'); this.tag.className = 'rtTag'; this.tag.hidden = true; this.root.appendChild(this.tag);
     this.panel = this.root.querySelector('.rtPanel')!; this.scroll = this.root.querySelector('.rtScroll')!; this.canvas = this.root.querySelector('.rtCanvas')!;
     this.tabs = this.root.querySelector('.rtTabs')!; this.speed = this.root.querySelector('.rtSpeed')!; this.bat = this.root.querySelector('.rtBat')!;
     this.bat.addEventListener('click', () => {
-      if (this.ro !== 1) return; const i = +(this.bat.dataset.i ?? -1);
+      if (this.ro !== 1 || this.blocked(this.bat)) return; const i = +(this.bat.dataset.i ?? -1);
       if (i >= 0 && (this.bat.classList.contains('avail') || this.bat.classList.contains('cur'))) { this.bat.classList.add('chosen'); this.onChoose(i); } else this.deny(this.bat);
     });
     this.pop = document.createElement('div'); this.pop.id = 'rsPop'; this.pop.hidden = true; hud.appendChild(this.pop);
@@ -132,18 +139,19 @@ export class TechTree {
     this.root.addEventListener('click', e => { if (e.target === this.root && this.ro === 1) this.onClose(); }); // click on the dark backdrop
     // tabs: one small tree per fruit
     this.tabs.addEventListener('click', e => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('.rtTab'); if (!b || this.ro !== 1) return;
+      const b = (e.target as HTMLElement).closest<HTMLElement>('.rtTab'); if (!b || this.ro !== 1 || this.hint) return; // tutorial: the tab is chosen for the player
       if (b.dataset.t !== this.tab) { this.tab = b.dataset.t!; this.tabPicked = true; this.key = ''; this.wantFront = true; this.scroll.scrollLeft = 0; this.scroll.scrollTop = 0; }
     });
     // Forschungstempo in the header (always available)
     this.speed.addEventListener('click', () => {
-      if (this.ro !== 1) return; const i = +(this.speed.dataset.i ?? -1);
+      if (this.ro !== 1 || this.blocked(this.speed)) return; const i = +(this.speed.dataset.i ?? -1);
       if (i >= 0 && (this.speed.classList.contains('avail') || this.speed.classList.contains('cur'))) { this.speed.classList.add('chosen'); this.onChoose(i); } else this.deny(this.speed);
     });
     // node click (delegated): only available ones; a mouse drag is no click
     this.canvas.addEventListener('click', e => {
       if (performance.now() - this.dragEnd < 350) return; // end of a drag, no click
-      const fb = (e.target as HTMLElement).closest<HTMLElement>('.rtFert'); if (fb && this.ro === 1) { if (fb.classList.contains('max')) this.deny(fb); else { fb.classList.add('on'); this.onSeed(+fb.dataset.tree!); } /* 29.11.2026 the one already in work can be confirmed too (closes the panel) */ return; } // 27.11.2026 choose the fertilizer
+      if (this.blocked(e.target as HTMLElement)) { const x = (e.target as HTMLElement).closest<HTMLElement>('.rtNode, .rtCraft'); if (x) this.deny(x); return; } // 29.11.2026 tutorial: only the lit-up one
+      const fb = (e.target as HTMLElement).closest<HTMLElement>('.rtCraft'); if (fb && this.ro === 1) { const card = fb.closest<HTMLElement>('.rtFert')!; if (card.classList.contains('max')) this.deny(fb); else { card.classList.add('on'); this.onSeed(+card.dataset.tree!); } /* 29.11.2026 the one already in work can be confirmed too (closes the panel) */ return; } // 27.11.2026 choose the fertilizer
       const sb = (e.target as HTMLElement).closest<HTMLElement>('.rtSeedBtn'); if (sb && this.ro === 1) { if (!sb.classList.contains('on')) { sb.classList.add('on'); this.onSeed(+sb.dataset.tree!); } else this.deny(sb); return; }
       const b = (e.target as HTMLElement).closest<HTMLElement>('.rtNode'); if (!b || this.ro !== 1) return;
       if (b.classList.contains('avail') || b.classList.contains('cur')) { b.classList.add('chosen'); this.onChoose(+b.dataset.i!); }
@@ -252,8 +260,18 @@ export class TechTree {
     if (this.wantFront && this.scroll.clientWidth) { this.wantFront = false; this.toFront(cfg, st); }
     // 29.11.2026 tutorial hint: the element it points at glows
     { const h = this.hint ?? ''; if (h !== this.hintShown || !this.root.querySelector('.rtHint') !== !h) { this.hintShown = h; this.root.querySelectorAll('.rtHint').forEach(e => e.classList.remove('rtHint'));
-      const el = !h ? null : h === 'bat' ? this.bat : h.startsWith('fert:') ? this.canvas.querySelector<HTMLElement>(`.rtFert[data-tree="${(cfg.research?.trees ?? []).findIndex(t => t.id === h.slice(5))}"]`) : this.canvas.querySelector<HTMLElement>(`.rtNode[data-i="${rNodes(cfg).findIndex(n => n.id === h.slice(5))}"]`);
+      const el = !h ? null : h === 'bat' ? this.bat : h.startsWith('fert:') ? this.canvas.querySelector<HTMLElement>(`.rtFert[data-tree="${(cfg.research?.trees ?? []).findIndex(t => t.id === h.slice(5))}"] .rtCraft`) : this.canvas.querySelector<HTMLElement>(`.rtNode[data-i="${rNodes(cfg).findIndex(n => n.id === h.slice(5))}"]`);
       if (el) { el.classList.add('rtHint'); if (this.scroll.contains(el)) { const sc = this.scroll; if (el.offsetTop + el.offsetHeight > sc.scrollTop + sc.clientHeight || el.offsetTop < sc.scrollTop) sc.scrollTop = Math.max(0, el.offsetTop - 20); } } } }
+    // 29.11.2026 (Basti) arrow + "what to do" at the lit-up element
+    { const h = this.hint ? this.root.querySelector<HTMLElement>('.rtHint') : null, on = !!h && ro === 1;
+      this.tag.hidden = !on;
+      if (on) {
+        const tx = this.hintTx, html = `${tx ? `<b>${esc(tx)}</b>` : ''}<i><svg viewBox="0 0 40 52"><path d="M12 2h16v24h10L20 50 2 26h10z" fill="#ffd76a" stroke="#3a2608" stroke-width="2.6" stroke-linejoin="round"/></svg></i>`;
+        if (this.tag.dataset.h !== html) { this.tag.dataset.h = html; this.tag.innerHTML = html; }
+        const r = h!.getBoundingClientRect(), up = r.bottom + 90 > innerHeight && r.top > 90; // arrow points up at it from below (the card's text stays free), else down from above
+        this.tag.classList.toggle('below', !up);
+        this.tag.style.left = (r.left + r.width / 2) + 'px'; this.tag.style.top = (up ? r.top - 6 : r.bottom + 6) + 'px';
+      } }
     // pickup popup
     if (ro === 2) {
       const ci = s.rs![0] ?? -1, n = ns[ci];
@@ -410,15 +428,21 @@ export class TechTree {
   }
   /** 27.11.2026 one fertilizer: plant, level pips, yield per level, the mushrooms one level takes (have / need), time. on = in work at the Kompostierer */
   private fertCard(cfg: Balancing, st: RS, ti: number) {
+    // 29.11.2026 (Basti, Skizze) sack top left; right of it the name, what it unlocks (only while the field is still locked) and the effect;
+    // below the mushrooms it takes as have / need, at the bottom the craft button and the time with the hourglass
     const T = cfg.research!.trees![ti], NR = cfg.names.research ?? {}, C = cfg.compost!, lv = fertLv(st, T.id), max = fertMax(cfg), open = treeOpen(cfg, st, T.id);
     const on = st.fertT === T.id && lv < max, can = fertAfford(cfg, st.stock, T.id), sp = on ? st.seedP : 0, cost = fertCost(cfg, st, T.id);
-    const rec = fertRecipe(cfg, T.id).map(([m, n]) => { const have = st.stock[m] ?? 0, id = MUSHROOMS[m]; return `<span class="rtFm${have >= n ? ' ok' : ''}" title="${esc(cfg.names.mushrooms?.[id] ?? id)}"><i>${mushIcon(id)}</i><b>${Math.min(have, 999)}/${n}</b><small>${esc(cfg.names.mushrooms?.[id] ?? '')}</small></span>`; }).join('');
+    const mn = cfg.names.mushrooms ?? {};
+    const rec = fertRecipe(cfg, T.id).map(([m, n]) => { const have = st.stock[m] ?? 0, id = MUSHROOMS[m]; return `<span class="rtFm${have >= n ? ' ok' : ''}"><i>${mushIcon(id)}</i><b>${Math.min(have, 999)}/${n}</b><small>${esc(mn[id] ?? id)}</small></span>`; }).join('');
     const pips = Array.from({ length: max }, (_, k) => `<u class="${k < lv ? 'f' : ''}"></u>`).join('');
     const name = (cfg.names.items as Record<string, string>)?.[T.icon] ?? (cfg.names.plants as Record<string, string>)?.[T.icon] ?? T.id;
-    return `<button class="rtFert${on ? ' on' : ''}${can ? ' can' : ''}${lv >= max ? ' max' : ''}${open ? '' : ' lk'}" data-tree="${ti}" style="--p:${sp.toFixed(3)}" aria-label="${esc((NR.fert ?? 'Dünger') + ' ' + name)}">
-      <span class="rtFertIc">${fruitIcon(T.icon)}<i class="rtFertBag">${mini('fert')}</i>${open ? '' : `<b class="rtBadge lk">${mini('lock')}</b>`}</span>
-      <span class="rtFertTx"><b>${esc(name)}</b><span class="rtFertLv">${pips}<em>${fruitIcon(T.icon)}+${nf((C.yield ?? 0) * 100)} %</em></span>
-      ${lv >= max ? '' : `<span class="rtFertRec">${rec}</span><span class="rtCost"><i>${mini('cd')}</i><span>${tfmt(cost * (1 - sp))}</span></span>`}</span><i class="rtBar"></i></button>`;
+    const title = T.fert ?? name + (NR.fert ?? 'Dünger').toLowerCase();
+    const fn = rNodes(cfg).find(n => n.tree === T.id && n.kind === 'field'), unlock = !open && fn ? `<span class="rtFertUn">${esc(NR.unlock ?? 'Schaltet frei')}<i>${fieldArt(fn.ref as FruitType)}</i><b>${esc(nodeName(cfg, fn))}</b></span>` : '';
+    return `<div class="rtFert${on ? ' on' : ''}${can ? ' can' : ''}${lv >= max ? ' max' : ''}${open ? '' : ' lk'}" data-tree="${ti}" style="--p:${sp.toFixed(3)}" aria-label="${esc(title)}">
+      <div class="rtFertTop"><span class="rtFertIc"><i class="rtFertSack">${mini('fert')}</i><i class="rtFertEm">${fruitIcon(T.icon)}</i></span>
+      <span class="rtFertTx"><b>${esc(title)}</b>${unlock}<span class="rtFertFx">${fruitIcon(T.icon)}<em>+${nf((C.yield ?? 0) * 100)} % ${esc(NR.yield ?? 'Ertrag')}</em></span>${lv > 0 ? `<span class="rtFertLv">${pips}</span>` : ''}</span></div>
+      ${lv >= max ? `<span class="rtFertLv big">${pips}</span>` : `<div class="rtFertRec">${rec}</div>
+      <div class="rtFertBot"><button class="rtCraft${can || on ? '' : ' no'}">${esc(NR.craft ?? 'Herstellen')}<i class="rtBar"></i></button><span class="rtCost"><i>${mini('cd')}</i><span>${tfmt(cost * (1 - sp))}</span></span></div>`}</div>`;
   }
   /** scroll so the current idea (or the first one that can be chosen) is in view, as far left / up as fits */
   private toFront(cfg: Balancing, st: RS) {

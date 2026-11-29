@@ -31,6 +31,8 @@ names:
     cost: Kosten
     seed: Samen           # 26.11.2026 Samen-Suche an der Truhe
     fert: Dünger          # 27.11.2026 Kompostierer
+    craft: Herstellen     # 29.11.2026 (Basti) Knopf auf der Dünger-Karte
+    unlock: Schaltet frei # 29.11.2026 Dünger-Karte, solange das Feld noch gesperrt ist
     yield: Ertrag
     mycel: Myzelle        # 26.11.2026
     battery: Myzellenbatterie   # 29.11.2026 an der Werkbank herstellen
@@ -1170,6 +1172,18 @@ tutorial:
   rsFert: "Weizendünger"
   rsCompost: "Halten zum Kompostieren"
   rsField: "Weizenfeld"
+  # 29.11.2026 (Basti) immer genau ein konkreter Schritt (keine Bildkarten mehr), Pfeil/Highlight am Ziel. Keine Wellen, bis das Tutorial durch ist;
+  #  es geht nur die gezeigte Aktion. W A S D / Joystick nur am Anfang oder nach 5 s Stillstand.
+  rsWalkField: "Lauf zum Erbsenfeld"
+  rsWalkShroom: "Lauf zum Pilz"
+  rsWaitShroom: "Warte auf neue Pilze"
+  rsWalkCompost: "Lauf zum Kompostierer"
+  rsWalkBench: "Lauf zur Werkbank"
+  rsOpenProd: "Produktion öffnen"
+  rsPickFert: "Weizendünger herstellen"
+  rsPickNode: "Getreidefeld erforschen"
+  rsBuild: "Getreidefeld bauen"
+  rsBuildOk: "Platz wählen und bestätigen"
   cards:
     bench: { title: "Werkbank", idea: "Idee wählen", hold: "Halten", get: "Neues Feld + Waffe" }
     soil: { title: "Pilze & Dünger", open: "Dünger wählen", pick: "Pflücken", compost: "Kompostierer", fert: "Dünger", tree: "Weizenfeld" }
@@ -1445,9 +1459,9 @@ research:
     - { id: pea,   icon: pea,   segment: 1 }
     - { id: wheat, icon: wheat, segment: 1 }
     - { id: cab,   icon: cab,   segment: 1 }
-    - { id: chili, icon: chili, segment: 2 }
+    - { id: chili, icon: chili, segment: 2, fert: Chilidünger }   # 29.11.2026 Name auf der Dünger-Karte (sonst Ware + "dünger")
     - { id: lemon, icon: lemon, segment: 2 }
-    - { id: blue,  icon: blue,  segment: 3 }
+    - { id: blue,  icon: blue,  segment: 3, fert: Blaubeerdünger }
     - { id: asp,   icon: asp,   segment: 3 }
   # Knoten: kind field (ref = Feldart) | building (ref = Gebäude) | weapon (ref = Waffe) | upgrade (ref = Upgrade "Waffe_Art", count = so oft hintereinander) | speed.
   # needs = alle diese müssen erforscht sein. row/col = Platz im eigenen Baum (Spalte 0 = links). start = von Anfang an erforscht.

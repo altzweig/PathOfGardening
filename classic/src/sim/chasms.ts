@@ -18,6 +18,8 @@ export interface ChasmCfg {
   wander: number; maxOffset: number;
   /** degrees off the forest slots (range): the cracks lie beside the nut tree clearings */
   forestOffset: [number, number];
+  /** 29.11.2026 enemies come up out of the Schluchten or out of rifts that open for a group */
+  emerge?: { on: boolean; rise: number; depth: number; riftShare: number; riftRadius: [number, number]; riftSize: number; riftOpen: number; riftClose: number; chasmSpread: number; chasmRadius: [number, number] };
 }
 export interface ChasmPoly {
   /** top outline (x, z), closed loop: tip, left side outwards, right side back in */

@@ -63,6 +63,7 @@ import { createSackPool, type SackPiece } from './sackpool';
 import { sackSpot } from '../sim/sacks';
 import { fertRecipe, fieldUpOf, rNodes } from '../sim/research';
 import { MycelFx } from './mycelfx';
+import { RiftFx, riftMesh } from './riftfx';
 import { peaPistol, peaProjectile, type PeaPistol } from './peapistol';
 import { setCraftEnv, setCraftLight } from './craftkit';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -562,6 +563,8 @@ export class GameView {
   private rakeW = 0;
   /** Händler (24.11.2026) with his cart */
   private merchant = new MerchantFx(scene);
+  /** 29.11.2026 rifts in the ground the enemies climb out of; rise progress per enemy id */
+  private rifts = new RiftFx(scene); private rise = new Map<number, number>();
   setConfig(cfg: Balancing) {
     this.rakeW = cfg.rake.diameter; this.merchant.setTalk(cfg.merchant?.talkRadius ?? 2);
     this.cfg = cfg; setEnemyLook(cfg.enemies.look, cfg.enemies.variants); // 28.11.2026: Pilzwesen or animals
@@ -592,13 +595,14 @@ export class GameView {
     this.setPlacing(null);
     this.vanishing.length = 0; this.confirmSlot = -1;
     this.chest = null; this.chestFn = null; this.merchant.clear(); merchantReset(); this.myc.clear(); this.chestBar = null; this.chestKick = 0;
-    this.flourFx.clear(); this.minePool.clear(); this.shroomPool?.clear(); for (const el of this.shBars.values()) el.remove(); this.shBars.clear(); this.compEl?.remove(); this.compEl = null; this.chestEl?.remove(); this.chestEl = null; this.eggFx.clear(); stopAllLoops(); this.heat.clear(); this.fire.clear(); PART.clear(); clearFx(); clearBolts(); clearEyes(); this.snap = null; this.fieldKey = ''; this.bits.length = 0;
+    this.flourFx.clear(); this.rifts.clear(); this.rise.clear(); this.minePool.clear(); this.shroomPool?.clear(); for (const el of this.shBars.values()) el.remove(); this.shBars.clear(); this.compEl?.remove(); this.compEl = null; this.chestEl?.remove(); this.chestEl = null; this.eggFx.clear(); stopAllLoops(); this.heat.clear(); this.fire.clear(); PART.clear(); clearFx(); clearBolts(); clearEyes(); this.snap = null; this.fieldKey = ''; this.bits.length = 0;
   }
 
   // ---------------- state ----------------
   apply(s: Snap) {
     this.snap = s; const id = ++this.frameId;
-    this.flourFx.sync(s.cl); this.eggFx.sync(s.eg);
+    this.flourFx.sync(s.cl); this.eggFx.sync(s.eg); this.rifts.sync(s.rq);
+    this.rise.clear(); if (s.er) for (let i = 0; i < s.er.length; i += 2) this.rise.set(s.er[i], s.er[i + 1]);
     if (s.sh) this.shrooms().sync(s.sh, s.t); else this.shroomPool?.sync(undefined, s.t);
     // Lager-Truhe in the centre on its own earth hex
     if (s.ch !== undefined && !this.chest) {
@@ -1350,7 +1354,7 @@ export class GameView {
     const G = new THREE.Group(), add = (o: THREE.Object3D) => { G.add(o); return o; }, cfg = this.cfg;
     try {
       add(buildPlayer(this.lookFor(-1, 0), cfg.rake.range, cfg.rake.diameter).g); // wand, rake, stars ... (all made visible below)
-      add(flourSack()); add(fryingPan().g); add(eggSling().g); add(rawEgg()); add(cabHeld()); add(aspCrossbow().g); add(chiliThrower()); add(friedEgg(.13));
+      add(flourSack()); add(fryingPan().g); add(eggSling().g); add(rawEgg()); add(cabHeld()); add(aspCrossbow().g); add(chiliThrower()); add(friedEgg(.13)); add(riftMesh());
       for (const k of ['cran', ...BERRIES]) { const gun = cranGun(); tintBerries(gun.g, k); add(gun.g); }
       const fl = makeFlame(); add(fl.g); fl.power = 1; updateFlame(fl, 0, 30, 3.5, true, 0);
       for (const cid of COMBOS) add(buildHeld(cid).g);
@@ -1758,7 +1762,8 @@ export class GameView {
       v.g.scale.setScalar(u.base * (.15 + .85 * f * f));
     }
     const sq = v.type === 'squirrel', hy = sq ? (this.smooth ? lerp(v.g.position.y, e[10], k) : e[10]) : 0;
-    v.g.position.set(v.x, hy, v.z);
+    const rf = this.rise.get(e[0]); // 29.11.2026 climbing up out of a rift / a Schlucht: comes from below
+    v.g.position.set(v.x, hy - (rf === undefined ? 0 : (1 - rf) * (1 - rf) * (this.cfg.chasms?.emerge?.depth ?? 1.6)), v.z);
     v.g.rotation.y = lerpAngle(v.g.rotation.y, e[4], .2);
     const stun = fl & EF.stun, air = !!(fl & EF.air), H = this.cfg.enemies.hedgehog, TA = this.cfg.enemies.toad.airShare ?? .5;
     // toad crouch: flattens shortly before the jump to gather momentum, short landing squash (23.11.2026)

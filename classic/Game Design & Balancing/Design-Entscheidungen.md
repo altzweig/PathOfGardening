@@ -747,6 +747,13 @@ Nach Bastis Referenzbild (dunkler, steiniger Boden, an den Rändern tiefe Risse 
 - **Kosten:** ein zusätzlicher Draw Call (alle Schluchten in einem Mesh, ca. 600 Dreiecke), zwei kleine Texturen (Abstandsfeld 256², Haarrisse 1024²), beim Start einmal berechnet. Kein Schattenpass.
 - **Code:** Layout + Kollision `src/sim/chasms.ts`, Aussehen `setChasms()` in `src/view/world.ts`, Boden-Shader `src/view/textures.ts`. Alles in `balancing.yaml` unter `chasms` und `ground`; `chasms.on: false` = alter flacher Boden. Im Waffentest-Raum gibt es keine Schluchten.
 
+### Gegner steigen aus den Schluchten und aus Rissen empor (29.11.2026, Basti)
+- Jede Wellengruppe kommt nicht mehr vom Rand, sondern steigt aus dem Boden: meistens aus der Schlucht, die ihrer Richtung am nächsten ist (zwischen 12 und 16,5 m, über ca. 2,5 m der Schlucht verteilt), bei `riftShare` (30 %) der Gruppen reißt stattdessen ein neuer Riss im Boden auf (11,5 bis 14,5 m). Der Riss öffnet sich in 0,7 s, die Gruppe steigt heraus, danach wächst er in 1 s wieder zu. Bei Wellenende schließen sich offene Risse.
+- Emporsteigen 1,3 s: das Tier steht dabei still und kommt von unten (in der Schlucht klettert es zur nächsten Kante hinaus). Die Augen-Warnung zeigt in die Richtung der echten Quelle.
+- Riss = eine flache Bodenmarke mit eigenem Shader (schwarze Tiefe, Glow-Verlauf der Schluchten, leuchtender Rand, feine Risse), Funken beim Aufreißen, Sound `rift.open`. Shader beim Start vorgewärmt. Koop: Risse (`rq`) und Emporsteigen (`er`) gehen im Snapshot mit.
+- Bot (16 Läufe, Welle 20): Median Welle 20 statt 21, etwas mehr Tode, weil die Gruppen näher und gebündelter auftauchen. `chasms.emerge.on: false` = alter Weg vom Rand.
+- Code: `emergeSrc` / `emergeStart` / Risse in `src/sim/sim.ts`, `src/view/riftfx.ts`, Test in `tools/balance/chasm-test.ts`.
+
 ## Längere Wellen, 1 Minute Pause (29.11.2026, Basti)
 - **Wunsch:** Welle dauert ca. 1-3 min, dann 1 min Pause.
 - **Pause:** `waves.pauseStart` 15 -> 60 s (Händlerpause bleibt Anfahrt + `merchant.stay`).

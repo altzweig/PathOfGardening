@@ -361,6 +361,17 @@ chasms:                    # 29.11.2026 (Basti, Referenzbild) Schluchten: echte 
   depth: 2.4               # m tief
   wander: 0.45             # m seitliches Zackeln pro Meter
   maxOffset: 2.4           # m max. seitlich vom geraden Strahl
+  emerge:                  # 29.11.2026 (Basti) Gegner steigen aus den Schluchten empor; gelegentlich reißt für eine Gruppe ein neuer Riss im Boden auf und schließt sich danach wieder
+    on: true
+    rise: 1.3              # s Emporsteigen (sie stehen dabei still und kommen von unten)
+    depth: 1.6             # m so tief unter dem Boden fangen sie an (im Riss / in der Schlucht)
+    riftShare: 0.3         # Anteil der Gruppen, für die sich ein neuer Riss öffnet (der Rest kommt aus der nächsten Schlucht)
+    riftRadius: [11.5, 14.5]   # m vom Mittelpunkt: hier öffnen sich die Risse
+    riftSize: 2.6          # m Länge eines Risses
+    riftOpen: 0.7          # s Aufreißen, erst dann steigt der Erste heraus
+    riftClose: 1.0         # s Zuwachsen, nachdem der Letzte oben ist
+    chasmSpread: 2.5       # Stützpunkte (ca. m) entlang der Schlucht, über die sich eine Gruppe verteilt
+    chasmRadius: [12, 16.5]    # m vom Mittelpunkt: aus diesem Abschnitt der Schlucht steigen sie
   look:
     glow:                  # Farbverlauf des Leuchtens (0 = tief/dunkel ... 1 = heiß); überwiegend Lila, an einzelnen Stellen gelblich
       - [0.00, "#2a0b4a"]

@@ -11,6 +11,8 @@ export { nodeAvailable, nodeDone, researchCost, segmentOpen } from './research';
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /** 29.11.2026 (Basti) building windows: Pilzkomposter, Saftpresse, Myzellenmanufaktur, seeds at an empty bed (snapshot index + 1 in Priv pn) */
 export type PanelKind = 'comp' | 'press' | 'myco' | 'seed';
+/** 29.11.2026 weapons a juice can go on (their projectiles call juiceHit) */
+export const JUICE_WEAPONS: SkillId[] = ['pea', 'wshot'];
 export const PANELS: PanelKind[] = ['comp', 'press', 'myco', 'seed'];
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()); // standard normal (Box-Muller)
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -1158,7 +1160,7 @@ export class Sim {
   juiceStock(p: Player, t: FruitType) { return isWeaponFruit(t) ? p.ammo[t] : p.inv[t] ?? 0; }
   orderJuice(id: number, fi: number, wi: number) {
     const p = this.player(id), J = this.cfg.juice, f = FRUITS[fi], w = SKILLS[wi];
-    if (!p || !this.bMode || !J?.effects?.[f] || this.jOrd || !this.bldField('press') || !w || !p.skills[w]?.learned) return false;
+    if (!p || !this.bMode || !J?.effects?.[f] || this.jOrd || !this.bldField('press') || !w || !JUICE_WEAPONS.includes(w) || !p.skills[w]?.learned || !this.known.includes(f)) return false;
     const c = J.cost ?? 1; if (this.juiceStock(p, f) + 1e-6 < c) return false;
     if (isWeaponFruit(f)) p.ammo[f] -= c; else p.inv[f] = (p.inv[f] ?? 0) - c;
     this.jOrd = { f, w, by: id }; this.jW = 0; this.closeResearch(id); this.emit({ k: 'juiceOrder', p: id, t: fi, w: wi });

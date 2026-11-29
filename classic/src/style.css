@@ -1216,9 +1216,9 @@ body.rsMode #ideas{display:none!important}
 #rsBtn.ready{border-color:var(--gold);animation:rsBtn 1s ease-in-out infinite alternate}
 @keyframes rsBtn{from{box-shadow:0 0 0 #ffd86a00}to{box-shadow:0 0 14px 3px #ffd86acc}}
 body[data-input=touch] #rsBtn{width:44px;height:44px}
-body.rsOpen #btns,body.rsOpen .stick,body.rsOpen #ammoPop,body.rsOpen #wcd,body.rsOpen #wann{visibility:hidden}
+body.rsOpen #btns,body.rsOpen .stick,body.rsOpen #ammoPop,body.rsOpen #wcd,body.rsOpen #wann,body.bwOpen #btns,body.bwOpen .stick,body.bwOpen #ammoPop,body.bwOpen #wcd,body.bwOpen #wann{visibility:hidden}
 
-#rsTree{position:absolute;inset:0;z-index:7;pointer-events:auto;display:flex;align-items:center;justify-content:center;box-sizing:border-box;touch-action:none;
+#rsTree,#bwPanel{position:absolute;inset:0;z-index:7;pointer-events:auto;display:flex;align-items:center;justify-content:center;box-sizing:border-box;touch-action:none;
   padding:calc(env(safe-area-inset-top,0px) + 14px) max(14px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 14px) max(14px,env(safe-area-inset-left,0px));
   background:radial-gradient(ellipse at center,#05080b8c,#000000d0);animation:rtIn .25s ease both}
 @keyframes rtIn{from{opacity:0}to{opacity:1}}
@@ -1339,7 +1339,7 @@ body.rsOpen #btns,body.rsOpen .stick,body.rsOpen #ammoPop,body.rsOpen #wcd,body.
 .rtNode.k-upgrade.cur .rtIc::after,.rtNode.k-upgrade.ready .rtIc::after{inset:-5px}
 .k-upgrade .rpIc{border-color:#9fb4ff}
 @media (max-height:519px),(max-width:719px){
-  #rsTree{padding:0}
+  #rsTree,#bwPanel{padding:0}
   .rtPanel{width:100%;height:100%;max-height:none;border-radius:0;border:0}
   .rtHead{padding:env(safe-area-inset-top,0px) max(6px,env(safe-area-inset-right,0px)) 0 max(12px,env(safe-area-inset-left,0px));height:calc(var(--head) + env(safe-area-inset-top,0px))}
   .rtTitle{font-size:16px}.rtTempo{font-size:13px}
@@ -1637,3 +1637,53 @@ body.rsOpen #bdWrap,body.shopOn #bdWrap{visibility:hidden}
 #rsTree.prod .rtTitle,#rsTree.prod .rtHi{display:block}
 #rsTree.prod .rtHi svg{width:24px;height:24px}
 @media (max-height:500px){body[data-input=touch] #bdWrap{right:calc(250px + env(safe-area-inset-right,0px));bottom:calc(34px + env(safe-area-inset-bottom,0px))}}
+
+/* 29.11.2026 Gebäude-Techtree: building windows (Pilzkomposter, Saftpresse, Manufaktur, Samen), hint chip over the building, Saftpresse button */
+#bwPanel[hidden]{display:none}
+.bwP{width:min(720px,100%)}
+.bwP .rtTitle{flex:1}
+.bwP .rtHi svg{width:30px;height:30px;display:block}
+.bwBody{flex:1 1 auto;min-height:0;overflow:auto;padding-bottom:8px}
+.bwBig{display:grid;place-items:center}.bwBig svg{width:84%;height:84%;display:block;filter:drop-shadow(0 2px 2px #000)}
+.bwMus{display:flex;flex-wrap:wrap;gap:6px;padding:0 4px}
+.bwMu{display:flex;align-items:center;gap:3px;padding:2px 7px 2px 3px;border-radius:999px;background:#0b1016;border:1px solid #3a4652}
+.bwMu i{display:block;width:24px;height:24px}.bwMu i svg{width:100%;height:100%;display:block}
+.bwMu b{font:700 14px var(--f-body);font-variant-numeric:tabular-nums}.bwMu small{font:700 12px var(--f-body);color:#ffd76a}
+.bwPress{width:min(640px,100%)}
+.bwRow{display:flex;flex-wrap:wrap;gap:7px;justify-content:center}
+.bwFruit,.bwWpn,.bwSeed{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:78px;padding:7px 6px 6px;border-radius:12px;border:1.5px solid #3a4652;background:#0b1016;color:#efe3c8;cursor:pointer;font:700 13px var(--f-body);font-variant-numeric:tabular-nums}
+.bwFruit:hover,.bwWpn:hover,.bwSeed:hover{border-color:#e3b96499}
+.bwFruit.sel,.bwWpn.sel{border-color:var(--gold);box-shadow:0 0 0 2px #e3b96455,0 0 14px #e3b96455;background:#1a1f16}
+.bwFruit.lk{opacity:.45;cursor:default}
+.bwFruit:not(.can):not(.lk) b{color:#ff9a8a}.bwFruit.can b{color:#c8ff80}
+.bwFruit.deny,.bwSeed.deny{animation:rtDeny .35s ease}
+.bwFi,.bwWi{display:block;width:40px;height:40px}.bwFi svg,.bwWi svg{width:100%;height:100%;display:block}
+.bwFx{position:absolute;right:6px;top:5px;display:block;width:20px;height:20px;border-radius:50%;background:#10161c;border:1px solid #e3b96488}.bwFx svg{width:100%;height:100%;display:block}
+.bwFruit small{font:600 11px var(--f-body);color:#d8ccb0;min-height:13px}
+.bwWpn{min-width:96px;flex-direction:row;gap:8px;padding:7px 10px}
+.bwWj{display:flex;align-items:center;gap:3px}.bwWj i{display:block;width:22px;height:22px}.bwWj i svg{width:100%;height:100%;display:block}
+.bwWj.none svg{width:18px;height:18px;opacity:.4}
+.bwNow{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;font:700 15px var(--f-body)}
+.bwNow>i{display:block;width:32px;height:32px}.bwNow>i svg,.bwNow>svg{width:100%;height:100%;display:block}.bwNow>svg{width:22px;height:22px}
+.bwIv{display:flex;align-items:center;gap:4px;color:#b8c4e8;font-variant-numeric:tabular-nums}.bwIv svg{width:18px;height:18px;display:block}.bwIv em{font-style:normal;color:#c8ff80}
+.bwSeeds{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;padding:16px 12px}
+.bwSeed{min-width:96px;padding:10px 8px 8px}.bwSeed>i{display:block;width:56px;height:56px}.bwSeed>i svg{width:100%;height:100%;display:block}
+.bwSeed b{font:800 16px var(--f-body);color:#c8ff80}.bwSeed small{font:600 12px var(--f-body);color:#d8ccb0}
+.bwSeed.on{border-color:#c8ff80;box-shadow:0 0 14px #9fe06066}
+.bwEmpty{display:flex;align-items:center;gap:8px;opacity:.6;font:700 18px var(--f-body)}.bwEmpty i{display:block;width:48px;height:48px}.bwEmpty svg{width:100%;height:100%;display:block}
+#bwChip{position:absolute;left:0;top:0;z-index:5;display:flex;align-items:center;gap:5px;padding:4px 7px 4px 4px;border-radius:999px;border:1.5px solid var(--gold);background:#0b1016e0;box-shadow:0 0 14px #e3b96455;pointer-events:auto;cursor:pointer;animation:bwChip 1.4s ease-in-out infinite alternate}
+#bwChip[hidden]{display:none}
+@keyframes bwChip{from{box-shadow:0 0 6px #e3b96433}to{box-shadow:0 0 16px #e3b96488}}
+#bwChip .bcIc{display:block;width:30px;height:30px}#bwChip .bcIc svg{width:100%;height:100%;display:block}
+#bwChip kbd{min-width:22px;padding:2px 6px;border-radius:6px;background:#2b3540;border:1px solid var(--gold);color:#efe3c8;font:800 14px var(--f-body);text-align:center}
+#bwChip .bcTap{display:block;width:28px;height:28px;animation:bcTap 1s ease-in-out infinite}#bwChip .bcTap svg{width:100%;height:100%;display:block}
+@keyframes bcTap{50%{transform:translateY(3px) scale(.92)}}
+body[data-input=touch] #bwChip{padding:6px 9px 6px 6px}body[data-input=touch] #bwChip .bcIc{width:36px;height:36px}
+#jcBtn svg{width:30px;height:30px;display:block}
+body[data-input=touch] #jcBtn{width:44px;height:44px}
+#seedToast.nw{border-color:#ffd76a;box-shadow:0 0 22px #ffd76a88}
+@media (max-width:720px),(max-height:520px){
+  .bwFruit{min-width:62px;padding:5px 4px}.bwFi,.bwWi{width:32px;height:32px}.bwFruit small{font-size:10px}
+  .bwWpn{min-width:80px;padding:5px 8px}.bwSeed{min-width:78px}.bwSeed>i{width:44px;height:44px}
+}
+@media (prefers-reduced-motion:reduce){#bwChip,#bwChip .bcTap{animation:none}}

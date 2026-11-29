@@ -85,7 +85,7 @@ export const soilMode = (cfg: Balancing) => !!cfg.compost && cfg.compost.mode ==
 /** 29.11.2026 (Basti) Gebäude-Techtree: a tree is switched on (research.show lists them; no list = all) */
 export const treeShown = (cfg: Balancing, id: string | undefined) => { const S = cfg.research?.show; return !S || (!!id && S.includes(id)); };
 /** 29.11.2026 a node of a switched-off tree (nodes without a tree: Myzellenbatterie, Forschungstempo stay as they are) */
-export const nodeShown = (cfg: Balancing, n: ResearchNode | null | undefined) => !!n && (!n.tree || treeShown(cfg, n.tree));
+export const nodeShown = (cfg: Balancing, n: ResearchNode | null | undefined) => !!n && (n.tree ? treeShown(cfg, n.tree) : !(cfg.research?.show && n.kind === 'speed')); // 29.11.2026 Gebäude-Techtree: no Forschungstempo
 /** mushrooms one level of a tree's fertilizer costs, as [mushroom index, amount] */
 export function fertRecipe(cfg: Balancing, tree: string): [number, number][] {
   const R = cfg.compost?.recipes?.[tree] ?? {};

@@ -13,6 +13,8 @@ import { sharedQ } from '../../src/net/sync';
 
 let seed = 5; Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const cfg = YAML.parse(fs.readFileSync('Game Design & Balancing/balancing.yaml', 'utf8'));
+// 29.11.2026 this test checks the old Werkbank / Dünger flow: switch the Gebäude-Techtree off again (research.show, compost.mode, startBuildings)
+delete cfg.research.show; cfg.research.tank = false; cfg.compost.mode = 'fert'; cfg.research.startBuildings ??= [{ type: 'compost', slot: [-1, 0] }]; cfg.research.bench.slot = [0, -1];
 cfg.waves.firstWave = 1e5; // no animals: this is about the rules
 let fails = 0; const ok = (c: boolean, m: string) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const near = (a: number, b: number, e = .05) => Math.abs(a - b) < e;

@@ -1,6 +1,6 @@
 import './style.css';
 import { Balancing, COMBOS, ComboId, EnemyType, FRUITS, FruitType, SKILLS, SkillId, WEAPONS, Weapon, loadBalancing, loadSounds } from './config';
-import { SB_ENEMIES, Sim } from './sim/sim';
+import { PANELS, SB_ENEMIES, Sim } from './sim/sim';
 import type { Ev, Intent, Snap } from './sim/snap';
 import { GameView } from './view/view';
 import { enemyLook } from './view/animals';
@@ -9,9 +9,10 @@ import { isTouch } from './view/core';
 import { Input } from './input/input';
 import { Hud, PLAYER_CSS, cardEl } from './ui/hud';
 import { Bulbs, WerkstattUI, hexEl } from './ui/werkstatt';
-import { bulb, comboIcon, fruitIcon, mini, pic, skillIcon } from './ui/icons';
+import { bulb, comboIcon, fieldArt, fruitIcon, mini, pic, skillIcon } from './ui/icons';
 import { mobileControls, pcControls } from './ui/controls';
-import { Act, bind as bindKey, resetKeys } from './input/keys';
+import { Act, bind as bindKey, keyLabel, keys as keyMap, resetKeys } from './input/keys';
+import { Bauwerk, type BKind } from './ui/bauwerk';
 import { Tutorial } from './ui/tutorial';
 import { TechTree, researchBar } from './ui/techtree';
 import { BuildBtn } from './ui/build';
@@ -20,7 +21,7 @@ import { SettingsPages, TAB_ICONS, Tab, disp, fpsFrame, loadSettings } from './u
 import { creditsHtml } from './ui/credits';
 import { startOffline, watchCoop } from './offline';
 import { ambient, initAudio, play, setSoundConfig, sfx, tickAmbient, tickAudio } from './audio';
-import { Client, Host, LobbyPlayer, ToHost } from './net/net';
+import { Client, Host, LobbyPlayer, ToHost, type RsMsg } from './net/net';
 import { GuestSync, MV, NetCfg, Rewind, guestQ, lerpSnap, netCfg, sharedQ } from './net/sync';
 import { predictStep } from './sim/move';
 import type { Player } from './sim/sim';
@@ -50,6 +51,7 @@ class Game {
   tut!: Tutorial;
   bulbs = new Bulbs();
   shop = new WerkstattUI(this.bulbs);
+  bw = new Bauwerk(); // 29.11.2026 Gebäude-Fenster (Pilzkomposter, Saftpresse, Manufaktur, Samen) + Hinweis am Gebäude
   tree = new TechTree(); // 25.11.2026 Werkbank-Techtree: panel, pickup popup, HUD button
   bld = new BuildBtn(); // 29.11.2026 Bauen: researched field as a ghost, built while walking around
   lvc = new LevelChoice(); // 29.11.2026 level-up: A / B (no effect yet)
@@ -81,6 +83,12 @@ class Game {
       else if (e.k === 'merchCome') { play('merchBell'); this.hud.toast(this.view.cfg.names?.merchant ?? '', 'merch'); }
       else if (e.k === 'merchReady') { play('merchBell', .6); play('idea'); }
       else if (e.k === 'mycel' && e.p === this.me) this.input.releaseAll(); // 26.11.2026 Myzelle: straight into the top-down view
+      else if (e.k === 'loot' && e.p === this.me) { // 29.11.2026 Truhe durchwühlt: what came out pops up briefly (no text)
+        const t = FRUITS[e.t]; if (!t) return; document.getElementById('seedToast')?.remove();
+        const el = document.createElement('div'); el.id = 'seedToast'; el.className = e.nw ? 'nw' : '';
+        el.innerHTML = e.sd ? `<i>${fruitIcon('seeds')}</i><i>${fieldArt(t)}</i>` : Array.from({ length: Math.min(3, e.n || 1) }, () => `<i>${fruitIcon(t)}</i>`).join('');
+        $('#hud').appendChild(el); setTimeout(() => el.remove(), 2200);
+      }
       else if (e.k === 'lvUp' && this.view.snap?.rs && this.view.cfg.levelChoice) this.lvc.push(e.lv); // 29.11.2026 level-up choice A / B
     };
     this.view.onSeed = tree => { // 26.11.2026 seed found at the chest: the new tree's fruit pops up briefly (no text)
@@ -101,8 +109,22 @@ class Game {
     const panelKey = (m: 'tech' | 'prod') => { if (this.mode === 'idle' || !$('#pause').hidden || !$('#options').hidden || !$('#cheat').hidden) return; const ro = this.myRo(); if (ro === 1) { if (this.tree.mode === m) this.tree.onClose(); else { sfx('ui.click'); this.tree.setMode(m); } } else if (ro === 0) this.tree.openAs(m); };
     this.tree.canOpen = m => this.tut.allowPanel(m); // 29.11.2026 tutorial: only the window of the current step
     this.bld.canPress = () => this.tut.allowBuild();
-    this.input.onTree = () => panelKey('tech');
-    this.input.onProd = () => panelKey('prod'); // 29.11.2026 Produktion: own window
+    this.input.onTree = () => { if (this.bMode() && this.myPn()) { this.bw.onClose(); return; } panelKey('tech'); };
+    this.input.onProd = () => { // 29.11.2026 Produktion: own window; Gebäude-Techtree: G = the building next to the player
+      if (!this.bMode()) { panelKey('prod'); return; }
+      if (this.myPn()) { this.bw.onClose(); return; }
+      const s = this.view.snap; if (!s || this.myRo() !== 0) return; const t = this.bw.near(s, this.me, this.view.cfg, this.view, true); if (t) this.openBld(t.k, t.slot);
+    };
+    this.input.onJuice = () => { if (!this.bMode()) return; if (this.myPn() === 2) { this.bw.onClose(); return; } if (this.myPn()) return; this.openBld('press', -1); };
+    this.input.pickBld = (x, y, touch) => {
+      const s = this.view.snap; if (!s || !this.bMode() || this.myRo() !== 0 || s.ph !== 'play' || this.building || !$('#pause').hidden) return false;
+      const p = s.pl.find(q => q.id === this.me); if (!touch && p && s.en.some(e => Math.hypot(e[2] - p.x, e[3] - p.z) < 7)) return false; // PC: a click near animals shoots
+      const t = this.bw.pickAt(s, this.me, this.view.cfg, this.view, x, y, touch); if (!t) return false;
+      this.openBld(t.k, t.slot); return true;
+    };
+    this.bw.onOpen = (k, slot) => this.openBld(k, slot);
+    this.bw.onAct = a => { initAudio(); sfx('ui.confirm'); this.rsAct({ t: 'bAct', ...a }); };
+    this.bw.onClose = () => { sfx('ui.click'); this.rsAct({ t: 'rsClose' }); };
     this.input.onBuild = () => { if (this.mode === 'idle' || !$('#pause').hidden || !$('#options').hidden) return; initAudio(); this.bld.press(); };
     this.bld.onBuild = slot => { initAudio(); sfx('ui.confirm'); this.rsAct({ t: 'rsBuild', slot }); };
     this.bld.onSound = k => { initAudio(); sfx(k === 'deny' ? 'ui.hover' : 'ui.click'); };
@@ -146,7 +168,7 @@ class Game {
   /** garden behind the menus */
   idle() {
     this.mode = 'idle'; this.sim = new Sim(this.cfg); this.view.reset(); this.view.me = -1; this.view.smooth = false;
-    this.input.enabled = false; show('#hud', false); this.tree.reset(); this.bld.reset(); this.lvc.reset();
+    this.input.enabled = false; show('#hud', false); this.tree.reset(); this.bw.reset(); this.bld.reset(); this.lvc.reset();
   }
   private wire() {
     const click = (id: string, f: () => void) => $(id).addEventListener('click', () => { initAudio(); ambient(true); sfx('ui.click'); f(); });
@@ -256,8 +278,17 @@ class Game {
   }
   private touchSel = -1;
   /** 25.11.2026 Werkbank-Techtree: own research UI state (0 closed, 1 panel, 2 pickup popup) */
+  private bMode() { return !!this.view.cfg.research?.show && !!this.view.snap?.rs; }
+  private myPn() { return this.mode === 'idle' ? 0 : this.view.snap?.me[this.me]?.pn ?? 0; }
+  /** 29.11.2026 open a building: Thinktank = techtree, the others their window (tutorial may hold it back) */
+  private openBld(k: BKind, slot: number) {
+    if (this.mode === 'idle' || !$('#pause').hidden || !$('#options').hidden || !$('#cheat').hidden || this.building) return;
+    if (k === 'tree') { this.tree.openAs('tech'); return; }
+    if (this.myRo() !== 0 || !this.tut.allowPanel('prod')) return;
+    initAudio(); sfx('ui.click'); this.input.releaseAll(); this.rsAct({ t: 'bOpen', w: PANELS.indexOf(k), s: slot });
+  }
   private myRo() { return this.mode === 'idle' ? 0 : (this.view.snap?.me[this.me]?.ro ?? 0); }
-  private rsAct(m: Extract<ToHost, { t: 'rsChoose' | 'rsFinish' | 'rsClose' | 'rsOpen' | 'rsSeed' | 'rsBuild' }>) { if (this.mode === 'client') this.client?.send(m); else this.rsDo(this.me, m); }
+  private rsAct(m: RsMsg) { if (this.mode === 'client') this.client?.send(m); else this.rsDo(this.me, m); }
   /** 26.11.2026 Koop: small bulb + name while a team mate has the pickup popup open (the world waits for him) */
   private rsWhoK = '';
   private syncRsWho(s: Snap) {
@@ -269,13 +300,21 @@ class Game {
     el.innerHTML = `${mini('bulb')}<b style="color:${PLAYER_CSS[(p?.color ?? w) % 4]}">${esc(p?.look?.name || '')}</b>`;
   }
   /** host / solo: a research action of a player */
-  private rsDo(id: number, m: Extract<ToHost, { t: 'rsChoose' | 'rsFinish' | 'rsClose' | 'rsOpen' | 'rsSeed' | 'rsBuild' }>) {
+  private rsDo(id: number, m: RsMsg) {
     const sim = this.sim; if (!sim) return;
     if (m.t === 'rsChoose') { if (typeof m.node === 'number') sim.chooseResearch(id, m.node); }
     else if (m.t === 'rsFinish') sim.finishIdea(id);
     else if (m.t === 'rsClose') sim.closeResearch(id);
     else if (m.t === 'rsSeed') sim.chooseSeed(id, m.tree);
     else if (m.t === 'rsBuild') sim.buildAt(id, m.slot); // 29.11.2026 Bauen (ghost)
+    else if (m.t === 'bOpen') { const k = PANELS[m.w]; if (k) sim.openPanel(id, k, typeof m.s === 'number' ? m.s : -1); } // 29.11.2026 Gebäude-Fenster
+    else if (m.t === 'bAct') {
+      const p = sim.player(id); if (!p?.pn) return;
+      if (m.a === 'soil' && p.pn === 'comp') sim.orderSoil(id);
+      else if (m.a === 'juice' && p.pn === 'press' && typeof m.f === 'number' && typeof m.w === 'number') sim.orderJuice(id, m.f, m.w);
+      else if (m.a === 'bat' && p.pn === 'myco') sim.orderBattery(id);
+      else if (m.a === 'plant' && p.pn === 'seed' && typeof m.f === 'number') sim.plantSeed(id, p.pnS ?? -1, m.f);
+    }
     else sim.openResearch(id);
   }
   closeShop() { initAudio(); sfx('ui.click'); if (this.mode === 'client') this.client?.send({ t: 'shopClose' }); else this.sim?.closeShop(this.me); }
@@ -342,7 +381,7 @@ class Game {
   }
   enterGame() {
     this.exitBuild(); this.startCheats = false;
-    only(null); show('#hud'); this.hud.reset(); this.tree.reset(); this.bld.reset(); this.lvc.reset(); this.tut.reset(); this.bulbs.reset(); this.shop.reset(); this.hud.names = (this.view.cfg.names.items ?? {}) as Record<string, string>; this.view.reset(); this.view.me = this.me;
+    only(null); show('#hud'); this.hud.reset(); this.tree.reset(); this.bw.reset(); this.bld.reset(); this.lvc.reset(); this.tut.reset(); this.bulbs.reset(); this.shop.reset(); this.hud.names = (this.view.cfg.names.items ?? {}) as Record<string, string>; this.view.reset(); this.view.me = this.me;
     this.input.enabled = true; this.luShownFor = ''; this.overShown = false; this.syncBuildBtn();
     try { if (this.input.isTouch && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); } catch { /* ignore */ }
     try { (navigator as any).wakeLock?.request('screen').catch(() => {}); } catch { /* ignore */ }
@@ -696,7 +735,8 @@ class Game {
     const frozen = this.mode !== 'idle' && !!s && s.ph !== 'over' && (s.ph === 'lvl' || !$('#pause').hidden || !$('#cheat').hidden || this.building || (this.shop.open && s.ts < 1) || (s.me[this.me]?.ro ?? 0) > 0);
     if (this.mode === 'idle' || s?.ph === 'over') this.frozen = false;
     else if (frozen !== this.frozen) { this.frozen = frozen; sfx(frozen ? 'ui.pauseIn' : 'ui.pauseOut'); }
-    if (s && this.mode !== 'idle') { this.hud.update(s, this.me, null); void researchBar; /* 26.11.2026 the XP orb / bar shows XP and the level again (Werkbank progress: sign at the bench) */ this.tree.hint = this.tut.treeHint; this.tree.hintTx = this.tut.treeHintTx; this.tree.update(s, this.me, this.view.cfg); { const menu = !$('#pause').hidden || !$('#cheat').hidden || !$('#options').hidden || this.building || this.shop.open || this.tree.open;
+    if (s && this.mode !== 'idle') { this.hud.update(s, this.me, null); void researchBar; /* 26.11.2026 the XP orb / bar shows XP and the level again (Werkbank progress: sign at the bench) */ this.tree.hint = this.tut.treeHint; this.tree.hintTx = this.tut.treeHintTx; this.tree.update(s, this.me, this.view.cfg); this.bw.update(s, this.me, this.view.cfg); { const menu = !$('#pause').hidden || !$('#cheat').hidden || !$('#options').hidden || this.building || this.shop.open || this.tree.open || this.bw.open;
+        if (this.bMode()) this.bw.hints(s, this.me, this.view.cfg, this.view, this.input.isTouch, k => keyLabel(keyMap[k === 'tree' ? 'tree' : k === 'press' ? 'juice' : 'prod']), menu || this.lvc.open || !!this.bld.ghost); else this.bw.reset();
         this.bld.update(s, this.me, this.view.cfg, this.view, !menu && !this.lvc.open && !this.tut.pause);
         this.lvc.update(this.view.cfg, !menu && s.ph === 'play' && !this.tut.pause && $('#options').hidden);
         this.tut.update(s, this.me, this.view.cfg, s.me[this.me]?.of?.map(o => o.key) ?? null, menu || this.lvc.open);

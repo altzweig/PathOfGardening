@@ -1234,6 +1234,13 @@ tutorial:
   rsPickNode: "Getreidefeld erforschen"
   rsBuild: "Getreidefeld bauen"
   rsBuildOk: "Platz wählen und bestätigen"
+  # 29.11.2026 (Basti) Gebäude-Techtree: Truhe durchwühlen -> Thinktank -> Pilzkomposter erforschen (meditieren) -> bauen
+  rsWalkChest: "Lauf zur Truhe"
+  rsRummage: "Halten zum Durchwühlen"
+  rsWalkTank: "Lauf zum Thinktank"
+  rsMeditate: "Halten zum Meditieren"
+  rsPickBld: "Pilzkomposter erforschen"
+  rsBuildBld: "Pilzkomposter bauen"
   cards:
     bench: { title: "Werkbank", idea: "Idee wählen", hold: "Halten", get: "Neues Feld + Waffe" }
     soil: { title: "Pilze & Dünger", open: "Dünger wählen", pick: "Pflücken", compost: "Kompostierer", fert: "Dünger", tree: "Weizenfeld" }

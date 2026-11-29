@@ -116,9 +116,11 @@ function glowTex() {
 }
 
 /** Werkbank. opts.xpColor: bar colour (default the golden XP orb colour). */
-export function createWorkbench(opts: { xpColor?: number } = {}): Workbench {
+export function createWorkbench(opts: { xpColor?: number; tank?: boolean } = {}): Workbench {
   const K = craftKit(), group = new THREE.Group(), body = new THREE.Group(); group.add(body);
   const T = BENCH_TOP, W = 1.45, D = .66, th = .075;
+  const PH = 1.62;
+  if (opts.tank) thinktank(body); else {
   // ---- top: thick planks (one mesh, plank seams in the texture), a slightly thicker front board ----
   const top = mesh(body, rbox(W, th, D, .012), K.oakTop, 0, T - th / 2, 0); top.receiveShadow = true;
   mesh(body, rbox(W + .02, th + .03, .1, .012), K.oak, 0, T - th / 2 - .012, D / 2 - .03).receiveShadow = true;
@@ -171,7 +173,6 @@ export function createWorkbench(opts: { xpColor?: number } = {}): Workbench {
   mesh(pot, lathe([[.0, 0], [.045, 0], [.05, .01], [.05, .08], [.054, .085], [.0, .085]], 16), K.iron).rotation.x = -Math.PI / 2;
   for (let i = 0; i < 9; i++) { const n = mesh(pot, new THREE.CylinderGeometry(.003, .002, .08, 5), K.steel, R(-.025, .025), .09, R(-.025, .025)); n.rotation.set(R(-.4, .4), 0, R(-.4, .4)); }
   // ---- back frame: two posts, crossbar, a small tool rack with pliers + chisel ----
-  const PH = 1.62;
   for (const sx of [-1, 1]) mesh(body, rbox(.07, PH - T + .1, .07, .01), K.oak, sx * (W / 2 - .1), T + (PH - T) / 2 - .05, -D / 2 + .06);
   mesh(body, rbox(W - .05, .08, .08, .012), K.oak, 0, PH, -D / 2 + .06);
   mesh(body, rbox(W - .3, .05, .035, .008), K.oak, 0, T + .28, -D / 2 + .07); // rack rail
@@ -180,8 +181,9 @@ export function createWorkbench(opts: { xpColor?: number } = {}): Workbench {
   const pliers = new THREE.Group(); pliers.position.set(.45, T + .22, -D / 2 + .1); body.add(pliers);
   for (const sd of [-1, 1]) { const arm = mesh(pliers, rbox(.014, .2, .01, .004), K.paintRed, sd * .02, -.05, 0); arm.rotation.z = sd * .12; }
   mesh(pliers, rbox(.03, .06, .014, .005), K.iron, 0, .07, 0);
+  }
   // ---- idea holder: hook on the crossbar, the sign hangs on two strings ----
-  const hang = new THREE.Group(); hang.position.set(0, PH - .04, -D / 2 + .1); body.add(hang);
+  const hang = new THREE.Group(); if (opts.tank) hang.position.set(TANK_TIP.x, TANK_TIP.y - .03, TANK_TIP.z); else hang.position.set(0, PH - .04, -D / 2 + .1); body.add(hang);
   mesh(hang, new THREE.TorusGeometry(.03, .006, 6, 14, Math.PI * 1.4), K.brass, 0, -.03, .02).rotation.z = Math.PI * .8; // hook
   const swing = new THREE.Group(); swing.position.set(0, -.06, .03); hang.add(swing); // pivot of the sign (swings / jiggles)
   const SW = .44, SH = SW * 300 / 256;
@@ -195,7 +197,7 @@ export function createWorkbench(opts: { xpColor?: number } = {}): Workbench {
   const glowMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: opts.xpColor ?? XP_GOLD, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(SW * 2.1, SH * 1.9), glowMat); glow.position.z = -.03; glow.renderOrder = 2; sign.add(glow);
   // ---- progress bar above the crossbar (XP colour) ----
-  const bar = new THREE.Group(); bar.position.set(0, PH + .26, -D / 2 + .1); body.add(bar);
+  const bar = new THREE.Group(); if (opts.tank) bar.position.set(-.05, 1.72, 0); else bar.position.set(0, PH + .26, -D / 2 + .1); body.add(bar);
   const BW = .95, BH = .1;
   const frameMat = new THREE.MeshBasicMaterial({ color: 0x1a120a, toneMapped: false });
   const backMat = new THREE.MeshBasicMaterial({ color: 0x3a2c18, toneMapped: false });
@@ -260,4 +262,52 @@ export function createWorkbench(opts: { xpColor?: number } = {}): Workbench {
   };
   wb.setIdea(null);
   return wb;
+}
+
+// ---------------- Thinktank (29.11.2026) ----------------
+/** tip of the gun barrel (tank space): the idea sign hangs from it */
+export const TANK_TIP = new THREE.Vector3(-1.08, 1.42, .32);
+/** Thinktank: an old, broken tank, heavily rusted and full of holes, sunk a bit into the earth; moss and grass on it, the
+ *  barrel droops and points to the front left, the idea sign hangs from its muzzle. The player meditates beside it at
+ *  BENCH_WORK_SPOT (to its right), facing it. Same footprint as the Werkbank (fits one hex). */
+function thinktank(body: THREE.Group) {
+  const Ms = (c: number, r = .9, m = .25) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, flatShading: true });
+  const RUST = Ms(0x8a4526), RUST_D = Ms(0x5e2e1a), RUST_L = Ms(0xb0602c), OLIVE = Ms(0x56583a, .95, .15), DARK = Ms(0x140d08, 1, 0), MOSS = Ms(0x5f7a2e, 1, 0), TRACK = Ms(0x3a2a22, .95, .35);
+  const tank = new THREE.Group(); tank.position.set(-.08, -.06, -.02); tank.rotation.set(.03, .12, -.04); body.add(tank); // sunk in and tilted a little
+  // hull: lower wedge + upper deck, sloped front plate
+  mesh(tank, rbox(1.34, .34, .74, .03), RUST, 0, .36, 0);
+  mesh(tank, rbox(1.18, .2, .7, .03), RUST_D, -.02, .62, 0);
+  const glacis = mesh(tank, rbox(.32, .3, .7, .02), RUST, .72, .48, 0); glacis.rotation.z = .7;
+  // tracks + road wheels on both sides, one track hangs loose
+  for (const sz of [-1, 1]) {
+    mesh(tank, rbox(1.5, .3, .16, .05), TRACK, .02, .2, sz * .45);
+    for (let i = 0; i < 5; i++) { const w = mesh(tank, new THREE.CylinderGeometry(.1, .1, .05, 10), RUST_D, -.56 + i * .28, .19, sz * .54); w.rotation.x = Math.PI / 2; }
+    mesh(tank, rbox(1.36, .05, .2, .01), RUST_L, 0, .51, sz * .45); // track guard
+  }
+  const loose = mesh(tank, rbox(.6, .04, .15, .01), TRACK, .95, .03, .48); loose.rotation.set(0, .4, -.08);
+  // turret, a bit turned, hatch open
+  const tur = new THREE.Group(); tur.position.set(-.12, .72, 0); tur.rotation.y = .5; tank.add(tur);
+  mesh(tur, new THREE.CylinderGeometry(.34, .4, .28, 10), RUST, 0, .14, 0);
+  mesh(tur, new THREE.CylinderGeometry(.13, .13, .05, 10), RUST_D, .1, .3, .08);
+  const hatch = mesh(tur, new THREE.CylinderGeometry(.13, .13, .03, 10), RUST_L, .2, .42, .18); hatch.rotation.set(1.1, 0, .3);
+  // olive paint left in a few patches
+  mesh(tur, rbox(.3, .12, .02, .005), OLIVE, .1, .14, .37); mesh(tank, rbox(.4, .14, .02, .005), OLIVE, -.3, .4, .375); mesh(tank, rbox(.25, .1, .02, .005), OLIVE, .3, .62, -.355);
+  // holes: dark ragged patches through the plates, a few with torn rust rims
+  for (const [x, y, z, r, ry] of [[-.4, .38, .372, .07, 0], [.1, .32, .372, .05, 0], [-.55, .6, .356, .06, 0], [.25, .4, -.372, .08, Math.PI], [-.2, .63, -.356, .05, Math.PI]] as const) {
+    const h = mesh(tank, new THREE.CircleGeometry(r, 7), DARK, x, y, z); h.rotation.y = ry;
+    for (let i = 0; i < 4; i++) { const a = i * 1.6 + x * 9; const sp = mesh(tank, rbox(.04, .012, .015, .003), RUST_L, x + Math.cos(a) * r, y + Math.sin(a) * r, z + (ry ? -.01 : .01)); sp.rotation.z = a; }
+  }
+  { const h = mesh(tur, new THREE.CircleGeometry(.06, 7), DARK, -.15, .16, .39); h.rotation.y = -.35; }
+  { const h = mesh(tank, new THREE.CircleGeometry(.09, 7), DARK, -.3, .725, .1); h.rotation.x = -Math.PI / 2; }
+  // rust streaks + flakes
+  for (let i = 0; i < 9; i++) mesh(tank, rbox(.025, R(.08, .2), .012, .004), i % 2 ? RUST_L : RUST_D, R(-.6, .55), R(.3, .55), .375 * (i % 3 ? 1 : -1));
+  // barrel: from the mantlet towards the front left, drooping (bent), the sign hangs from the muzzle (TANK_TIP in body space)
+  const mant = new THREE.Vector3(-.12 - .08, 1.0, .2);
+  const mid = new THREE.Vector3(-.62, 1.3, .27);
+  rod(body, RUST_D, .055, mant, mid, 10); rod(body, RUST, .048, mid, TANK_TIP, 10);
+  mesh(body, new THREE.CylinderGeometry(.07, .07, .1, 10), RUST_L, TANK_TIP.x + .03, TANK_TIP.y + .01, TANK_TIP.z).rotation.z = Math.PI / 2 + .25; // muzzle brake
+  mesh(body, rbox(.22, .2, .22, .02), RUST_D, -.22, .95, .16); // mantlet
+  // moss and grass tufts on the deck, the tank has stood here for years
+  for (let i = 0; i < 7; i++) mesh(tank, sph(8, 6), MOSS, R(-.5, .45), .73, R(-.28, .28), R(.06, .12), .03, R(.05, .1));
+  for (let i = 0; i < 5; i++) { const g = mesh(tank, new THREE.ConeGeometry(.03, R(.12, .22), 4), MOSS, R(-.7, .7), .1, .5 * (i % 2 ? 1 : -1) + R(-.05, .05)); g.rotation.z = R(-.3, .3); }
 }

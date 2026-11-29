@@ -113,8 +113,11 @@ if (sim.sacks.length) { sim.sacks[0].hp = 12; step(2); settle(); ok(sameSk(guest
   step(NC.simHz * (ft - 2)); it = { ...it, fire: null }; settle();
   ok(S.rs.fert.cab === f0 + 1 && same(guestSnap!.fe, hostSnap!.fe) && evSeen.has('fert'), `Dünger beim Gast: ${guestSnap!.fe}`);
   walkTo(0, 1, .1, 12); sim.closeResearch(GID); // (a panel that opened on the way past the bench / composter)
-  it = { ...it, fire: 'rake', mx: 0, mz: 0 }; step(NC.simHz * (S.chestUpCost() + 1)); it = { ...it, fire: null }; settle();
-  ok(S.chestLv === 1 && same(guestSnap!.cv, hostSnap!.cv) && guestSnap!.cv?.[2] === 1, `Truhen-Ausbau beim Gast: ${guestSnap!.cv}`);
+  // 29.11.2026 no work at the chest any more; a Myzellenbatterie inside (cheat for now) repairs it, the guest sees cb + the HP
+  it = { ...it, fire: 'rake', mx: 0, mz: 0 }; step(NC.simHz * 3); it = { ...it, fire: null }; settle();
+  ok(S.chestLv === 0 && gp().bw !== 2, `keine Arbeit an der Truhe (bw ${gp().bw})`);
+  S.chestHp = S.chestMax - 20; S.cheat(GID, 'chest.bat', 1); step(NC.simHz * 2); settle();
+  ok(guestSnap!.cb === 1 && (guestSnap!.cv?.[0] ?? 0) > S.chestMax - 20, `Batterie + Reparatur beim Gast: cb ${guestSnap!.cb}, ${guestSnap!.cv}`);
 }
 ok(g.stats.hashBad === 0, `Hash-Prüfung: ${g.stats.hashOk} gleich, ${g.stats.hashBad} abweichend; Ereignisse beim Gast: ${[...evSeen].filter(k => k.startsWith('rs') || k.startsWith('wall') || k.startsWith('sack')).join(' ')}`);
 console.log(`Bytes an den Gast: ${((h.bytesU + h.bytesR) / now / 1024).toFixed(2)} KB/s über ${now.toFixed(0)} s`);

@@ -110,6 +110,8 @@ export interface Snap {
   rt?: number[];
   /** chest [hp, maxHp] (animals attack it, 0 = lost) */
   cv?: number[];
+  /** 29.11.2026 1 = a Myzellenbatterie lies in the chest (it repairs itself slowly), absent = none */
+  cb?: number;
   /** Myzel-XP orbs: [id, x, y, z] */
   xo?: number[][];
   /** Feld-Upgrade level per FRUITS index; Myzellen still to be placed */
@@ -121,6 +123,6 @@ export interface Snap {
    *  cv[2] = chest level (Ausbau), cv[3] = progress 0..1 of the next one */
   sm?: number[]; fe?: number[];
   // ---- 29.11.2026 Myzel as a resource, Myzellenbatterie ----
-  /** team Myzel stock, drain Myzel/s of all fields with Myzellen, 1 = empty (auto harvest rests), 1 = a battery lies in the chest; rs[8] = battery in work is paid */
-  my?: number; md?: number; mz?: number; cb?: number;
+  /** team Myzel stock, drain Myzel/s of all fields with Myzellen, 1 = empty (auto harvest rests); rs[8] = battery in work is paid */
+  my?: number; md?: number; mz?: number;
 }

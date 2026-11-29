@@ -174,6 +174,7 @@ interface Enemy {
   stun: number; stunMax: number; bleed: number; bleedT: number; flash: number; atkT: number; think: number; target: Target; carry: Fruit[]; fleeing: boolean; face: number; /** s left until it is gone after the wave countdown ran out (0 = not leaving) */ leave: number;
   walk: number; hop: number; state: 'approach' | 'windup' | 'charge' | 'rest' | 'climb'; st: number; cdx: number; cdz: number; hitThisCharge: boolean;
   tongueT: number; tongueCd: number; tongueLen: number; lunge: number; dead: boolean; hurtOnce: boolean; kbx: number; kbz: number; kbLeft: number; laughT: number; elite: boolean; dmgMul: number; boss?: BossState; wv: number; /** 29.11.2026 Stelzstumpf: surge phase (whole numbers = surges) */ sg?: number;
+  /** 29.11.2026 s left climbing up out of the ground (stands still), path from (x, z) start to end */ rise?: number; rs?: [number, number, number, number];
   burn: number; burnT: number; burnTick: number; burnDmg: number; burnLeft: number; burnSum: number; burnNum: number; // flamethrower fire: stacks, s to next tick, tick interval, damage multiplier
   shock: number; shockT: number; shockDmg: number; shockR: number; shockTk: number; // combo "unter Strom": s left, s to next tick, damage per tick, neighbour radius, tick interval
   pois: number; poisT: number; poisDmg: number; // cabbage poison: ticks left, s to next tick, damage per tick
@@ -222,8 +223,11 @@ interface LWave { ox: number; oz: number; dx: number; dz: number; d: number; len
 export interface ComboStats { cid: ComboId; dmg: number; dmgPct: number; range: number; cd: number; cost: number; shots: number; gap: number; need: number; throwDist: number;
   count: number; pierce: number; pf: number; width: number; radius: number; blast: number; burn: number; tick: number; shock: number; shockR: number; shockTick: number;
   links: number; linkRange: number; minis: number; berryDmg: number; spikeDmg: number; splash: number }
-interface PendingSpawn { at: number; type: EnemyType; angle: number; /** pack (25.11.2026): id, lateral / backward offset m, hop phase, snake phase */ pk?: number; fx?: number; fb?: number; hop?: number; sp?: number }
-interface PlannedWave { dirs: number[]; groups: EnemyType[][]; /** packs per direction (25.11.2026) */ packs: { type: EnemyType; n: number }[][] }
+interface PendingSpawn { at: number; type: EnemyType; angle: number; /** 29.11.2026 comes up out of a Schlucht / a fresh rift */ src?: Emerge; /** pack (25.11.2026): id, lateral / backward offset m, hop phase, snake phase */ pk?: number; fx?: number; fb?: number; hop?: number; sp?: number }
+/** 29.11.2026 (Basti) where a group comes up: a stretch of a Schlucht (chasm index, spine index) or a rift that opens in the ground */
+interface Emerge { x: number; z: number; ch?: number; i?: number; rift?: Rift }
+interface Rift { id: number; x: number; z: number; a: number; size: number; t: number; until: number }
+interface PlannedWave { /** 29.11.2026 per direction: where the group comes up (null = walks in from the edge as before) */ srcs?: (Emerge | null)[]; dirs: number[]; groups: EnemyType[][]; /** packs per direction (25.11.2026) */ packs: { type: EnemyType; n: number }[][] }
 
 export interface SkillStats { dmg: number; dmgPct: number; range: number; cd: number; cost: number; need: number; shots: number; gap: number; pierce: number; pf: number; pellets: number; cranPierce: number; gas: number; poisonMul: number; chains: number; chainReturn: number; chainDmg: number; ballR: number; tickR: number; splash: number; minis: number; throwDist: number; width: number; size: number; /** Spiegelei: s of eating per egg */ eat: number; /** Körner-MP: s of fire until it overheats */ dur: number; /** Eierschleuder: burst radius m */ blast: number;
   cone: number; sweep: number; circle: boolean; spin: number; tick: number; sweepMax: boolean } // flamethrower: cone/sweep deg, spin deg/s, fire tick s
@@ -2547,6 +2551,53 @@ export class Sim {
   // closes with one big group.
   wave = 0; wavePause = true; won = false; private waveSpawned = 0; private bossCount = 0;
   private waveGroups: { at: number; size: number; planned?: PlannedWave }[] = [];
+  /** 29.11.2026 rifts open in the ground (a group climbs out, then it closes) */
+  rifts: Rift[] = [];
+  private emergeCfg() { const E = this.cfg.chasms?.emerge; return E?.on && !this.sb ? E : null; }
+  /** where a group from direction a comes up: mostly from the nearest Schlucht, sometimes (riftShare) a new rift in the ground */
+  private emergeSrc(a: number): Emerge | null {
+    const E = this.emergeCfg(); if (!E) return null;
+    const S = chasmLayout(this.cfg);
+    if (!S.list.length || Math.random() < E.riftShare) {
+      for (let k = 0; k < 12; k++) {
+        const b = a + rand(-.25, .25), r = rand(E.riftRadius[0], E.riftRadius[1]), x = Math.cos(b) * r, z = Math.sin(b) * r;
+        if (inChasm(S, x, z, E.riftSize) || this.rifts.some(o => Math.hypot(o.x - x, o.z - z) < E.riftSize * 2)) continue;
+        if (this.shrooms.some(o => Math.hypot(o.x - x, o.z - z) < 1)) continue;
+        return { x, z };
+      }
+      if (!S.list.length) return null;
+    }
+    // the Schlucht nearest in angle; a stretch of it within chasmRadius
+    let best = 0, bd = 1e9;
+    S.list.forEach((P, i) => { const m = Math.floor(P.spine.length / 4) * 2, d = Math.abs(Math.atan2(Math.sin(Math.atan2(P.spine[m + 1], P.spine[m]) - a), Math.cos(Math.atan2(P.spine[m + 1], P.spine[m]) - a))); if (d < bd) { bd = d; best = i; } });
+    const sp = S.list[best].spine, ok: number[] = [];
+    for (let i = 1; i < sp.length / 2; i++) { const r = Math.hypot(sp[i * 2], sp[i * 2 + 1]); if (r >= E.chasmRadius[0] && r <= E.chasmRadius[1]) ok.push(i); }
+    const i = ok.length ? ok[Math.floor(Math.random() * ok.length)] : Math.min(3, sp.length / 2 - 1);
+    return { x: sp[i * 2], z: sp[i * 2 + 1], ch: best, i };
+  }
+  /** a spawned enemy starts below its source and climbs up (rift: inside it; Schlucht: in the crack, ends beside it on the edge) */
+  private emergeStart(e: Enemy, src: Emerge) {
+    const E = this.emergeCfg(); if (!E) return;
+    let sx = src.x, sz = src.z, ex: number, ez: number;
+    if (src.rift) {
+      const R = src.rift, u = rand(-.5, .5) * R.size * .7, v = rand(-.15, .15);
+      sx = R.x + Math.cos(R.a) * u - Math.sin(R.a) * v; sz = R.z + Math.sin(R.a) * u + Math.cos(R.a) * v; ex = sx; ez = sz;
+    } else {
+      const S = chasmLayout(this.cfg), sp = S.list[src.ch!].spine, n = sp.length / 2, d = rand(-E.chasmSpread, E.chasmSpread);
+      const j = clamp(src.i! + d, 1, n - 1.001), j0 = Math.floor(j), f = j - j0;
+      sx = sp[j0 * 2] + (sp[j0 * 2 + 2] - sp[j0 * 2]) * f; sz = sp[j0 * 2 + 1] + (sp[j0 * 2 + 3] - sp[j0 * 2 + 1]) * f;
+      const q = { x: sx + rand(-.2, .2), z: sz + rand(-.2, .2) };
+      // climbs out to the nearest edge, ends just outside it
+      chasmPush(S, q, e.r + .05); ex = q.x; ez = q.z;
+    }
+    e.x = sx; e.z = sz; e.rise = E.rise * rand(.85, 1.15); e.rs = [sx, sz, ex, ez];
+    e.face = Math.atan2(-ex, -ez);
+  }
+  private tickRifts() {
+    const E = this.cfg.chasms?.emerge; if (!E) { this.rifts.length = 0; return; }
+    for (let i = this.rifts.length - 1; i >= 0; i--) { const R = this.rifts[i]; if (this.time > R.until + E.riftClose) this.rifts.splice(i, 1); }
+  }
+  private riftOpenF(R: Rift) { const E = this.cfg.chasms!.emerge!; return this.time < R.until ? clamp((this.time - R.t) / E.riftOpen, 0, 1) : clamp(1 - (this.time - R.until) / E.riftClose, 0, 1); }
   private pickType(): EnemyType {
     const W = this.cfg.waves, w = this.wave, table: [EnemyType, number][] = [];
     const early = !!(this.fieldOf('cran') || this.fieldOf('asp')) && w >= 2;
@@ -2579,12 +2630,12 @@ export class Sim {
   /** 25.11.2026 Basti: a pack of n animals of one kind from angle a, in its formation (enemies.<type>.formation):
    *  snake = raccoons one after another on the same wiggly line, ring = red pandas in a round bunch,
    *  lanes = toads side by side in pairs hopping in turn (one over the other), loose = a little herd. Returns the time of the last spawn. */
-  private queuePack(type: EnemyType, n: number, a: number, at: number) {
+  private queuePack(type: EnemyType, n: number, a: number, at: number, src?: Emerge) {
     const F = this.cfg.enemies[type].formation, W = this.cfg.waves;
-    if (!F || n <= 1) { for (let j = 0; j < n; j++) { this.spawnQueue.push({ at, type, angle: a }); if (j < n - 1) at += rand(W.staggerMin, W.staggerMax); } return at; }
+    if (!F || n <= 1) { for (let j = 0; j < n; j++) { this.spawnQueue.push({ at, type, angle: a, src }); if (j < n - 1) at += rand(W.staggerMin, W.staggerMax); } return at; }
     const pk = this.nid++, sz = F.size ?? 1, sp = rand(0, Math.PI * 2);
     for (let j = 0; j < n; j++) {
-      const s: PendingSpawn = { at, type, angle: a, pk, sp };
+      const s: PendingSpawn = { at, type, angle: a, pk, sp, src };
       if (F.kind === 'snake') { if (j < n - 1) at += F.stagger ?? .45; }
       else if (F.kind === 'ring') { const r = j === 0 && n > 4 ? 0 : sz, k = n > 4 ? j - 1 : j, m = n > 4 ? n - 1 : n, q = k / m * Math.PI * 2 + rand(-.2, .2); s.fx = j === 0 && n > 4 ? 0 : Math.cos(q) * r; s.fb = j === 0 && n > 4 ? 0 : Math.sin(q) * r + r; }
       else if (F.kind === 'lanes') { const lanes = Math.ceil(n / 2), l = Math.floor(j / 2); s.fx = (l - (lanes - 1) / 2) * sz + rand(-.15, .15); s.fb = (j % 2) * sz * .9 + rand(0, .2); s.hop = (j % 2) * .5 + rand(0, .08); }
@@ -2712,6 +2763,8 @@ export class Sim {
       for (const g of this.waveGroups) {
         if (!g.planned && this.time >= g.at - W.warnTime) { // eyes + calls warn of the coming group
           g.planned = this.planGroup(g.size);
+          g.planned.srcs = g.planned.dirs.map(a => this.emergeSrc(a)); // 29.11.2026 out of the Schluchten / a rift
+          g.planned.srcs.forEach((s, i) => { if (s) g.planned!.dirs[i] = Math.atan2(s.z, s.x); });
           this.emit({ k: 'warn', d: g.planned.dirs.map(r2), ty: g.planned.groups.map(x => x.map(t => ENEMIES.indexOf(t))), w: W.warnTime });
           g.planned.dirs.forEach((a, i) => { const t = g.planned!.groups[i][0]; if (t) this.sfx(t + '.wave', Math.cos(a) * R, Math.sin(a) * R); });
         }
@@ -2719,12 +2772,18 @@ export class Sim {
       while (this.waveGroups.length && this.time >= this.waveGroups[0].at && this.waveGroups[0].planned) {
         const g = this.waveGroups.shift()!;
         g.planned!.dirs.forEach((a, i) => {
-          let at = this.time;
-          for (const pk of g.planned!.packs[i]) { at = this.queuePack(pk.type, pk.n, a + rand(-spread, spread), at); at += rand(W.staggerMin, W.staggerMax); }
+          let at = this.time; const src = g.planned!.srcs?.[i] ?? undefined, E = this.cfg.chasms?.emerge;
+          if (src && src.ch === undefined && E) { // a rift tears open first, the group comes once it is open
+            const R: Rift = { id: this.nid++, x: src.x, z: src.z, a: Math.atan2(src.z, src.x) + Math.PI / 2 + rand(-.5, .5), size: E.riftSize * rand(.85, 1.2), t: this.time, until: 1e9 };
+            this.rifts.push(R); src.rift = R; at += E.riftOpen; this.sfx('rift.open', src.x, src.z); this.burst(src.x, .1, src.z, 0x9a5cff, 16, 2.2, .14, .8);
+          }
+          for (const pk of g.planned!.packs[i]) { at = this.queuePack(pk.type, pk.n, src ? a : a + rand(-spread, spread), at, src); at += rand(W.staggerMin, W.staggerMax); }
+          if (src?.rift && E) src.rift.until = at + E.rise * 1.15; // closes after the last one is up
         });
       }
       if (this.time >= this.waveEndAt) { // countdown ran out: every enemy except the boss turns round and vanishes, pause begins
         this.waveGroups.length = 0; this.spawnQueue.length = 0;
+        for (const R of this.rifts) R.until = Math.min(R.until, this.time); // open rifts close
         for (const e of this.enemies) if (!e.boss && !e.dead && !e.leave) { this.dropCarry(e); e.fleeing = false; e.leave = W.leaveTime ?? 3; e.target = null; }
         this.wavePause = true; this.waveT = this.pauseLen = W.pauseStart + W.pausePerWave * (this.wave - 1);
         const MC = this.cfg.merchant; // 24.11.2026 (Basti): every everyLevels levels the merchant comes after the wave; his stay is the pause
@@ -2749,6 +2808,7 @@ export class Sim {
           e.x += -oz * fx + ox * fb; e.z += ox * fx + oz * fb; e.pk = s.pk; e.fx = fx; e.sp = s.sp;
           if (s.hop !== undefined) e.hop = s.hop;
         }
+        if (e && s.src && e.type !== 'squirrel' && !e.boss) this.emergeStart(e, s.src); // 29.11.2026 climbs up out of the ground
       }
     }
   }
@@ -2972,7 +3032,16 @@ export class Sim {
     // enemies
     if (this.sb) { if (!this.sb.freeze) this.sbUpdate(dt); } else this.waves(dt);
     const CH = this.sb ? null : chasmLayout(this.cfg);
-    for (const e of [...this.enemies]) if (!e.dead) { if (this.sb?.freeze) this.frozenEnemy(e, dt); else this.updateEnemy(e, dt); if (CH && !e.dead) chasmPush(CH, e, e.r); }
+    this.tickRifts();
+    for (const e of [...this.enemies]) if (!e.dead) {
+      if (e.rise !== undefined && e.rs) { // 29.11.2026 climbing up out of the ground: stands still on its path from below to the edge
+        e.rise -= dt; const E = this.cfg.chasms?.emerge, f = E ? clamp(1 - e.rise / E.rise, 0, 1) : 1, g = f * f * (3 - 2 * f);
+        e.x = e.rs[0] + (e.rs[2] - e.rs[0]) * g; e.z = e.rs[1] + (e.rs[3] - e.rs[1]) * g; e.walk += dt * 3;
+        if (e.rise <= 0) { e.rise = undefined; e.rs = undefined; }
+        continue;
+      }
+      if (this.sb?.freeze) this.frozenEnemy(e, dt); else this.updateEnemy(e, dt); if (CH && !e.dead) chasmPush(CH, e, e.r);
+    }
     const en = this.enemies;
     for (let i = 0; i < en.length; i++) for (let j = i + 1; j < en.length; j++) {
       const a = en[i], b = en[j]; if (this.inTree(a) || this.inTree(b)) continue;
@@ -3793,6 +3862,9 @@ export class Sim {
         rh: p.swing > 0 || (p.active === 'rake' && p.handT <= 0) ? 1 : 0,
         bw: p.benchWork ? 1 : p.chestWork ? 2 : p.compWork ? 3 : undefined, pk: p.shWork ? 1 : undefined, // 28.11.2026 picking a mushroom (bends down) // 25.11.2026 hammering at the Werkbank, 26.11.2026 2 = at the chest
       })),
+      // 29.11.2026 climbing up: [id, 0..1, ...]; open rifts: [id, x, z, angle, size, open 0..1]
+      er: this.enemies.some(e => e.rise !== undefined) ? this.enemies.flatMap(e => e.rise !== undefined ? [e.id, r2(clamp(1 - e.rise / (this.cfg.chasms?.emerge?.rise || 1), 0, 1))] : []) : undefined,
+      rq: this.rifts.length ? this.rifts.map(R => [R.id, r2(R.x), r2(R.z), r2(R.a), r2(R.size), r2(this.riftOpenF(R))]) : undefined,
       en: this.enemies.map(e => {
         let fl = 0, aux = 0, aux2 = 0;
         if (e.stun > 0) fl |= EF.stun; if (e.bleed > 0) fl |= EF.bleed; if (e.burn > 0) fl |= EF.burn; if (e.flash > 0) fl |= EF.flash;

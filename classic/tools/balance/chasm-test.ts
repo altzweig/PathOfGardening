@@ -29,3 +29,25 @@ for (const type of ENEMIES) {
 }
 ok(stuck === 0, `alle ${n} Gegner kommen bis in den Garten (${stuck} hängen fest)`);
 ok(inside === 0, 'kein Gegner steht je in einer Schlucht (' + inside + ' Schritte)');
+// 29.11.2026 emerging: a few waves, groups come up out of the Schluchten and out of rifts that open and close again
+{
+  const sim2 = new Sim(cfg); const q = sim2.addPlayer(0, 0); q.hp = 1e9; (sim2 as any).chestHp = 1e9;
+  let rifts = 0, riftIds = new Set<number>(), rose = new Set<number>(), seen = new Set<number>(), badEnd = 0, maxOpen = 0;
+  for (const w of [2, 6, 12]) {
+    sim2.jumpToWave(w);
+    for (let t = 0; t < 70; t += .05) {
+      q.hp = 1e9; (sim2 as any).chestHp = 1e9; sim2.update(.05);
+      for (const R of sim2.rifts) riftIds.add(R.id); maxOpen = Math.max(maxOpen, sim2.rifts.length);
+      for (const e of sim2.enemies as any[]) {
+        if (!seen.has(e.id)) { seen.add(e.id); if (e.rise !== undefined) rose.add(e.id); }
+        if (e.rise === undefined && rose.has(e.id) && !e.air && inChasm(S, e.x, e.z, -.1)) badEnd++;
+      }
+    }
+  }
+  rifts = riftIds.size;
+  ok(rose.size > seen.size * .8, `${rose.size} von ${seen.size} Gegnern steigen aus dem Boden empor`);
+  ok(rifts > 0, `${rifts} Risse haben sich geöffnet (höchstens ${maxOpen} gleichzeitig)`);
+  ok(badEnd === 0, 'nach dem Emporsteigen steht keiner in einer Schlucht (' + badEnd + ')');
+  for (let t = 0; t < 120; t += .05) { q.hp = 1e9; (sim2 as any).chestHp = 1e9; sim2.update(.05); }
+  ok(sim2.rifts.length === 0 || sim2.rifts.every(R => R.until < 1e8), 'Risse schließen sich wieder (' + sim2.rifts.length + ' offen nach 2 min)');
+}

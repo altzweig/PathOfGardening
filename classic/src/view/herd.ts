@@ -29,9 +29,9 @@ mat4 skinM() {
 function skinShader(sh: { vertexShader: string; uniforms: Record<string, THREE.IUniform> }, tex: THREE.Texture, eyeY?: number) {
   sh.uniforms.uBones = { value: tex };
   if (eyeY !== undefined) sh.uniforms.uEyeY = { value: eyeY };
-  sh.vertexShader = sh.vertexShader.replace('void main() {', SKIN_HEAD + (eyeY !== undefined ? 'uniform float uEyeY;\n' : '') + 'void main() {\n  vEmis = iEmis; vRim = iRim;')
-    .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = mat3(skinM()) * objectNormal;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (eyeY !== undefined ? '  transformed.y = uEyeY + (transformed.y - uEyeY) * iB.w;\n' : '') + '  transformed = (skinM() * vec4(transformed, 1.)).xyz;');
+  sh.vertexShader = sh.vertexShader.replace('void main() {', SKIN_HEAD + (eyeY !== undefined ? 'uniform float uEyeY;\n' : '') + 'void main() {\n  vEmis = iEmis; vRim = iRim;\n  mat4 skM = skinM();') // 30.11.2026 once per vertex (was twice: normal + position = up to 32 texel fetches)
+    .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = mat3(skM) * objectNormal;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (eyeY !== undefined ? '  transformed.y = uEyeY + (transformed.y - uEyeY) * iB.w;\n' : '') + '  transformed = (skM * vec4(transformed, 1.)).xyz;');
 }
 function bodyMat(tex: THREE.Texture, map: THREE.Texture, toad: boolean, fungus = false) {
   const mat = new THREE.MeshStandardMaterial({ map, roughness: fungus ? .62 : toad ? .5 : .92, metalness: 0, transparent: toad });
@@ -214,3 +214,27 @@ export class Herd {
     tongue.matrix.multiplyMatrices(this.mb, this.mt); tongue.matrixWorldNeedsUpdate = true;
   }
 }
+
+/** 30.11.2026: the green stun stars of all stunned enemies in one draw call (before: 3 meshes with their own material per enemy).
+ *  The enemy keeps its (empty) `stars` group for position and spin; here 3 small spheres are placed around it. */
+export class StunStars {
+  private mesh: THREE.InstancedMesh; private n = 0; private m = new THREE.Matrix4(); private loc: THREE.Matrix4[] = [];
+  constructor(scene: THREE.Object3D, geo: THREE.BufferGeometry, private cap = 3 * 512) {
+    this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0x9cff60 }), cap);
+    this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(this.mesh);
+    for (let i = 0; i < 3; i++) this.loc.push(new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(i * 2.1) * .22, 0, Math.sin(i * 2.1) * .22), new THREE.Quaternion(), new THREE.Vector3(.045, .045, .045)));
+  }
+  begin() { this.n = 0; }
+  /** g = the enemy's root group (matrix already updated), stars = its stars group */
+  push(g: THREE.Object3D, stars: THREE.Object3D) {
+    if (this.n + 3 > this.cap) return;
+    stars.updateMatrix(); this.m.multiplyMatrices(g.matrix, stars.matrix);
+    const a = this.mesh.instanceMatrix.array as Float32Array, t = new THREE.Matrix4();
+    for (const l of this.loc) { t.multiplyMatrices(this.m, l); t.toArray(a, this.n++ * 16); }
+  }
+  end() { const im = this.mesh.instanceMatrix; this.mesh.count = this.n; im.clearUpdateRanges(); if (this.n) { im.addUpdateRange(0, this.n * 16); im.needsUpdate = true; } }
+  /** compile while the menu is open */
+  warm() { this.begin(); const g = new THREE.Object3D(); g.scale.setScalar(1e-4); g.position.y = -.5; g.updateMatrix(); this.push(g, new THREE.Object3D()); this.end(); }
+  clear() { this.begin(); this.end(); }
+}
+

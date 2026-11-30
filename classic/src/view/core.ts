@@ -11,6 +11,13 @@ import { outlineU } from './outline';
 // NaN pixel is smeared over the whole screen by the bloom (black screen, seen on the phone with the Thinktank in view). Guarded here once for every material.
 THREE.ShaderChunk.normal_fragment_begin = THREE.ShaderChunk.normal_fragment_begin.replace('vec3 normal = normalize( cross( fdx, fdy ) );',
   'vec3 fcr = cross( fdx, fdy ); vec3 normal = dot( fcr, fcr ) > 0.0 ? normalize( fcr ) : vec3( 0.0, 0.0, 1.0 );');
+// 30.11.2026 the same for smooth shading: a vertex whose normal is (0,0,0) (computeVertexNormals where faces cancel out, found on
+// 4 meshes in the scene) gives normalize(0) = NaN on a real GPU (SwiftShader returns 0, so the tests never saw it), and then EVERY
+// pixel of every triangle at that vertex is NaN. Guarded in the vertex shader (once per vertex) and in the fragment shader.
+THREE.ShaderChunk.normal_vertex = THREE.ShaderChunk.normal_vertex.replace('vNormal = normalize( transformedNormal );',
+  'vNormal = dot( transformedNormal, transformedNormal ) > 0.0 ? normalize( transformedNormal ) : vec3( 0.0, 0.0, 1.0 );');
+THREE.ShaderChunk.normal_fragment_begin = THREE.ShaderChunk.normal_fragment_begin.replace('vec3 normal = normalize( vNormal );',
+  'vec3 normal = dot( vNormal, vNormal ) > 0.0 ? normalize( vNormal ) : vec3( 0.0, 0.0, 1.0 );');
 export { outlineU };
 
 export const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -75,6 +82,12 @@ export const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 export const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 1.15, 0.6, 0.72);
 composer.addPass(bloom);
+// 30.11.2026 (Basti: black box flickering over half the PC screen): ONE NaN or Inf pixel in the scene (a shader edge case on a real
+// GPU) is spread by the bloom's separable blur through its mip chain (the 1/32 level with an 11 tap kernel) into a big rectangle,
+// and the tone mapping turns it black. The bloom now only takes finite, non-negative colours, whatever produced the pixel.
+export const FINITE_GLSL = 'any(isnan(%)) || any(isinf(%)) ? vec4(0.) : clamp(%, vec4(0.), vec4(1e4))';
+bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );',
+  'vec4 texel = texture2D( tDiffuse, vUv ); texel = ' + FINITE_GLSL.replace(/%/g, 'texel') + ';');
 // lightning overlay: drawn after bloom (keeps scene depth) so bolts stay crisp
 export const fxTop = new THREE.Scene();
 const boltU = { uRes: { value: new THREE.Vector2(1, 1) } };
@@ -83,7 +96,7 @@ export const gradePass = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, uHurt: { value: 0 }, uLow: { value: 0 }, uDay: envU.uDay },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uHurt; uniform float uLow; uniform float uDay; varying vec2 vUv;
-    void main(){ vec4 c=texture2D(tDiffuse,vUv); vec2 d=vUv-.5; d.x*=1.2; float r=length(d);
+    void main(){ vec4 c=texture2D(tDiffuse,vUv); c=${FINITE_GLSL.replace(/%/g, 'c')}; vec2 d=vUv-.5; d.x*=1.2; float r=length(d);
       float l=dot(c.rgb,vec3(.299,.587,.114));
       vec3 night=mix(c.rgb*vec3(.8,.95,1.15), c.rgb*vec3(1.06,1.,.9), smoothstep(.05,.6,l));
       night=mix(vec3(l)*vec3(.82,.95,1.2), night, .78);                 // night: cooler, a little desaturated = gloomier

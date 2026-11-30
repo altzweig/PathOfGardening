@@ -1,6 +1,7 @@
 // Renders Snap objects. Same path for host (snap every frame) and clients (snaps at net rate,
 // smoothed here). Events trigger particles, sounds and hit effects.
-import { mergeClump, syncClump, disposeMerged } from './plantmerge';
+import { hypot } from '../hyp';
+import { mergeClump, syncClump, disposeMerged, Freezer, freezeFrame } from './plantmerge';
 import * as THREE from 'three';
 import { Balancing, BERRIES, COMBOS, BuildingType, ENEMIES, EnemyType, FRUITS, FruitType, isBuilding, MUSHROOMS, SKILLS, SkillId, Weapon, WEAPONS } from '../config';
 import { buildBuilding, chestModel, type BuildingView } from './buildings';
@@ -156,7 +157,7 @@ function badgeTex(t: FruitType, rarity = 0) {
 }
 /** debuff of each shotgun berry (Saftpresse bars) */
 const DEBUFF_ICON: Record<string, string> = { cran: 'bleed', blue: 'freeze', black: 'thorns' };
-interface FieldView { bedMat: THREE.MeshStandardMaterial; g: THREE.Group; plant: THREE.Group; fruits: THREE.Mesh[]; mats: PlantMats; rim: THREE.Mesh; bar: THREE.Group; alive: boolean; type: number; rarity: number; prog: number; pulse: THREE.Sprite[]; edge: number; ep: number; pos: number; tilled: boolean; wilt?: boolean; x: number; z: number; shake: number; glow: number; hit: number; comb: number; combs: number[]; bmats: THREE.MeshStandardMaterial[]; bglow: number[]; ftype: FruitType; lava?: THREE.Mesh; lavaT: number; lv: number; rate: number;
+interface FieldView { shadow?: Freezer; bedMat: THREE.MeshStandardMaterial; g: THREE.Group; plant: THREE.Group; fruits: THREE.Mesh[]; mats: PlantMats; rim: THREE.Mesh; bar: THREE.Group; alive: boolean; type: number; rarity: number; prog: number; pulse: THREE.Sprite[]; edge: number; ep: number; pos: number; tilled: boolean; wilt?: boolean; x: number; z: number; shake: number; glow: number; hit: number; comb: number; combs: number[]; bmats: THREE.MeshStandardMaterial[]; bglow: number[]; ftype: FruitType; lava?: THREE.Mesh; lavaT: number; lv: number; rate: number;
   /** buildings: model + animation, flags (1 broken, 2 working), input stock "idx:n,...", s to the next work sound */
   bld?: BuildingView; flags?: number; stock?: string; sndT?: number;
   /** 26.11.2026 Myzellen in the field */ myc?: number;
@@ -305,7 +306,7 @@ export class GameView {
     this.heat = new GroundHeat(scene); this.fire = new FireSprites(scene);
     scene.add(this.dyn); scene.add(flameLight); // shared flamethrower light, always there (see flame.ts)
     // Händler (24.11.2026): squeaks and rumble follow the cart, quieter far from the own player
-    const near = (x: number, z: number) => { const me = this.players.get(this.me); const d = me ? Math.hypot(x - me.x, z - me.z) : 8; return Math.max(0, Math.min(1, 1 - (d - 4) / 20)) ** 2; };
+    const near = (x: number, z: number) => { const me = this.players.get(this.me); const d = me ? hypot(x - me.x, z - me.z) : 8; return Math.max(0, Math.min(1, 1 - (d - 4) / 20)) ** 2; };
     this.merchant.onSqueak = (x, z, v) => { const a = near(x, z) * v; if (a > .02) play('cartSqueak', a); };
     this.merchant.onRoll = (x, z, v) => { const a = near(x, z) * v; if (a > .02) play('cartRoll', a); };
     this.aggro = new THREE.Mesh(GEO.ring, addMat(0xe3b964, .006)); this.aggro.rotation.x = -Math.PI / 2; this.aggro.position.y = .03; scene.add(this.aggro);
@@ -390,7 +391,7 @@ export class GameView {
    *  Manufaktur, an empty bed = seeds), nearest first within maxD m */
   bldTargets(px: number, pz: number, maxD: number) {
     const out: { k: 'tree' | 'comp' | 'press' | 'myco' | 'seed'; slot: number; x: number; z: number; y: number; d: number }[] = [];
-    const add = (k: typeof out[number]['k'], slot: number, x: number, z: number, y: number) => { const d = Math.hypot(px - x, pz - z); if (d <= maxD) out.push({ k, slot, x, z, y, d }); };
+    const add = (k: typeof out[number]['k'], slot: number, x: number, z: number, y: number) => { const d = hypot(px - x, pz - z); if (d <= maxD) out.push({ k, slot, x, z, y, d }); };
     if (this.bench && this.cfg.research?.tank) add('tree', this.bench.slot, this.bench.x, this.bench.z, 2.1);
     for (const [slot, v] of this.fields) { if (!v.alive || !v.bld || ((v.flags ?? 0) & 1)) continue;
       const k = v.ftype === 'compost' ? 'comp' : v.ftype === 'press' ? 'press' : v.ftype === 'myco' ? 'myco' : v.ftype === 'soil' ? 'seed' : null;
@@ -661,7 +662,7 @@ export class GameView {
         this.players.set(ps.id, v);
       }
       if (!v.label && ps.id !== this.me && look.name) { v.label = this.nameLabel(look.name, ps.c); this.dyn.add(v.label); }
-      if (!this.smooth || Math.hypot(ps.x - v.x, ps.z - v.z) > 3) { v.x = ps.x; v.z = ps.z; }
+      if (!this.smooth || hypot(ps.x - v.x, ps.z - v.z) > 3) { v.x = ps.x; v.z = ps.z; }
       v.s = ps;
     }
     for (const [pid, v] of this.players) if (!seenP.has(pid)) { benchWork('p' + pid, false); if (v.dustI !== undefined) this.benchDust.set(v.dustI, 0, 0, 0, false); this.dyn.remove(v.g, v.ring); if (v.label) this.dyn.remove(v.label); disposeFarmer(v.rig); if (v.flame) { this.dyn.remove(v.flame.fx.g, v.flame.gun); loopSfx('flame' + pid, 'weapons.chiliLoop', false); } barGroup.remove(v.bar); if (v.cbar) barGroup.remove(v.cbar); if (v.hbar) barGroup.remove(v.hbar); this.players.delete(pid); }
@@ -844,7 +845,7 @@ export class GameView {
       const taken = new Set(sk.map(k => `${Math.round(k[1] * 100)}|${Math.round(k[2] * 100)}`));
       const e = sackSpot(this.cfg, this.slots, i => built.has(i), taken, me.x, me.z, Math.sin(me.f), Math.cos(me.f));
       // the midpoint in the snapshot is rounded to cm, the key of a fresh edge too: an edge that already has sacks is never offered
-      if (e && !sk.some(k => Math.hypot(k[1] - e.mx, k[2] - e.mz) < .05)) at = { x: e.mx, z: e.mz, ang: e.ang, ok: !pr || (pr.am?.[si] ?? 0) >= (pr.co?.[si] ?? 0) };
+      if (e && !sk.some(k => hypot(k[1] - e.mx, k[2] - e.mz) < .05)) at = { x: e.mx, z: e.mz, ang: e.ang, ok: !pr || (pr.am?.[si] ?? 0) >= (pr.co?.[si] ?? 0) };
     }
     this.sackPool.ghost(at, len);
   }
@@ -863,7 +864,7 @@ export class GameView {
       const bld = buildBuilding(type, H); bld.g.rotation.y = 0; g.add(bld.g);
       const plant = new THREE.Group(); g.add(plant);
       const rim = new THREE.Mesh(GEO.ring, new THREE.MeshBasicMaterial({ color: RARITY_COL[0] })); rim.visible = false;
-      const v: FieldView = { bedMat: M(0x000000), g, plant, fruits: [], mats: { leaf: M(0x4a3a24), head: M(0x4a3a24) }, rim, bar: makeBar(1.1, .09, 0x6fcf4a), alive: true, type: FRUITS.indexOf(type), rarity: 0, prog: 0, pulse: [], edge: 0, ep: 0, pos: -1, tilled: false, x: p.x, z: p.z, shake: 0, glow: 0, hit: 0, comb: 0, combs: [0, 0, 0, 0, 0, 0], bmats: [], bglow: [0, 0, 0, 0, 0, 0], ftype: type, lavaT: 9, lv: 0, rate: 0, bld, flags: 0, stock: '', sndT: rand(0, 1) };
+      const v: FieldView = { shadow: new Freezer(g), bedMat: M(0x000000), g, plant, fruits: [], mats: { leaf: M(0x4a3a24), head: M(0x4a3a24) }, rim, bar: makeBar(1.1, .09, 0x6fcf4a), alive: true, type: FRUITS.indexOf(type), rarity: 0, prog: 0, pulse: [], edge: 0, ep: 0, pos: -1, tilled: false, x: p.x, z: p.z, shake: 0, glow: 0, hit: 0, comb: 0, combs: [0, 0, 0, 0, 0, 0], bmats: [], bglow: [0, 0, 0, 0, 0, 0], ftype: type, lavaT: 9, lv: 0, rate: 0, bld, flags: 0, stock: '', sndT: rand(0, 1) };
       v.bar.position.set(p.x, 2.2, p.z);
       this.fields.set(slot, v);
       burst(V(p.x, .4, p.z), 0xe8c88a, 30, 2.5, .2, .8);
@@ -915,7 +916,8 @@ export class GameView {
     if (type !== 'nut') { const swap = new Map<THREE.Object3D, THREE.Mesh>();
       for (const c of plant.children) { const fr = (c.userData.fr || []) as THREE.Mesh[], { anchors, merged } = mergeClump(c, fr); fr.forEach((m, i) => swap.set(m, anchors[i])); c.userData.fr = anchors; c.userData.mc = merged; }
       for (let i = 0; i < fruits.length; i++) fruits[i] = swap.get(fruits[i]) ?? fruits[i]; }
-    const v: FieldView = { order: plantOrder(slot), leafC: mats.leaf.color.clone(), headC: mats.head.color.clone(), bedMat, g, plant, fruits, mats, rim, bar: makeBar(1.1, .09, 0x6fcf4a), alive: true, type: FRUITS.indexOf(type), rarity: 0, prog: 0, pulse, edge: 0, ep: 0, pos: -1, tilled: false, x: p.x, z: p.z, shake: 0, glow: 0, hit: 0, comb: 0, combs: [0, 0, 0, 0, 0, 0], bmats, bglow: [0, 0, 0, 0, 0, 0], ftype: type, lava, lavaT: 9, lv: 0, rate: 0 };
+    const shadow = type !== 'nut' ? new Freezer(plant) : undefined; // the plant group shakes as a whole when animals hit the field
+    const v: FieldView = { order: plantOrder(slot), leafC: mats.leaf.color.clone(), headC: mats.head.color.clone(), bedMat, g, plant, fruits, mats, rim, bar: makeBar(1.1, .09, 0x6fcf4a), alive: true, type: FRUITS.indexOf(type), rarity: 0, prog: 0, pulse, edge: 0, ep: 0, pos: -1, tilled: false, x: p.x, z: p.z, shake: 0, glow: 0, hit: 0, comb: 0, combs: [0, 0, 0, 0, 0, 0], bmats, bglow: [0, 0, 0, 0, 0, 0], ftype: type, lava, lavaT: 9, lv: 0, rate: 0, shadow };
     v.bar.position.set(p.x, 1.1, p.z);
     this.fields.set(slot, v);
     burst(V(p.x, .4, p.z), 0x8fe36a, 30, 2.5, .2, .8);
@@ -928,6 +930,7 @@ export class GameView {
       const broken = !!((v.flags ?? 0) & 1), working = v.ftype === 'compost' ? this.compBusy(v) : !!((v.flags ?? 0) & 2) && v.tilled; // 23.11.2026: buildings only move while someone works there
       v.bld.anim(dt, now, working, broken, v.x, v.z);
       v.g.rotation.z = Math.sin(now * 50) * v.shake * .05;
+      v.shadow?.update(dt);
       // work sound now and then while the building runs (only near the player, see buildingSound)
       v.sndT = (v.sndT ?? 0) - dt; if (working && v.sndT <= 0) { v.sndT = BUILD_SND_EVERY[v.ftype as BuildingType] ?? 1.5; buildingSound(v.ftype as BuildingType, 'work', v.x, v.z); }
       return;
@@ -969,7 +972,8 @@ export class GameView {
       c.rotation.z = Math.cos(now * 27 + i * 1.3) * .28 * cb;
       c.scale.y = (c.userData.sy ?? 1) * (c.userData.gy ?? 1) * (1 - (one ? .05 : .18) * cb + Math.sin(now * 38 + i) * .08 * cb);
     });
-    if (!one) { this.animCrop(v, dt); for (const c of v.plant.children) if (c.userData.mc) syncClump(c.userData.mc); }
+    if (!one) { this.animCrop(v, dt); for (const c of v.plant.children) if (c.userData.mc && syncClump(c.userData.mc)) v.shadow?.touch(); }
+    v.shadow?.update(dt);
   }
   /** crop cycle look (23.11.2026, Basti: clear states, no soft fading, every change snaps):
    *  ripe / being harvested: full plants, big coloured fruit (wheat golden); fruit shaken off by the rake grows back right away.
@@ -1090,7 +1094,7 @@ export class GameView {
   /** crop events: last harvest -> "all picked" sound (dry rustle for bushes), ripe -> chime + golden burst */
   private cropEvent(slot: number, ripe: boolean) {
     const v = this.fields.get(slot); if (!v || !v.alive || v.bld) return;
-    const me = this.players.get(this.me), near = !me || Math.hypot(me.x - v.x, me.z - v.z) < 11;
+    const me = this.players.get(this.me), near = !me || hypot(me.x - v.x, me.z - v.z) < 11;
     if (ripe) {
       v.ripeT = .8;
       burst(V(v.x, .4, v.z), 0xffd860, 22, 1.6, .12, .8, { g: -.5 });
@@ -1149,7 +1153,8 @@ export class GameView {
   private vanishField(slot: number, v: FieldView) {
     this.dyn.remove(...v.pulse); barGroup.remove(v.bar); this.fields.delete(slot);
     burst(V(v.x, .3, v.z), 0x6a5236, 26, 1.6, .22, .9, { g: 3 });
-    this.vanishing.push({ g: v.g, pl: v.plant, t: 0 });
+    v.shadow?.off(); this.vanishing.push({ g: v.g, pl: v.plant, t: 0 });
+
   }
   private animVanish(dt: number) {
     for (let i = this.vanishing.length - 1; i >= 0; i--) {
@@ -1299,7 +1304,7 @@ export class GameView {
       case 'cropDone': this.cropEvent(e.s, false); break;
       case 'cropRipe': this.cropEvent(e.s, true); break;
       case 'rustleTree': { // squirrel appears in the crown of a nut tree: leaves fall, the crown shakes
-        for (const v of this.fields.values()) if (Math.hypot(v.x - e.x, v.z - e.z) < .5) { v.comb = Math.max(v.comb, .6); v.shake = Math.max(v.shake, .3); }
+        for (const v of this.fields.values()) if (hypot(v.x - e.x, v.z - e.z) < .5) { v.comb = Math.max(v.comb, .6); v.shake = Math.max(v.shake, .3); }
         for (let i = 0; i < 10; i++) { const a = rand(0, 7), r = rand(.3, 1.1); PART.spawn(V(e.x + Math.cos(a) * r, rand(2, 2.8), e.z + Math.sin(a) * r), V(rand(-.4, .4), rand(-.2, .3), rand(-.4, .4)), Math.random() < .5 ? 0x5a8a3a : 0x8aa840, rand(.06, .1), rand(.8, 1.4), { g: 1.5 }); }
         break;
       }
@@ -1337,7 +1342,7 @@ export class GameView {
         break;
       }
       case 'juice': { const v = this.fields.get(e.s), x = v ? v.x : e.x, z = v ? v.z : e.z; if (x !== undefined) this.floatNum(x, z, `+${String(e.v).replace('.', ',')} XP`, '#ffe08a'); break; }
-      case 'sackFly': { const me = this.players.get(this.me); if (!me || Math.hypot(me.x - e.x, me.z - e.z) < 12) play('sackFly'); break; } // flour sack thrown out of the mill
+      case 'sackFly': { const me = this.players.get(this.me); if (!me || hypot(me.x - e.x, me.z - e.z) < 12) play('sackFly'); break; } // flour sack thrown out of the mill
       case 'bdone': { const v = this.fields.get(e.s); if (v) { v.bld?.set?.('done', 0); buildingSound(v.ftype, 'done', v.x, v.z); if (v.ftype !== 'press') burst(V(v.x, 1, v.z), FRUIT_HEX[outType(this.cfg, v.ftype)] ?? 0xffe08a, 10, 1.6, .12, .5); } break; }
       case 'broken': { const v = this.fields.get(e.s); if (v) { buildingSound('any', 'break', v.x, v.z); burst(V(v.x, .8, v.z), 0x7a6048, 40, 3, .25, 1, { g: 5 }); } break; }
       case 'repair': { const v = this.fields.get(e.s); if (v) { buildingSound('any', 'repair', v.x, v.z); burst(V(v.x, .9, v.z), 0xc8a070, 6, 1.5, .08, .4, { g: 6 }); } break; }
@@ -1452,7 +1457,7 @@ export class GameView {
         else if (Math.random() < .7) PART.spawn(v.m.position, V(0, .15, 0), v.kind === 13 ? 0x9ad860 : v.m.children.length > 1 ? 0x9cff60 : 0xff3050, v.kind === 13 ? .2 : .14, .22);
       }
       for (const map of [this.bombs, this.mines, this.pools, this.bbombs]) for (const v of map.values()) { v.x = lerp(v.x, v.tx, k); v.y = lerp(v.y, v.ty, k); v.z = lerp(v.z, v.tz, k); v.m.position.set(v.x, v.y, v.z); }
-      for (const [, f] of this.fields) { f.bar.quaternion.copy(camera.quaternion); this.animField(f, dt); }
+      freezeFrame(); for (const [, f] of this.fields) { f.bar.quaternion.copy(camera.quaternion); this.animField(f, dt); }
     }
     this.merchant.sync(s?.mc, dt, pxScale);
     this.animVanish(dt);
@@ -1497,7 +1502,7 @@ export class GameView {
   private animPlayer(v: PView, dt: number, k: number) {
     const s = v.s, ox = v.x, oz = v.z;
     v.x = lerp(v.x, s.x, k); v.z = lerp(v.z, s.z, k);
-    const spd = dt > 0 ? Math.hypot(v.x - ox, v.z - oz) / dt : 0;
+    const spd = dt > 0 ? hypot(v.x - ox, v.z - oz) / dt : 0;
     v.walk = lerp(v.walk, s.al ? clamp(spd / 2.2, 0, 1) : 0, 1 - Math.exp(-dt * 10));
     // 25.11.2026 Werkbank: hammering player steps up to the bench top (visual only, <= ~.5 m) and faces the spot the hammer hits
     if (s.bw) v.bwAt = s.bw; // 26.11.2026 1 = Werkbank, 2 = chest (heal / seed search): same hammer, other spot
@@ -1511,8 +1516,8 @@ export class GameView {
       px = lerp(v.x, B0.x + 1.08, e); pz = lerp(v.z, B0.z + .1, e); if (bw) workRot = -Math.PI / 2;
     } else if (B0 && v.bwk > 0) {
       const B = B0, lx = v.x - B.x, lz = v.z - B.z, hx = clamp(lx, atChest ? -.5 : -.55, atChest ? .5 : .55), hz = clamp(lz, atChest ? -.32 : -.2, atChest ? .32 : .2); // nearest point of the bench top / chest
-      let dx = lx - hx, dz = lz - hz; const L = Math.hypot(dx, dz);
-      if (L < .05) { const l2 = Math.hypot(lx, lz) || 1; dx = lx / l2; dz = lz / l2; } else { dx /= L; dz /= L; }
+      let dx = lx - hx, dz = lz - hz; const L = hypot(dx, dz);
+      if (L < .05) { const l2 = hypot(lx, lz) || 1; dx = lx / l2; dz = lz / l2; } else { dx /= L; dz /= L; }
       v.hx = B.x + hx; v.hz = B.z + hz;
       const e = v.bwk * v.bwk * (3 - 2 * v.bwk);
       px = lerp(v.x, v.hx + dx * .62, e); pz = lerp(v.z, v.hz + dz * .62, e);
@@ -1537,7 +1542,7 @@ export class GameView {
     const rw = s.ra || R.diameter; // diameter upgrade: rebuild the head with more tines (nothing stretched)
     if (v.head.userData.w !== rw) { const h = rakeHead(rw); h.position.copy(v.head.position); v.rake.remove(v.head); v.rake.add(h); v.head = h; }
     v.rake.position.z = 0;
-    const aimRake = (d: number, y: number) => { v.rake.scale.z = Math.hypot(HY - y, d) / L0; v.rake.rotation.x = Math.atan2(HY - y, d); };
+    const aimRake = (d: number, y: number) => { v.rake.scale.z = hypot(HY - y, d) / L0; v.rake.rotation.x = Math.atan2(HY - y, d); };
     // 23.11.2026 (Basti): the tool depends on the field in front (wheat: sickle, berries: hand rake, else the rake);
     // every stroke (harvest and attack) is the same: one swing forward through ~60°, randomly left->right or right->left
     const newStroke = swinging && (v.swLast ?? 1) > s.sw;
@@ -1641,7 +1646,7 @@ export class GameView {
       } else { v.hph = 0; v.lean = 0; }
     }
     if (v.dustI !== undefined) {
-      const k = Math.hypot((v.hx ?? 0) - v.g.position.x, (v.hz ?? 0) - v.g.position.z) || 1;
+      const k = hypot((v.hx ?? 0) - v.g.position.x, (v.hz ?? 0) - v.g.position.z) || 1;
       this.benchDust.set(v.dustI, (v.hx ?? 0) + ((v.hx ?? 0) - v.g.position.x) / k * .05, BENCH_TOP, (v.hz ?? 0) + ((v.hz ?? 0) - v.g.position.z) / k * .05, bw && (v.bwk ?? 0) > .5, .75);
     }
   }
@@ -1800,7 +1805,7 @@ export class GameView {
       v.heatT += .045;
       const b = a + rand(-half0, half0) * .9, d = rand(.35, 1) * r * F.fx.power;
       const hx = v.x + dx * .4 + Math.sin(b) * d, hz = v.z + dz * .4 + Math.cos(b) * d;
-      if (Math.hypot(hx, hz) < (this.cfg.arena.radius + 1)) this.heat.add(hx, hz, rand(.3, .5) + d * .08);
+      if (hypot(hx, hz) < (this.cfg.arena.radius + 1)) this.heat.add(hx, hz, rand(.3, .5) + d * .08);
     }
     this.fire.emit(dt, v.x + dx * .45, v.z + dz * .45, a, half0, r, F.fx.power);
     // a few embers drift out of the flame and rise
@@ -1930,7 +1935,7 @@ export class GameView {
       u.tip = a === 2 ? p : lerp(u.tip ?? 0, tipT, 1 - Math.exp(-dt * 8));
       const ox = u.lx ?? v.x, oz = u.lz ?? v.z; u.lx = v.x; u.lz = v.z;
       const h = v.P.a.h || 2.4, rr = Math.max(.35, h * .2);
-      if (a === 6) u.roll = (u.roll ?? 0) + Math.hypot(v.x - ox, v.z - oz) / (rr * sc);
+      if (a === 6) u.roll = (u.roll ?? 0) + hypot(v.x - ox, v.z - oz) / (rr * sc);
       else u.roll = lerp(u.roll ?? 0, Math.round((u.roll ?? 0) / Math.PI) * Math.PI, 1 - Math.exp(-dt * 6));
       const t = u.tip;
       if (t > .001) { v.P.body.rotation.set(u.roll * t, 0, t * Math.PI / 2); v.P.body.position.x += t * h * .5; v.P.body.position.y += t * rr; }
@@ -1953,7 +1958,7 @@ export class GameView {
     this.chestUpT = Math.max(0, this.chestUpT - dt);
     // composter
     const cf = s && cfg.compost && cfg.compost.mode !== 'soil' && !this.placing && s.ph === 'play' ? this.compField() : null, ti = s?.rs?.[6] ?? -1, tree = T[ti];
-    const nearC = !!cf && !!me && Math.hypot(me.x - cf.x, me.z - cf.z) < 4.5;
+    const nearC = !!cf && !!me && hypot(me.x - cf.x, me.z - cf.z) < 4.5;
     const pc = cf && tree && nearC ? this.worldScreen(cf.x, 2.05, cf.z) : null;
     if (pc && s && tree) {
       if (!this.compEl) { this.compEl = document.createElement('div'); this.compEl.className = 'wchip comp'; this.dmgLayer.appendChild(this.compEl); }
@@ -1977,7 +1982,7 @@ export class GameView {
     for (const [k, el] of this.shBars) if (!shSeen.has(k)) { el.remove(); this.shBars.delete(k); }
     // chest Ausbau
     const cv = s?.cv, up = cv ? cv[3] ?? -1 : -1, full = !!cv && cv[0] >= cv[1];
-    const nearK = !!me && Math.hypot(me.x, me.z) < 2.6, busy = !!s?.pl.some(p => p.bw === 2 && p.al);
+    const nearK = !!me && hypot(me.x, me.z) < 2.6, busy = !!s?.pl.some(p => p.bw === 2 && p.al);
     const pk = cv && up >= 0 && s!.ph === 'play' && !this.placing && (this.chestUpT > 0 || (full && (nearK || busy))) ? this.worldScreen(0, 1.75, 0) : null;
     if (pk && cv) {
       if (!this.chestEl) { this.chestEl = document.createElement('div'); this.chestEl.className = 'wchip chestUp'; this.dmgLayer.appendChild(this.chestEl); }
@@ -2098,7 +2103,7 @@ export class GameView {
     this.placeT = clamp(this.placeT + (this.placing ? dt : -dt) * 3, 0, 1);
     const k = this.placeT * this.placeT * (3 - 2 * this.placeT);
     const forestIn = (s: Slot, i: number) => this.free && this.tool !== 'build' ? this.fields.has(i) : !!this.placing && slotFits(this.cfg, s, this.placing);
-    const ext = this.slots.filter((s, i) => !s.forest || forestIn(s, i)).reduce((m, s) => Math.max(m, Math.hypot(s.x, s.z)), 0) + hexR(this.cfg) + .8;
+    const ext = this.slots.filter((s, i) => !s.forest || forestIn(s, i)).reduce((m, s) => Math.max(m, hypot(s.x, s.z)), 0) + hexR(this.cfg) + .8;
     // Cheat build mode: frame the garden in the part of the screen the build bar leaves free (in = px covered top / right / bottom)
     const In = this.inset, Wp = innerWidth, Hp = innerHeight, aw = Math.max(80, Wp - In.r), ah = Math.max(80, Hp - In.t - In.b);
     const hh0 = ext / Math.min(ah / Hp, camera.aspect * aw / Wp); this.placeExt = hh0; this.gardenExt = ext; // half the visible ground height of the whole garden
@@ -2167,7 +2172,7 @@ export class GameView {
     const nx = cx / innerWidth * 2 - 1, ny = -(cy / innerHeight) * 2 + 1;
     const o = camera.position, d = V(nx, ny, .5).unproject(camera).sub(o).normalize(); if (d.y >= 0) return null;
     const t = -o.y / d.y; const px = o.x + d.x * t, pz = o.z + d.z * t;
-    const vx = px - me.x, vz = pz - me.z, l = Math.hypot(vx, vz); if (l < .05) return null; return [vx / l, vz / l];
+    const vx = px - me.x, vz = pz - me.z, l = hypot(vx, vz); if (l < .05) return null; return [vx / l, vz / l];
   }
 }
 export { FRUIT_COL, EYE_COL, clamp };

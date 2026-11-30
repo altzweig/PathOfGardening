@@ -33,5 +33,13 @@ const { chromium } = require('playwright');
   const enemies = await p.evaluate(() => window.__pog.sim.enemies.length);
   console.log(`Gegner ${enemies}, ${dt.toFixed(1)} ms/Frame (CPU, ohne Zeichnen), Samples ${total}`);
   console.table([...self].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, c]) => ({ fn: k, pct: +(100 * c / total).toFixed(1), msPerFrame: +(dt * c / total).toFixed(2) })));
+  // inclusive time of the game's own functions (src/), to see which part of the frame costs what
+  const kids = new Map(profile.nodes.map(n => [n.id, n.children || []])), incl = new Map();
+  const tot = id => { const n = byId.get(id); let c = cnt.get(id) || 0; for (const k of kids.get(id)) c += tot(k); n.__t = c; return c; };
+  tot(profile.nodes[0].id);
+  const walk = (id, stack) => { const n = byId.get(id), cf = n.callFrame; const own = /\/src\//.test(cf.url); const k = `${cf.functionName || '(anon)'} ${cf.url.split('/').pop().split('?')[0]}:${cf.lineNumber + 1}`;
+    if (own && !stack.has(k)) { incl.set(k, (incl.get(k) || 0) + n.__t); stack = new Set(stack); stack.add(k); } for (const c of kids.get(id)) walk(c, stack); };
+  walk(profile.nodes[0].id, new Set());
+  console.table([...incl].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.TOP || 35)).map(([k, c]) => ({ fn: k, pct: +(100 * c / total).toFixed(1), msPerFrame: +(dt * c / total).toFixed(2) })));
   await b.close();
 })();

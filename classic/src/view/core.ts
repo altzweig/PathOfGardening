@@ -65,13 +65,13 @@ export type Quality = 'hoch' | 'mittel' | 'niedrig';
 /** graphics settings (Optionen > Grafik, 25.11.2026): every value can be set on its own, the presets fill them all.
  *  scale = share of the screen's pixel density (capped at 2), shadow = shadow map size (0 = off), aa = MSAA samples,
  *  particles = share of the spark / dust particles, quality = coarse level for effects that only know three steps */
-export const gfx = { quality: (isTouch ? 'mittel' : 'hoch') as Quality, auto: true, scale: 1, shadow: 2048, aa: 0, bloom: true, particles: 1, outline: true };
+export const gfx = { quality: (isTouch ? 'mittel' : 'hoch') as Quality, auto: true, scale: 1, shadow: 2048, aa: 0, bloom: true, particles: 1, outline: true, dyn: true };
 export type GfxPreset = 'niedrig' | 'mittel' | 'hoch' | 'ultra';
-export const GFX_PRESETS: Record<GfxPreset, { scale: number; shadow: number; aa: number; bloom: boolean; particles: number; outline: boolean }> = {
-  niedrig: { scale: .67, shadow: 0, aa: 0, bloom: false, particles: .4, outline: true },
-  mittel: { scale: .75, shadow: 1024, aa: 0, bloom: true, particles: .7, outline: true },
-  hoch: { scale: 1, shadow: 2048, aa: 0, bloom: true, particles: 1, outline: true },
-  ultra: { scale: 1, shadow: 4096, aa: 4, bloom: true, particles: 1, outline: true },
+export const GFX_PRESETS: Record<GfxPreset, { scale: number; shadow: number; aa: number; bloom: boolean; particles: number; outline: boolean; dyn: boolean }> = {
+  niedrig: { scale: .67, shadow: 0, aa: 0, bloom: false, particles: .4, outline: true, dyn: true },
+  mittel: { scale: .75, shadow: 1024, aa: 0, bloom: true, particles: .7, outline: true, dyn: true },
+  hoch: { scale: 1, shadow: 2048, aa: 0, bloom: true, particles: 1, outline: true, dyn: true },
+  ultra: { scale: 1, shadow: 4096, aa: 4, bloom: true, particles: 1, outline: true, dyn: true },
 };
 /** fill every graphics value from a preset (does not apply it yet) */
 export function setPreset(p: GfxPreset | Quality) { Object.assign(gfx, GFX_PRESETS[p]); gfx.auto = false; syncQuality(); }
@@ -117,6 +117,8 @@ export const barScene = new THREE.Scene();
 /** the player figures (view.ts keeps this list): only they may cover a health bar */
 export const barOccluders: THREE.Object3D[] = [];
 const OCC_LAYER = 7, occMat = new THREE.MeshBasicMaterial({ colorWrite: false });
+const OCC_SKIN = 6, occSkinMat = new THREE.MeshBasicMaterial({ colorWrite: false });
+const occScene = new THREE.Scene(); occScene.matrixWorldAutoUpdate = false;
 class BarPass extends Pass {
   private quad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, opacity: { value: 1 } }, vertexShader: CopyShader.vertexShader, fragmentShader: CopyShader.fragmentShader, depthTest: false, depthWrite: false }));
   constructor() { super(); this.needsSwap = false; }
@@ -126,12 +128,17 @@ class BarPass extends Pass {
     if (this.renderToScreen) { (this.quad.material as THREE.ShaderMaterial).uniforms.tDiffuse.value = read.texture; this.quad.render(r); }
     r.clearDepth();
     let n = 0;
-    for (const o of barOccluders) o.traverse(c => { const m = c as THREE.Mesh; if (m.isMesh && !(m.material as THREE.Material)?.transparent) { c.layers.enable(OCC_LAYER); n++; } else c.layers.disable(OCC_LAYER); });
-    if (n) {
-      const bg = scene.background, ov = scene.overrideMaterial, su = r.shadowMap.autoUpdate, mask = camera.layers.mask;
-      scene.background = null; scene.overrideMaterial = occMat; r.shadowMap.autoUpdate = false; camera.layers.set(OCC_LAYER);
-      r.render(scene, camera);
-      scene.background = bg; scene.overrideMaterial = ov; r.shadowMap.autoUpdate = su; camera.layers.mask = mask;
+    // skinned and rigid figures parts on two layers, each drawn with its own override material: one material for both made three.js
+    // look up the program again at every switch (garbage every frame)
+    let ns = 0;
+    for (const o of barOccluders) o.traverse(c => { const m = c as THREE.Mesh, sk = !!(m as THREE.SkinnedMesh).isSkinnedMesh; c.layers.disable(OCC_LAYER); c.layers.disable(OCC_SKIN);
+      if (m.isMesh && !(m.material as THREE.Material)?.transparent) { c.layers.enable(sk ? OCC_SKIN : OCC_LAYER); if (sk) ns++; else n++; } });
+    if (n || ns) { // 30.11.2026 only the player figures are walked through (before: the whole scene a second time, ~1000 objects)
+      const su = r.shadowMap.autoUpdate, mask = camera.layers.mask;
+      r.shadowMap.autoUpdate = false;
+      (occScene as any).children = barOccluders; // they keep their real parent: matrices are already up to date from the main pass
+      try { camera.layers.set(OCC_LAYER); occScene.overrideMaterial = occMat; r.render(occScene, camera);
+        if (ns) { camera.layers.set(OCC_SKIN); occScene.overrideMaterial = occSkinMat; r.render(occScene, camera); } } finally { (occScene as any).children = []; r.shadowMap.autoUpdate = su; camera.layers.mask = mask; }
     }
     r.render(barScene, camera);
     r.autoClear = ac;
@@ -153,8 +160,25 @@ export function resize() {
   onResize.forEach(f => f());
 }
 addEventListener('resize', resize);
+/** 30.11.2026 dynamic resolution (Optionen > Grafik > Auflösung automatisch): share of the chosen render scale, lowered in
+ *  steps while frames take too long and raised again when there is room. If a lower resolution does not make the frames
+ *  faster (the CPU is the limit, not the pixels), it goes back up at once and stays there for a while. */
+let dynK = 1, dynSum = 0, dynN = 0, dynT = 0, dynPrev = 0, dynBlock = 0, dynGood = 0, dynLast = 1;
+export function dynRes(dtMs: number, budgetMs: number) {
+  if (!gfx.dyn) { if (dynK !== 1) { dynK = 1; applyQuality(); } return; }
+  if (dtMs > 100) return; // hidden tab, loading hitch
+  dynSum += dtMs; dynN++; dynT += dtMs; if (dynT < 1000) return;
+  const avg = dynSum / dynN; dynSum = 0; dynN = 0; dynT = 0; dynBlock = Math.max(0, dynBlock - 1);
+  let k = dynK;
+  if (dynPrev && avg > dynPrev * .95 && dynLast < 1) { k = Math.min(1, dynK / dynLast); dynBlock = 20; } // did not help: back up, wait 20 s
+  else if (avg > budgetMs * 1.25 && !dynBlock && dynK > .6) { k = Math.max(.6, dynK - .1); dynGood = 0; }
+  else if (avg < budgetMs * 1.08) { if (++dynGood >= 3 && dynK < 1) { k = Math.min(1, dynK + .1); dynGood = 0; } }
+  else dynGood = 0;
+  dynPrev = k < dynK ? avg : 0; dynLast = k / dynK;
+  if (k !== dynK) { dynK = k; applyQuality(); }
+}
 export function applyQuality() {
-  const pr = Math.max(.5, Math.min(devicePixelRatio || 1, 2) * gfx.scale);
+  const pr = Math.max(.5, Math.min(devicePixelRatio || 1, 2) * gfx.scale * (gfx.dyn ? dynK : 1));
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr);
   bloom.enabled = gfx.bloom;
   outlineU.value = gfx.outline ? 1 : 0;
@@ -211,9 +235,13 @@ export const PART = (() => {
     const i = head; head = (head + 1) % N;
     pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z; vel[i * 3] = v.x; vel[i * 3 + 1] = v.y; vel[i * 3 + 2] = v.z;
     const c = (color as THREE.Color).isColor ? color as THREE.Color : tc.set(color as number); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-    life[i] = max[i] = lf; grav[i] = o.g ?? 0; drag[i] = o.drag ?? 0; s0[i] = sz; s1[i] = o.s1 ?? sz; a0[i] = o.a ?? 1; size[i] = sz; alpha[i] = a0[i];
+    live++; colDirty = true; life[i] = max[i] = lf; grav[i] = o.g ?? 0; drag[i] = o.drag ?? 0; s0[i] = sz; s1[i] = o.s1 ?? sz; a0[i] = o.a ?? 1; size[i] = sz; alpha[i] = a0[i];
   }
+  let live = 0, colDirty = false;
   function update(dt: number) {
+    // 30.11.2026 nothing alive (and the last frame already uploaded the zero alphas): no loop, no upload of 2400 particles
+    if (!live && !colDirty) return;
+    let alive = 0;
     for (let i = 0; i < N; i++) {
       if (life[i] <= 0) { if (alpha[i] !== 0) alpha[i] = 0; continue; }
       life[i] -= dt; const t = 1 - life[i] / max[i];
@@ -221,11 +249,13 @@ export const PART = (() => {
       vel[i * 3] *= k; vel[i * 3 + 1] *= k; vel[i * 3 + 2] *= k;
       pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
       if (pos[i * 3 + 1] < .02) { pos[i * 3 + 1] = .02; vel[i * 3 + 1] *= -.3; }
-      size[i] = lerp(s0[i], s1[i], t); alpha[i] = a0[i] * (t < .1 ? t / .1 : 1 - (t - .1) / .9);
+      size[i] = lerp(s0[i], s1[i], t); alpha[i] = a0[i] * (t < .1 ? t / .1 : 1 - (t - .1) / .9); alive++;
     }
-    for (const k of ['position', 'color', 'size', 'alpha']) (geo.attributes[k] as THREE.BufferAttribute).needsUpdate = true;
+    for (const k of ['position', 'size', 'alpha']) (geo.attributes[k] as THREE.BufferAttribute).needsUpdate = true;
+    if (colDirty) { (geo.attributes.color as THREE.BufferAttribute).needsUpdate = true; colDirty = false; }
+    live = alive; pts.visible = alive > 0 || live > 0;
   }
-  function clear() { life.fill(0); }
+  function clear() { life.fill(0); live = 1; }
   addResize(() => { mat.uniforms.uScale.value = pxScale; });
   return { spawn, update, clear };
 })();

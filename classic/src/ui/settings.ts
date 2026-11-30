@@ -17,7 +17,7 @@ interface Stored {
 }
 function save() {
   const s: Stored = {
-    gfx: { scale: gfx.scale, shadow: gfx.shadow, aa: gfx.aa, bloom: gfx.bloom, particles: gfx.particles, outline: gfx.outline },
+    gfx: { scale: gfx.scale, shadow: gfx.shadow, aa: gfx.aa, bloom: gfx.bloom, particles: gfx.particles, outline: gfx.outline, dyn: gfx.dyn },
     disp: { ...disp }, snd: { ...vol, on: audio.on },
   };
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* no storage */ }
@@ -98,6 +98,7 @@ export class SettingsPages {
       row('Voreinstellung', seg('preset', [['niedrig', 'Niedrig'], ['mittel', 'Mittel'], ['hoch', 'Hoch'], ['ultra', 'Ultra']], P), ' opWide') +
       head('Bild') +
       row('Renderauflösung', seg('scale', [[.5, '50 %'], [.67, '67 %'], [.75, '75 %'], [.85, '85 %'], [1, '100 %']], gfx.scale), ' opWide') +
+      row('Auflösung automatisch', tog('dyn', gfx.dyn)) +
       row('Kantenglättung', seg('aa', [[0, 'Aus'], [2, '2×'], [4, '4×']], gfx.aa)) +
       row('Bildrate', seg('fpsCap', [[30, '30'], [60, '60'], [120, '120'], [0, '∞']], disp.fpsCap)) +
       row('FPS anzeigen', tog('fpsShow', disp.fpsShow)) +
@@ -108,7 +109,7 @@ export class SettingsPages {
       row('Leuchten', tog('bloom', gfx.bloom)) +
       row('Umrisse', tog('outline', gfx.outline));
     this.wireSeg(el, (k, v) => {
-      if (k === 'preset') Object.assign(gfx, GFX_PRESETS[v as GfxPreset]);
+      if (k === 'preset') { const d = gfx.dyn; Object.assign(gfx, GFX_PRESETS[v as GfxPreset]); gfx.dyn = d; }
       else if (k === 'fpsCap') disp.fpsCap = +v;
       else (gfx as any)[k] = +v;
       syncQuality(); applyQuality(); save(); this.gfx(el);

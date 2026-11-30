@@ -22,12 +22,14 @@ const DEV = { pc: { viewport: { width: 960, height: 540 } }, handy: { viewport: 
   await p.evaluate(() => { const gl = window.__core.renderer.getContext(); window.__pc = { calls: 0, tris: 0, noDraw: false };
     for (const m of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const f = gl[m].bind(gl); gl[m] = (...a) => { window.__pc.calls++; window.__pc.tris += (a[1] / 3) * (m.endsWith('Instanced') ? a[a.length - 1] : 1); if (!window.__pc.noDraw) f(...a); }; }
     const G = window.__pog, fr = G.frame.bind(G); window.__fj = { t: 0, n: 0 }; G.frame = (...a) => { const t = performance.now(); fr(...a); window.__fj.t += performance.now() - t; window.__fj.n++; }; });
+  // fixed resolution while measuring (the automatic resolution would change it in between)
+  await p.evaluate(async () => { const C = window.__core; if ('dyn' in C.gfx) { C.gfx.dyn = false; C.applyQuality(); } });
   const measure1 = (noDraw, ms) => p.evaluate(async ([noDraw, ms]) => { window.__pc.noDraw = noDraw;
-    await new Promise(r => setTimeout(r, 500)); window.__pc.calls = 0; window.__pc.tris = 0; window.__fj.t = 0; window.__fj.n = 0;
+    await new Promise(r => setTimeout(r, 2000)); window.__pc.calls = 0; window.__pc.tris = 0; window.__fj.t = 0; window.__fj.n = 0;
     const t0 = performance.now(); let frames = 0; await new Promise(r => { const f = () => { frames++; if (performance.now() - t0 < ms) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); });
     return { js: window.__fj.t / Math.max(1, window.__fj.n), raf: (performance.now() - t0) / frames, calls: window.__pc.calls / frames, tris: window.__pc.tris / frames };
   }, [noDraw, ms]);
-  const measure = async label => { const a = await measure1(true, 4000), g = await measure1(false, 8000);
+  const measure = async label => { const a = await measure1(true, 6000), g = await measure1(false, 8000);
     return { label, frameJs: +a.js.toFixed(2), frameJsDraw: +g.js.toFixed(2), rafMs: +g.raf.toFixed(1), calls: Math.round(g.calls), ktris: Math.round(g.tris / 1000) }; };
   const out = [];
   out.push(await measure((process.env.LATE ? 'spät ' : '') + '0 Gegner'));

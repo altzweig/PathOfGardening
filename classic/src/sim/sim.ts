@@ -1,5 +1,6 @@
 // Host-authoritative game simulation. Pure data, no rendering: the view and the network
 // only ever see Snap objects + events produced here.
+import { hypot } from '../hyp';
 import { surgeF, MUSHROOMS, MUSH_RARITIES, Balancing, BuildingType, BUILDINGS, ComboId, COMBOS, coopF, ENEMIES, EnemyType, FRUITS, FruitType, isBuilding, isGun, isWeaponFruit, SKILLS, SkillId, Weapon, WEAPONS, AMMO_OF, SOURCE_OF, Berry, BERRIES, isBerry, ammoPool, JUICE_FX, type ResearchNode } from '../config';
 import { BSnap, emptyIntent, EF, ESnap, Ev, FiSnap, Intent, MSnap, Offer, Priv, Snap } from './snap';
 import { benchPush, chestPush, clampArena, normMove, sprintStep, walkStep } from './move';
@@ -17,7 +18,7 @@ export const PANELS: PanelKind[] = ['comp', 'press', 'myco', 'seed'];
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()); // standard normal (Box-Muller)
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => hypot(a.x - b.x, a.z - b.z);
 const SQ3 = Math.sqrt(3);
 /** asparagus pierce level "every target" */
 const PIERCE_ALL = 999;
@@ -74,7 +75,7 @@ export function slotPositions(cfg: Balancing): Slot[] {
     out.push({ q, r, x: H * SQ3 * (q + r / 2), z: H * 1.5 * r });
   }
   // innermost slots first (ties broken by angle so it is deterministic)
-  out.sort((a, b) => (Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)) || (Math.atan2(a.z, a.x) - Math.atan2(b.z, b.x)));
+  out.sort((a, b) => (hypot(a.x, a.z) - hypot(b.x, b.z)) || (Math.atan2(a.z, a.x) - Math.atan2(b.z, b.x)));
   const all: Slot[] = cfg.tiles?.rings ? out : out.slice(0, cfg.arena.fieldSlots);
   // forest slots: evenly around the garden in the forest belt (not on the hex grid)
   const F = cfg.forest;
@@ -93,7 +94,7 @@ export const slotFits = (cfg: Balancing, s: Slot | undefined, t: FruitType) => !
 /** index of the slot whose hexagon contains the point, or -1 */
 export function slotAt(cfg: Balancing, slots: Slot[], x: number, z: number) {
   const H = hexR(cfg);
-  for (let i = 0; i < slots.length; i++) if (slots[i].forest && Math.hypot(slots[i].x - x, slots[i].z - z) < H * .9) return i;
+  for (let i = 0; i < slots.length; i++) if (slots[i].forest && hypot(slots[i].x - x, slots[i].z - z) < H * .9) return i;
   const fq = (SQ3 / 3 * x - z / 3) / H, fr = (2 / 3 * z) / H, fs = -fq - fr;
   let q = Math.round(fq), r = Math.round(fr); const s = Math.round(fs);
   const dq = Math.abs(q - fq), dr = Math.abs(r - fr), ds = Math.abs(s - fs);
@@ -351,7 +352,7 @@ export class Sim {
       if (this.fields.some(f => f.type === B.type && f.alive)) continue;
       const want = this.slots.findIndex(s => s.q === B.slot[0] && s.r === B.slot[1]);
       let i = want >= 0 && slotFits(this.cfg, this.slots[want], B.type) && !this.fieldAt(want) ? want : -1;
-      if (i < 0) { const o = this.slots[Math.max(0, want)]; i = this.slots.map((_, k) => k).filter(k => slotFits(this.cfg, this.slots[k], B.type) && !this.fieldAt(k)).sort((a, b) => Math.hypot(this.slots[a].x - o.x, this.slots[a].z - o.z) - Math.hypot(this.slots[b].x - o.x, this.slots[b].z - o.z))[0] ?? -1; }
+      if (i < 0) { const o = this.slots[Math.max(0, want)]; i = this.slots.map((_, k) => k).filter(k => slotFits(this.cfg, this.slots[k], B.type) && !this.fieldAt(k)).sort((a, b) => hypot(this.slots[a].x - o.x, this.slots[a].z - o.z) - hypot(this.slots[b].x - o.x, this.slots[b].z - o.z))[0] ?? -1; }
       if (i >= 0) { const f = this.placeField(i, B.type); if (f) f.starter = true; }
     }
   }
@@ -862,11 +863,11 @@ export class Sim {
       let pl = o.st === 2 ? this.player(o.p) : undefined;
       if (!pl || !pl.alive) {
         pl = undefined; let bd = o.t > O.life ? 1e9 : O.magnet;
-        for (const p of this.players) if (p.alive) { const d = Math.hypot(p.x - o.x, p.z - o.z); if (d < bd) { bd = d; pl = p; } }
+        for (const p of this.players) if (p.alive) { const d = hypot(p.x - o.x, p.z - o.z); if (d < bd) { bd = d; pl = p; } }
         o.st = pl ? 2 : 1; o.p = pl ? pl.id : -1;
       }
       if (!pl) continue;
-      const dx = pl.x - o.x, dz = pl.z - o.z, d = Math.hypot(dx, dz), sp = O.speed * Math.min(1, .35 + o.t * .5);
+      const dx = pl.x - o.x, dz = pl.z - o.z, d = hypot(dx, dz), sp = O.speed * Math.min(1, .35 + o.t * .5);
       if (d < .35) { this.xorbs.splice(i, 1); this.addXP(o.v, pl.id); if (this.cfg.mycel?.perXp && !this.sb) this.mycStock += o.v * this.mycPerXp(); this.emit({ k: 'xo', p: pl.id }); continue; } // 29.11.2026 + Myzel
       const m = Math.min(d, sp * dt); o.x += dx / d * m; o.z += dz / d * m; o.y += (.9 - o.y) * Math.min(1, dt * 6);
     }
@@ -963,7 +964,7 @@ export class Sim {
   }
   /** the chosen start field goes onto the first free slot of the ring around the chest; the shotgun fires that berry */
   startField(p: Player, t: Berry) {
-    const ring = this.slots.map((sl, i) => i).filter(i => !this.slots[i].forest && !this.slots[i].chest && !this.fieldAt(i)).sort((a, b) => Math.hypot(this.slots[a].x, this.slots[a].z) - Math.hypot(this.slots[b].x, this.slots[b].z));
+    const ring = this.slots.map((sl, i) => i).filter(i => !this.slots[i].forest && !this.slots[i].chest && !this.fieldAt(i)).sort((a, b) => hypot(this.slots[a].x, this.slots[a].z) - hypot(this.slots[b].x, this.slots[b].z));
     const i = ring[0]; if (i === undefined) return;
     const f = this.placeField(i, t); if (f) f.starter = true;
     p.berry = t; this.startTypes.add(t);
@@ -985,7 +986,7 @@ export class Sim {
   canWorkChest(p: Player) {
     if (!this.chestAtk || !p.alive || p.rsUi || this.phase !== 'play') return false;
     if (!this.cfg.chest!.work) return false; // 29.11.2026 (Basti) no interaction with the chest any more (chest.work: 0)
-    if (Math.hypot(p.x, p.z) > this.cfg.chest!.work) return false;
+    if (hypot(p.x, p.z) > this.cfg.chest!.work) return false;
     return this.chestHp < this.chestMax - 1e-6 || !!this.cfg.chest!.upgrade || (seedMode(this.cfg) && !fertMode(this.cfg) && !!seedTarget(this.cfg, this.rs));
   }
   /** chest heals itself (regen), workers heal it (heal each) or, whole, search seeds for the next tree (research.seeds) */
@@ -1030,8 +1031,8 @@ export class Sim {
     let r = Math.random() * tot, k = 0; for (; k < ws.length - 1; k++) { r -= ws[k]; if (r < 0) break; }
     for (let i = 0; i < 12; i++) {
       const a = rand(0, Math.PI * 2), d = Math.sqrt(rand(M.ring[0] ** 2, M.ring[1] ** 2)), x = Math.cos(a) * d, z = Math.sin(a) * d;
-      if (this.shrooms.some(o => Math.hypot(o.x - x, o.z - z) < 1.5)) continue;
-      if (this.fields.some(f => Math.hypot(f.x - x, f.z - z) < hexR(this.cfg) * 1.1)) continue;
+      if (this.shrooms.some(o => hypot(o.x - x, o.z - z) < 1.5)) continue;
+      if (this.fields.some(f => hypot(f.x - x, f.z - z) < hexR(this.cfg) * 1.1)) continue;
       if (inChasm(chasmLayout(this.cfg), x, z, .8)) continue; // 29.11.2026 not in or right at a Schlucht
       this.shrooms.push({ id: this.nid++, k, x, z, t0: this.time }); return true;
     }
@@ -1051,9 +1052,9 @@ export class Sim {
   shroomInReach(p: Player) {
     const M = this.cfg.mushrooms; if (!M || !this.shrooms.length || !p.alive || p.rsUi || p.rsPlace || this.phase !== 'play') return null;
     let best: (typeof this.shrooms)[number] | null = null, bd = M.reach ?? 1.8;
-    for (const m of this.shrooms) { const d = Math.hypot(m.x - p.x, m.z - p.z); if (d <= bd) { bd = d; best = m; } }
+    for (const m of this.shrooms) { const d = hypot(m.x - p.x, m.z - p.z); if (d <= bd) { bd = d; best = m; } }
     if (!best) return null;
-    const near = this.cfg.rake.range + .6; if (this.enemies.some(e => !e.dead && Math.hypot(e.x - p.x, e.z - p.z) < near)) return null;
+    const near = this.cfg.rake.range + .6; if (this.enemies.some(e => !e.dead && hypot(e.x - p.x, e.z - p.z) < near)) return null;
     return best;
   }
   /** 28.11.2026 picking takes mushrooms.time s per mushroom (several pickers add up); let go and the progress sinks back.
@@ -1079,7 +1080,7 @@ export class Sim {
   /** may this player compost now (hold the harvest action within compost.work m): a fertilizer is in work and the team has its mushrooms */
   canWorkCompost(p: Player) {
     const f = this.compostField(); if (!f || f.hp < f.maxHp || !p.alive || p.rsUi || this.phase !== 'play') return false;
-    if (Math.hypot(p.x - f.x, p.z - f.z) > this.cfg.compost!.work) return false;
+    if (hypot(p.x - f.x, p.z - f.z) > this.cfg.compost!.work) return false;
     const tg = fertTarget(this.cfg, this.rs); return !!tg && fertAfford(this.cfg, this.shStock, tg);
   }
   /** workers turn the mushrooms into the chosen fertilizer; walking onto the composter with nothing chosen opens the panel (fertilizer tab) */
@@ -1125,7 +1126,7 @@ export class Sim {
   /** may this player rummage in the chest (hold the action within chest.rummage.work m) */
   canRummage(p: Player) {
     const R = this.cfg.chest?.rummage; if (!this.bMode || !R || !this.chestOn || !p.alive || p.rsUi || this.phase !== 'play') return false;
-    return Math.hypot(p.x, p.z) <= R.work;
+    return hypot(p.x, p.z) <= R.work;
   }
   private tickRummage(dt: number) {
     const R = this.cfg.chest?.rummage; if (!R || !this.bMode) return;
@@ -1230,7 +1231,7 @@ export class Sim {
     const W = this.cfg.compost?.work ?? 1.6; let best: Field | null = null, bd = 1e9;
     for (const [t, on] of [['compost', this.soilPaid], ['press', !!this.jOrd], ['myco', this.batPaid]] as [BuildingType, boolean][]) {
       if (!on) continue; const f = this.bldField(t); if (!f) continue;
-      const d = Math.hypot(p.x - f.x, p.z - f.z); if (d <= W && d < bd) { bd = d; best = f; }
+      const d = hypot(p.x - f.x, p.z - f.z); if (d <= W && d < bd) { bd = d; best = f; }
     }
     return best;
   }
@@ -1405,7 +1406,7 @@ export class Sim {
       if (best) { e.hx = best.x; e.hz = best.z; }
       else {
         const a = Math.atan2(e.z, e.x); this.steer(e, Math.cos(a) * 40, Math.sin(a) * 40, D.fleeSpeed!, dt);
-        if (Math.hypot(e.x, e.z) > this.cfg.arena.radius + 3) { for (const fr of e.carry) { const i = this.fruits.indexOf(fr); if (i >= 0) this.fruits.splice(i, 1); } e.carry = []; this.removeEnemy(e); }
+        if (hypot(e.x, e.z) > this.cfg.arena.radius + 3) { for (const fr of e.carry) { const i = this.fruits.indexOf(fr); if (i >= 0) this.fruits.splice(i, 1); } e.carry = []; this.removeEnemy(e); }
         return;
       }
     }
@@ -1419,7 +1420,7 @@ export class Sim {
       if (!t) { // nothing lying around: back into the tree with the loot, or wait under it (scurrying around) until patience runs out
         const near = dist(e, home) < 2.6;
         if (e.carry.length || (near && e.st <= 0)) t = { kind: 'wander', x: home.x, z: home.z };
-        else if (near) { const w = e.target; t = w && w.kind === 'wander' && Math.hypot(w.x - e.x, w.z - e.z) > .4 && Math.hypot(w.x - home.x, w.z - home.z) > .3 ? w : (() => { const a = rand(0, 7), r = rand(.8, 2.2); return { kind: 'wander' as const, x: home.x + Math.cos(a) * r, z: home.z + Math.sin(a) * r }; })(); }
+        else if (near) { const w = e.target; t = w && w.kind === 'wander' && hypot(w.x - e.x, w.z - e.z) > .4 && hypot(w.x - home.x, w.z - home.z) > .3 ? w : (() => { const a = rand(0, 7), r = rand(.8, 2.2); return { kind: 'wander' as const, x: home.x + Math.cos(a) * r, z: home.z + Math.sin(a) * r }; })(); }
         else t = { kind: 'wander', x: home.x, z: home.z };
       }
       e.target = t;
@@ -1429,7 +1430,7 @@ export class Sim {
     // hopping in zigzag: every hop swings to the other side of the straight line
     e.hop += dt / (D.hopPeriod ?? .32);
     const ph = e.hop % 1; e.y = Math.sin(ph * Math.PI) * (D.hopHeight ?? .22);
-    const dx = tp.x - e.x, dz = tp.z - e.z, d = Math.hypot(dx, dz);
+    const dx = tp.x - e.x, dz = tp.z - e.z, d = hypot(dx, dz);
     const zig = d > 1.2 ? (Math.floor(e.hop) % 2 ? 1 : -1) * (D.zigzag ?? 40) * Math.PI / 180 : 0;
     const base = Math.atan2(dx, dz) + zig, sp = (e.fleeing || full ? D.fleeSpeed! : t.kind === 'wander' && !goHome ? D.wanderSpeed || e.speed : e.speed) * this.slowF(e);
     const stop = t.kind === 'player' ? e.r + .45 : goHome ? .35 : t.kind === 'fruit' ? 0 : .1;
@@ -1488,26 +1489,26 @@ export class Sim {
     this.removeEnemy(e);
   }
   removeEnemy(e: Enemy) { e.dead = true; const i = this.enemies.indexOf(e); if (i >= 0) this.enemies.splice(i, 1); for (const fr of e.carry) { const j = this.fruits.indexOf(fr); if (j >= 0) this.fruits.splice(j, 1); } e.carry = []; }
-  nearestEnemy(x: number, z: number, r: number) { let b: Enemy | null = null, bd = r; for (const e of this.enemies) { if (e.dead) continue; const d = Math.hypot(e.x - x, e.z - z); if (d < bd) { bd = d; b = e; } } return b; }
+  nearestEnemy(x: number, z: number, r: number) { let b: Enemy | null = null, bd = r; for (const e of this.enemies) { if (e.dead) continue; const d = hypot(e.x - x, e.z - z); if (d < bd) { bd = d; b = e; } } return b; }
 
   /** 27.11.2026 (Basti): no auto-aim any more. PC: the mouse direction (intent aim); touch: where the player looks (p.face) */
   aimDir(p: Player, _range: number, useIntent = true): [number, number] {
     const it = p.intent;
-    if (useIntent && it.aim) { const l = Math.hypot(it.ax, it.az); if (l > .01) return [it.ax / l, it.az / l]; }
+    if (useIntent && it.aim) { const l = hypot(it.ax, it.az); if (l > .01) return [it.ax / l, it.az / l]; }
     return [Math.sin(p.face), Math.cos(p.face)];
   }
   /** rake hit: a sphere overlap at the end of the push. The rake model is only the animation; the damage comes from a
    *  circle between the point where the pull ends and the full reach (diameter = that distance, upgradable) */
   private inRakeCircle(p: Player, e: Enemy, dx: number, dz: number) {
     const RS = this.rakeStats(p), cx = p.x + dx * RS.centre, cz = p.z + dz * RS.centre;
-    return Math.hypot(e.x - cx, e.z - cz) <= RS.dia / 2 + e.r;
+    return hypot(e.x - cx, e.z - cz) <= RS.dia / 2 + e.r;
   }
   /** area of the rake circle on each of the 6 triangles of a hex field (triangle k: centre, corner k, corner k+1;
    *  one plant stands in each). The circle is a 32-gon; each triangle is clipped by its edges (Sutherland-Hodgman + shoelace). */
   rakeOverlap(f: Field, p: Player, dx: number, dz: number): number[] {
     const RS = this.rakeStats(p), H = hexR(this.cfg), out = [0, 0, 0, 0, 0, 0], r = RS.dia / 2;
     const cx = p.x + dx * RS.centre, cz = p.z + dz * RS.centre;
-    if (Math.hypot(f.x - cx, f.z - cz) > r + H) return out;
+    if (hypot(f.x - cx, f.z - cz) > r + H) return out;
     // points relative to the circle centre
     const c: [number, number] = [f.x - cx, f.z - cz], cs: [number, number][] = [];
     for (let k = 0; k < 6; k++) { const a = cornerAngle(k); cs.push([c[0] + Math.cos(a) * H, c[1] + Math.sin(a) * H]); }
@@ -1542,8 +1543,8 @@ export class Sim {
   /** live stroke direction: explicit aim (mouse) > movement > last direction (27.11.2026: no auto-aim at the nearest enemy) */
   rakeDir(p: Player): [number, number] {
     const it = p.intent;
-    if (it.aim) { const l = Math.hypot(it.ax, it.az); if (l > .01) return [it.ax / l, it.az / l]; }
-    const ml = Math.hypot(it.mx, it.mz); if (ml > .05) return [it.mx / ml, it.mz / ml];
+    if (it.aim) { const l = hypot(it.ax, it.az); if (l > .01) return [it.ax / l, it.az / l]; }
+    const ml = hypot(it.mx, it.mz); if (ml > .05) return [it.mx / ml, it.mz / ml];
     return [p.aimX, p.aimZ];
   }
   /** impact at the end of the push (rake fully extended): sphere overlap of the hit circle (see inRakeCircle):
@@ -1558,7 +1559,7 @@ export class Sim {
       const boss = !!e.boss; // bosses: damage only (a stun every stroke would lock them)
       if (!this.hurtEnemy(e, RS.dmg, { color: 'r', punch: true, stun: boss ? 0 : R.stun, phys: true })) continue;
       hits++;
-      if (RS.kb > 0 && !e.dead && !boss && !this.cfg.enemies[e.type].heavy) { const ex = e.x - p.x, ez = e.z - p.z, l = Math.hypot(ex, ez) || 1; e.kbx = ex / l; e.kbz = ez / l; e.kbLeft = RS.kb; }
+      if (RS.kb > 0 && !e.dead && !boss && !this.cfg.enemies[e.type].heavy) { const ex = e.x - p.x, ez = e.z - p.z, l = hypot(ex, ez) || 1; e.kbx = ex / l; e.kbz = ez / l; e.kbLeft = RS.kb; }
     }
     if (hits) this.emit({ k: 'punches', n: hits, x: r2(p.x), z: r2(p.z) });
   }
@@ -1617,7 +1618,7 @@ export class Sim {
     while (pr.zt <= 0) {
       pr.zt += L.tickInterval;
       let best: Enemy | null = null, bd = Infinity;
-      for (const e of this.enemies) { if (e.dead || this.airborne(e)) continue; const d = Math.hypot(e.x - pr.x, e.z - pr.z) - e.r; if (d <= (pr.tr ?? L.tickRadius) && d < bd) { bd = d; best = e; } }
+      for (const e of this.enemies) { if (e.dead || this.airborne(e)) continue; const d = hypot(e.x - pr.x, e.z - pr.z) - e.r; if (d <= (pr.tr ?? L.tickRadius) && d < bd) { bd = d; best = e; } }
       if (!best) continue;
       this.hurtEnemy(best, pr.dmg * L.tickDamage, { color: 'z', silent: true, src: 'lemon' });
       this.emit({ k: 'zap', s: [[r2(pr.x), r2(pr.z), r2(best.x), r2(best.z), 1]], t: 1 });
@@ -1633,7 +1634,7 @@ export class Sim {
     let last = main; const mx = main.x, mz = main.z;
     for (let i = 0; i < (pr.ch || 0); i++) {
       let nx: Enemy | null = null, bd = Infinity;
-      for (const e of this.enemies) { if (e.dead || hit.has(e) || this.airborne(e)) continue; const d = Math.hypot(e.x - last.x, e.z - last.z); if (d <= L.chainRadius + e.r && d < bd) { bd = d; nx = e; } }
+      for (const e of this.enemies) { if (e.dead || hit.has(e) || this.airborne(e)) continue; const d = hypot(e.x - last.x, e.z - last.z); if (d <= L.chainRadius + e.r && d < bd) { bd = d; nx = e; } }
       if (!nx) break;
       hit.add(nx); segs.push([r2(last.x), r2(last.z), r2(nx.x), r2(nx.z), 1]);
       this.hurtEnemy(nx, pr.dmg * (pr.cd ?? L.chainDamage), { color: 'z', silent: true, src: 'lemon' });
@@ -1663,7 +1664,7 @@ export class Sim {
     };
     for (const e of this.enemies) {
       if (e.dead || this.airborne(e)) continue;
-      const ex = e.x - p.x, ez = e.z - p.z, dd = Math.hypot(ex, ez);
+      const ex = e.x - p.x, ez = e.z - p.z, dd = hypot(ex, ez);
       if (dd > st.range + e.r * .5) continue;
       if (!all && dd > e.r + .2 && segDist(Math.atan2(ex, ez)) > cone2 + Math.atan2(e.r, Math.max(dd, .01)) * .5) continue;
       this.ignite(e, st);
@@ -1682,7 +1683,7 @@ export class Sim {
   private spreadFire(e: Enemy) {
     const C = this.cfg.skills.chili, n = Math.max(1, Math.round(e.burn * C.spreadShare));
     let any = false;
-    for (const o of this.enemies) if (o !== e && !o.dead && Math.hypot(o.x - e.x, o.z - e.z) < C.spreadRadius + o.r) { this.ignite(o, { tick: e.burnTick, dmgPct: e.burnDmg / C.burnDamage }, n); any = true; }
+    for (const o of this.enemies) if (o !== e && !o.dead && hypot(o.x - e.x, o.z - e.z) < C.spreadRadius + o.r) { this.ignite(o, { tick: e.burnTick, dmgPct: e.burnDmg / C.burnDamage }, n); any = true; }
     this.emit({ k: 'wildfire', x: r2(e.x), z: r2(e.z), r: C.spreadRadius, a: any ? 1 : 0 });
   }
   /** fire ticks: stacks x burn damage of the weapon; goes out burnDuration s after the last hit */
@@ -1878,12 +1879,12 @@ export class Sim {
     let best: Enemy | null = null, bd = st.range + .5;
     for (const e of this.enemies) {
       if (e.dead || this.inTree(e)) continue;
-      const ex = e.x - p.x, ez = e.z - p.z, d = Math.hypot(ex, ez); if (d >= bd) continue;
+      const ex = e.x - p.x, ez = e.z - p.z, d = hypot(ex, ez); if (d >= bd) continue;
       let da = Math.abs(Math.atan2(ex, ez) - a0); if (da > Math.PI) da = Math.PI * 2 - da;
       if (da <= cone) { best = e; bd = d; }
     }
     const [tx, tz] = this.clampArena(best ? best.x : p.x + dx * st.range, best ? best.z : p.z + dz * st.range);
-    const fx = p.x + dx * .4, fz = p.z + dz * .4, d = Math.hypot(tx - fx, tz - fz), flight = clamp(.18 + d * .045, .2, .5);
+    const fx = p.x + dx * .4, fz = p.z + dz * .4, d = hypot(tx - fx, tz - fz), flight = clamp(.18 + d * .045, .2, .5);
     this.bombs.push({ id: this.nid++, fx, fy: 1, fz, tx, tz, x: fx, y: 1, z: fz, t: 0, flight, fuse: flight, radius: st.blast, dmg: st.dmg, minis: 0, mini: false, kind: 'egg', gen: 0 });
     this.snd('sling');
   }
@@ -1891,7 +1892,7 @@ export class Sim {
   eggBurst(b: Bomb) {
     this.snd('eggBoom');
     this.emit({ k: 'eggBoom', x: r2(b.tx), z: r2(b.tz), r: r2(b.radius) });
-    for (const e of [...this.enemies]) if (!e.dead && !this.inTree(e) && Math.hypot(e.x - b.tx, e.z - b.tz) < b.radius + e.r * .5) { this.poisonEnemy(e, b.dmg, true); this.hurtEnemy(e, b.dmg, { color: 'y' }); }
+    for (const e of [...this.enemies]) if (!e.dead && !this.inTree(e) && hypot(e.x - b.tx, e.z - b.tz) < b.radius + e.r * .5) { this.poisonEnemy(e, b.dmg, true); this.hurtEnemy(e, b.dmg, { color: 'y' }); }
   }
   /** Spiegeleischleuder: one fast turn with the pan, abrupt stop, then the fried eggs fly out sizzling to a point throw m ahead:
    *  each 0.2-0.3 m from that point, 120 deg (+-spreadJitter) apart, so their scent drifts outwards in three directions */
@@ -1929,7 +1930,7 @@ export class Sim {
     let b = e.bait ? this.baits.find(x => x.id === e.bait && x.left > 0 && x.t >= x.fl && x.delay <= 0) : undefined;
     if (!b || !e.eat) { // not eating yet: (re)pick the egg - nearest whose scent reaches it, spread over the eggs (eggs land a moment apart)
       let best: Bait | undefined, bd = 1e9;
-      for (const x of this.baits) if (x.delay <= 0 && x.t >= x.fl && x.left > 0) { const d = Math.hypot(e.x - x.x, e.z - x.z), sc = d + (x.n - (x === b ? 1 : 0)) * 1.2; if (d <= x.r && sc < bd) { bd = sc; best = x; } }
+      for (const x of this.baits) if (x.delay <= 0 && x.t >= x.fl && x.left > 0) { const d = hypot(e.x - x.x, e.z - x.z), sc = d + (x.n - (x === b ? 1 : 0)) * 1.2; if (d <= x.r && sc < bd) { bd = sc; best = x; } }
       if (!best) { if (b) b.n--; e.bait = 0; e.eat = 0; return false; }
       if (best !== b) { if (b) b.n--; best.n++; b = best; e.bait = b.id; e.target = null; e.eat = 0; }
     }
@@ -1954,13 +1955,13 @@ export class Sim {
   /** fire touches a cloud at (x, z): it catches there and the flame front eats through it from that point */
   igniteCloud(c: Cloud, x: number, z: number) {
     if (c.ign >= 0) return;
-    const d = Math.hypot(x - c.x, z - c.z), k = d > c.r * .95 ? c.r * .95 / d : 1; // start point inside the cloud
+    const d = hypot(x - c.x, z - c.z), k = d > c.r * .95 ? c.r * .95 / d : 1; // start point inside the cloud
     c.ign = c.age; c.ix = c.x + (x - c.x) * k; c.iz = c.z + (z - c.z) * k; c.front = 0;
     this.emit({ k: 'flourFire', x: r2(c.ix), z: r2(c.iz), r: r2(c.r) }); this.snd('flourFire');
   }
   /** flamethrower ray from (x, z) in direction (dx, dz): lights every cloud it reaches */
   flameIgnite(x: number, z: number, dx: number, dz: number, range: number) {
-    for (const c of this.clouds) if (c.ign < 0) for (let t = .3; t <= range; t += .25) { const px = x + dx * t, pz = z + dz * t; if (Math.hypot(px - c.x, pz - c.z) < c.r) { this.igniteCloud(c, px, pz); break; } }
+    for (const c of this.clouds) if (c.ign < 0) for (let t = .3; t <= range; t += .25) { const px = x + dx * t, pz = z + dz * t; if (hypot(px - c.x, pz - c.z) < c.r) { this.igniteCloud(c, px, pz); break; } }
   }
   /** clouds: unlit ones drift away after life s and catch fire from burning animals inside; lit ones burn outwards once and die */
   updateClouds(dt: number) {
@@ -1969,25 +1970,25 @@ export class Sim {
       c.age += dt;
       if (c.ign < 0) {
         if (c.age >= c.life) { this.clouds.splice(this.clouds.indexOf(c), 1); continue; }
-        const b = this.enemies.find(e => !e.dead && e.burn > 0 && Math.hypot(e.x - c.x, e.z - c.z) < c.r); // a burning animal walks in
+        const b = this.enemies.find(e => !e.dead && e.burn > 0 && hypot(e.x - c.x, e.z - c.z) < c.r); // a burning animal walks in
         if (b) this.igniteCloud(c, b.x, b.z);
         continue;
       }
       c.front += F.frontSpeed * dt;
       for (const e of this.enemies) {
         if (e.dead || c.hit.has(e.id)) continue;
-        if (Math.hypot(e.x - c.x, e.z - c.z) > c.r + e.r * .5 || Math.hypot(e.x - c.ix, e.z - c.iz) > c.front) continue;
+        if (hypot(e.x - c.x, e.z - c.z) > c.r + e.r * .5 || hypot(e.x - c.ix, e.z - c.iz) > c.front) continue;
         c.hit.add(e.id);
         this.flourBurn(e, F);
         e.burnSum += c.dmg; this.hurtEnemy(e, c.dmg, { silent: true, dot: true, src: 'chili' });
       }
       for (const o of this.clouds) { // the front jumps over to a cloud it touches
         if (o === c || o.ign >= 0) continue;
-        const dd = Math.hypot(o.x - c.x, o.z - c.z); if (dd > o.r + c.r) continue;
+        const dd = hypot(o.x - c.x, o.z - c.z); if (dd > o.r + c.r) continue;
         const k = dd > 0 ? (c.r - (dd - o.r) / 2) / dd : 0, px = c.x + (o.x - c.x) * k, pz = c.z + (o.z - c.z) * k; // middle of the overlap
-        if (Math.hypot(px - c.ix, pz - c.iz) <= c.front) this.igniteCloud(o, px, pz);
+        if (hypot(px - c.ix, pz - c.iz) <= c.front) this.igniteCloud(o, px, pz);
       }
-      const far = Math.hypot(c.ix - c.x, c.iz - c.z) + c.r;
+      const far = hypot(c.ix - c.x, c.iz - c.z) + c.r;
       if (c.front > far + F.frontSpeed * .6) this.clouds.splice(this.clouds.indexOf(c), 1); // the carpet burns down right behind the front
     }
   }
@@ -2013,7 +2014,7 @@ export class Sim {
   /** charged throw distance: throwMin without charge, max at full charge (p.thrK) */
   throwAt(p: Player, max: number) { const mn = Math.min(this.cfg.skills.cab.throwMin, max); return mn + (max - mn) * clamp(p.thrK, 0, 1); }
   spawnBomb(fx: number, fy: number, fz: number, tx: number, tz: number, radius: number, dmg: number, minis: number, mini: boolean, gas = 0, pm = 1) {
-    const flight = mini ? .35 : this.flightFor(Math.hypot(tx - fx, tz - fz)); // explodes the moment it lands
+    const flight = mini ? .35 : this.flightFor(hypot(tx - fx, tz - fz)); // explodes the moment it lands
     const b: Bomb = { id: this.nid++, fx, fy, fz, tx, tz, x: fx, y: fy, z: fz, t: 0, flight, fuse: flight, radius, dmg, minis, mini, kind: 'cab', gen: 0, gas, pm };
     this.bombs.push(b); return b;
   }
@@ -2023,14 +2024,14 @@ export class Sim {
     if (!C.onFields) { const sl = slotAt(this.cfg, this.slots, p.x, p.z), f = sl >= 0 ? this.fieldAt(sl) : undefined; if (f && f.alive) return false; }
     // 25.11.2026 Basti: anywhere except right inside another cabbage; touching is fine (centres >= 2 x model radius apart)
     const gap = C.mineSize !== undefined ? 2 * C.mineSize : this.stats('cab', p.skills.cab).range * (C.mineSpacing ?? 1.6);
-    return !this.bombs.some(b => b.mine && Math.hypot(b.x - p.x, b.z - p.z) < gap);
+    return !this.bombs.some(b => b.mine && hypot(b.x - p.x, b.z - p.z) < gap);
   }
   explode(b: Bomb) {
     const C = this.cfg.skills.cab;
     this.snd(b.mini ? 'boomS' : 'boom');
     this.emit({ k: 'boom', x: r2(b.tx), z: r2(b.tz), r: r2(b.radius), m: b.mini ? 1 : 0 });
     // no pool any more: everything hit is poisoned (poisonDuration, a tick every poisonTick of poisonTickDamage x blast damage, poisonSlow slower)
-    for (const e of [...this.enemies]) if (!e.dead && Math.hypot(e.x - b.tx, e.z - b.tz) < b.radius + e.r * .5) { const pd = b.dmg * (b.pm ?? 1); this.poisonEnemy(e, pd); if (b.gas) this.gasEnemy(e, b.gas, pd); this.hurtEnemy(e, b.dmg, { color: 'c', src: 'cab' }); }
+    for (const e of [...this.enemies]) if (!e.dead && hypot(e.x - b.tx, e.z - b.tz) < b.radius + e.r * .5) { const pd = b.dmg * (b.pm ?? 1); this.poisonEnemy(e, pd); if (b.gas) this.gasEnemy(e, b.gas, pd); this.hurtEnemy(e, b.dmg, { color: 'c', src: 'cab' }); }
     for (let i = 0; i < b.minis; i++) {
       const a = rand(0, Math.PI * 2), t = this.clampArena(b.tx + Math.cos(a), b.tz + Math.sin(a));
       this.spawnBomb(b.tx, .3, b.tz, t[0], t[1], b.radius * C.miniRadiusFactor, b.dmg * C.miniDamageFactor, 0, true, b.gas, b.pm);
@@ -2053,7 +2054,7 @@ export class Sim {
   private gasBurst(e: Enemy) {
     const r = this.cfg.skills.cab.gasRadius ?? 1;
     this.snd('boomS'); this.emit({ k: 'boom', x: r2(e.x), z: r2(e.z), r: r2(r), m: 1 });
-    for (const o of this.enemies) if (o !== e && !o.dead && Math.hypot(o.x - e.x, o.z - e.z) < r + o.r) this.poisonEnemy(o, e.gasDmg);
+    for (const o of this.enemies) if (o !== e && !o.dead && hypot(o.x - e.x, o.z - e.z) < r + o.r) this.poisonEnemy(o, e.gasDmg);
   }
   private tickEnemyPoison(e: Enemy, dt: number) {
     if (e.gasT > 0) { e.gasT -= dt; if (e.gasT <= 0) { e.gasCh = 0; e.gasDmg = 0; } }
@@ -2135,7 +2136,7 @@ export class Sim {
     this.emit({ k: 'cshot', p: p.id, c: COMBOS.indexOf(cs.cid), x: r2(fx), z: r2(fz), a: r2(a) });
     const proj = (kind: ProjKind, ang: number, o: Partial<Proj>) => this.projs.push({ id: this.nid++, kind, x: fx, y: fy, z: fz, dx: Math.sin(ang), dz: Math.cos(ang), speed: 12, left: cs.range, total: cs.range, dmg: cs.dmg, pierceLeft: 0, pf: 1, mine: 0, w: .1, hit: new Set(), cs, ...o });
     const bomb = (kind: Bomb['kind'], fuse: number) => { // charged throw like the cabbage; fuse counts from a 0.6 s flight, so the time on the ground stays the same
-      const td = this.throwAt(p, cs.throwDist), t = this.clampArena(p.x + dx * td, p.z + dz * td), flight = this.flightFor(Math.hypot(t[0] - fx, t[1] - fz));
+      const td = this.throwAt(p, cs.throwDist), t = this.clampArena(p.x + dx * td, p.z + dz * td), flight = this.flightFor(hypot(t[0] - fx, t[1] - fz));
       this.snd('throw'); this.bombs.push({ id: this.nid++, fx, fy, fz, tx: t[0], tz: t[1], x: fx, y: fy, z: fz, t: 0, flight, fuse: Math.max(flight, fuse + flight - .6), radius: cs.radius, dmg: cs.dmg, minis: cs.minis, mini: false, kind, gen: 0, cs }); };
     switch (cs.cid) {
       case 'jam': this.jamBolt(p, dx, dz, cs, false); s.burst = cs.shots - 1; s.burstT = cs.gap; break;
@@ -2183,7 +2184,7 @@ export class Sim {
     if (e.shockT > 0) return;
     e.shockT += e.shockTk;
     const segs: number[][] = [], dmg = e.shockDmg;
-    for (const o of this.enemies) if (o !== e && !o.dead && Math.hypot(o.x - e.x, o.z - e.z) < e.shockR + o.r + e.r) { segs.push([r2(o.x), r2(o.z)]); this.hurtEnemy(o, dmg, { color: 'z', silent: true, src: 'lemon' }); }
+    for (const o of this.enemies) if (o !== e && !o.dead && hypot(o.x - e.x, o.z - e.z) < e.shockR + o.r + e.r) { segs.push([r2(o.x), r2(o.z)]); this.hurtEnemy(o, dmg, { color: 'z', silent: true, src: 'lemon' }); }
     this.emit({ k: 'shockArc', x: r2(e.x), z: r2(e.z), s: segs });
     this.hurtEnemy(e, dmg, { color: 'z', silent: true, src: 'lemon' });
     if (e.shock <= 0) e.shockDmg = 0;
@@ -2220,13 +2221,13 @@ export class Sim {
   private jamPop(pr: Proj, x: number, z: number, first: Enemy | null) {
     const r = pr.r || .5;
     if (first) this.hurtEnemy(first, pr.dmg, { color: 'p', src: 'asp', bleed: true });
-    for (const e of [...this.enemies]) if (e !== first && !e.dead && !this.airborne(e) && Math.hypot(e.x - x, e.z - z) < r + e.r) this.hurtEnemy(e, pr.dmg * (pr.b || .5), { color: 'p', src: 'cran', bleed: true });
+    for (const e of [...this.enemies]) if (e !== first && !e.dead && !this.airborne(e) && hypot(e.x - x, e.z - z) < r + e.r) this.hurtEnemy(e, pr.dmg * (pr.b || .5), { color: 'p', src: 'cran', bleed: true });
     this.emit({ k: 'jamPop', x: r2(x), z: r2(z), r: r2(r) }); this.snd('berryPop');
   }
   /** Rocabblauncher: huge blast, damage falls off to the edge */
   private rocketBoom(pr: Proj, x: number, z: number) {
     const r = pr.r || 4, edge = pr.b ?? .5;
-    for (const e of [...this.enemies]) { if (e.dead) continue; const d = Math.hypot(e.x - x, e.z - z); if (d < r + e.r * .5) this.hurtEnemy(e, pr.dmg * (1 - (1 - edge) * clamp(d / r, 0, 1)), { color: 'z', src: 'lemon', dot: this.airborne(e) }); }
+    for (const e of [...this.enemies]) { if (e.dead) continue; const d = hypot(e.x - x, e.z - z); if (d < r + e.r * .5) this.hurtEnemy(e, pr.dmg * (1 - (1 - edge) * clamp(d / r, 0, 1)), { color: 'z', src: 'lemon', dot: this.airborne(e) }); }
     const C = this.cfg.skills.cab;
     for (let i = 0; i < (pr.cs?.minis || 0); i++) { const a = rand(0, Math.PI * 2), t = this.clampArena(x + Math.cos(a) * rand(1.5, r), z + Math.sin(a) * rand(1.5, r)); this.spawnBomb(x, .3, z, t[0], t[1], C.radius * C.miniRadiusFactor, pr.dmg * .15, 0, true); }
     this.emit({ k: 'rocketBoom', x: r2(x), z: r2(z), r: r2(r) }); this.snd('boom'); this.snd('boom');
@@ -2234,7 +2235,7 @@ export class Sim {
   /** explosions of thrown combo weapons */
   private comboExplode(b: Bomb) {
     const cs = b.cs!, C = this.CB.list[cs.cid], x = b.tx, z = b.tz;
-    const blast = (src: FruitType, color: string) => { for (const e of [...this.enemies]) if (!e.dead && Math.hypot(e.x - x, e.z - z) < b.radius + e.r * .5) this.hurtEnemy(e, b.dmg, { color, src }); };
+    const blast = (src: FruitType, color: string) => { for (const e of [...this.enemies]) if (!e.dead && hypot(e.x - x, e.z - z) < b.radius + e.r * .5) this.hurtEnemy(e, b.dmg, { color, src }); };
     if (b.kind === 'cole') { // spiked time bomb: blast + asparagus in all directions
       blast('cab', 'c'); this.snd('boom');
       const n = cs.count, a0 = rand(0, Math.PI * 2);
@@ -2269,15 +2270,15 @@ export class Sim {
       const n = this.snodes[i]; n.t -= dt; if (n.t > 0) continue;
       n.t += this.CB.list.shock.tickInterval; n.ticks--;
       // lightning to the nearest other berries; everything between gets hit
-      const near = this.snodes.filter(o => o !== n && Math.hypot(o.x - n.x, o.z - n.z) <= n.lr).sort((a, b) => Math.hypot(a.x - n.x, a.z - n.z) - Math.hypot(b.x - n.x, b.z - n.z)).slice(0, n.links);
+      const near = this.snodes.filter(o => o !== n && hypot(o.x - n.x, o.z - n.z) <= n.lr).sort((a, b) => hypot(a.x - n.x, a.z - n.z) - hypot(b.x - n.x, b.z - n.z)).slice(0, n.links);
       const segs: number[][] = [];
       for (const o of near) {
         segs.push([r2(o.x), r2(o.z)]);
-        const lx = o.x - n.x, lz = o.z - n.z, L = Math.hypot(lx, lz) || 1, ux = lx / L, uz = lz / L;
+        const lx = o.x - n.x, lz = o.z - n.z, L = hypot(lx, lz) || 1, ux = lx / L, uz = lz / L;
         for (const e of [...this.enemies]) {
           if (e.dead || this.airborne(e)) continue;
           const ex = e.x - n.x, ez = e.z - n.z, t = clamp(ex * ux + ez * uz, 0, L);
-          if (Math.hypot(ex - ux * t, ez - uz * t) < n.lw + e.r) this.hurtEnemy(e, n.dmg, { color: 'z', silent: true, src: 'lemon' });
+          if (hypot(ex - ux * t, ez - uz * t) < n.lw + e.r) this.hurtEnemy(e, n.dmg, { color: 'z', silent: true, src: 'lemon' });
         }
       }
       this.emit({ k: 'arcs', x: r2(n.x), z: r2(n.z), s: segs });
@@ -2353,7 +2354,7 @@ export class Sim {
     e.carry.push(fr); e.lunge = .15; this.sfx(e.type + '.steal', e.x, e.z); this.emit({ k: 'steal', e: e.id, t: FRUITS.indexOf(type) });
     if (e.carry.length >= e.cmax) { e.fleeing = true; e.cs = -1; e.target = { kind: 'flee' }; e.laughT = rand(.3, .8); this.sfx(e.type + '.flee', e.x, e.z); }
   }
-  nearestField(x: number, z: number) { let best: Field | null = null, bd = 1e9; for (const f of this.fields) if (f.alive && f.hp > 0 && !this.isForest(f)) { const d = Math.hypot(x - f.x, z - f.z); if (d < bd) { bd = d; best = f; } } return best; }
+  nearestField(x: number, z: number) { let best: Field | null = null, bd = 1e9; for (const f of this.fields) if (f.alive && f.hp > 0 && !this.isForest(f)) { const d = hypot(x - f.x, z - f.z); if (d < bd) { bd = d; best = f; } } return best; }
   chooseTarget(e: Enemy): Target {
     if (e.fleeing) return { kind: 'flee' };
     const D = this.cfg.enemies[e.type];
@@ -2389,7 +2390,7 @@ export class Sim {
     }
     if (D.peaceful) { // strolls around the garden until it finds something
       const t = e.target;
-      if (t && t.kind === 'wander' && Math.hypot(t.x - e.x, t.z - e.z) > .5) return t;
+      if (t && t.kind === 'wander' && hypot(t.x - e.x, t.z - e.z) > .5) return t;
       const f = this.fields.length ? this.fields[Math.floor(Math.random() * this.fields.length)] : null, a = rand(0, Math.PI * 2), r = rand(.5, 3);
       const [x, z] = this.clampArena((f ? f.x : 0) + Math.cos(a) * r, (f ? f.z : 0) + Math.sin(a) * r);
       return { kind: 'wander', x, z };
@@ -2420,12 +2421,12 @@ export class Sim {
     e.thorn = dur; if (fresh) e.thornT = K.tick;
     if (!fresh) return;
     let nb: Enemy | null = null, bd = K.radius;
-    for (const o of this.enemies) { if (o === e || o.dead || this.airborne(o)) continue; const d = Math.hypot(o.x - e.x, o.z - e.z) - e.r - o.r; if (d < bd) { bd = d; nb = o; } }
+    for (const o of this.enemies) { if (o === e || o.dead || this.airborne(o)) continue; const d = hypot(o.x - e.x, o.z - e.z) - e.r - o.r; if (d < bd) { bd = d; nb = o; } }
     if (nb) { if (nb.thorn <= 0) nb.thornT = K.tick; nb.thorn = dur; this.emit({ k: 'thornLink', a: e.id, b: nb.id }); }
   }
   steer(e: Enemy, tx: number, tz: number, speed: number, dt: number, stop = 0, noSlow = false) {
     if (!noSlow) speed *= this.slowF(e);
-    let vx = tx - e.x, vz = tz - e.z; const d = Math.hypot(vx, vz); if (d < .001) return d;
+    let vx = tx - e.x, vz = tz - e.z; const d = hypot(vx, vz); if (d < .001) return d;
     vx /= d; vz /= d;
     if (this.walls.length && e.type !== 'toad') [vx, vz] = this.wallAvoid(e, vx, vz, d); // 25.11.2026 walk round Steinkohle posts
     if (this.sacks.length && this.sackSolid(e)) [vx, vz] = this.sackAvoid(e, vx, vz, d); // 26.11.2026 ... and along Mehlsäcke
@@ -2438,7 +2439,7 @@ export class Sim {
    *  along the same curve; fades out over the last metres before the target */
   form(e: Enemy, tx: number, tz: number): [number, number] {
     const F = this.cfg.enemies[e.type].formation; if (!F || e.pk === undefined) return [tx, tz];
-    const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz); if (d < 2.5) return [tx, tz];
+    const dx = tx - e.x, dz = tz - e.z, d = hypot(dx, dz); if (d < 2.5) return [tx, tz];
     const fade = clamp((d - 2.5) / 4, 0, 1), ux = dx / d, uz = dz / d;
     if (F.kind === 'snake') { // heading swings with the distance still to go: everyone in the line follows the same wiggle
       const sw = Math.sin(d * Math.PI * 2 / (F.wave || 6) + (e.sp ?? 0)) * (F.size ?? .7) * fade, c = Math.cos(sw), sn = Math.sin(sw);
@@ -2494,7 +2495,7 @@ export class Sim {
     if (e.bleed > 0) {
       e.bleed -= dt; e.bleedT -= dt;
       if (e.bleedT <= 0) {
-        e.bleedT += bt; const moved = Math.hypot(e.x - e.bx, e.z - e.bz) > .04 && e.frz <= 0 && e.stun <= 0; e.bx = e.x; e.bz = e.z;
+        e.bleedT += bt; const moved = hypot(e.x - e.bx, e.z - e.bz) > .04 && e.frz <= 0 && e.stun <= 0; e.bx = e.x; e.bz = e.z;
         if (moved) { this.snd('bleed'); this.emit({ k: 'bleed', x: r2(e.x), z: r2(e.z) }); this.hurtEnemy(e, CR.bleedDps * bt, { color: 'b', src: 'cran' }); if (e.dead) return; }
       }
     } else { e.bleedT = bt; e.bx = e.x; e.bz = e.z; }
@@ -2509,7 +2510,7 @@ export class Sim {
     if (e.kbLeft > 0) { const s = Math.min(e.kbLeft, 9 * dt); e.x += e.kbx * s; e.z += e.kbz * s; e.kbLeft -= s; } // rake knockback
     if (e.leave > 0) { // wave over: turn round, walk back to the forest and vanish (no more attacks)
       e.leave -= dt; e.lunge = 0; e.tongueT = 0;
-      if (e.leave <= 0 || Math.hypot(e.x, e.z) > this.cfg.arena.radius + 3) { this.removeEnemy(e); return; }
+      if (e.leave <= 0 || hypot(e.x, e.z) > this.cfg.arena.radius + 3) { this.removeEnemy(e); return; }
       const sf = e.stun > 0 ? this.stunF(e) : 1; e.stun = Math.max(0, e.stun - dt);
       const a = Math.atan2(e.z, e.x); this.steer(e, Math.cos(a) * 40, Math.sin(a) * 40, e.speed * (this.cfg.waves.leaveSpeed ?? 1.3) * this.slowF(e), dt * sf);
       if (e.type === 'toad') e.hop += dt * sf / (this.cfg.enemies.toad.hopPeriod || .5);
@@ -2520,7 +2521,7 @@ export class Sim {
       const sf = this.stunF(e); e.stun = Math.max(0, e.stun - dt); dt *= sf; if (dt <= 0) return;
     }
     if (e.tame) { // 29.11.2026 tutorial training animal: strolls about, harmless
-      const T = e.tame; if (Math.hypot(T.tx - e.x, T.tz - e.z) < .3) { const a = rand(0, 7), r = rand(.5, 2.5); [T.tx, T.tz] = this.clampArena(T.hx + Math.cos(a) * r, T.hz + Math.sin(a) * r); }
+      const T = e.tame; if (hypot(T.tx - e.x, T.tz - e.z) < .3) { const a = rand(0, 7), r = rand(.5, 2.5); [T.tx, T.tz] = this.clampArena(T.hx + Math.cos(a) * r, T.hz + Math.sin(a) * r); }
       this.steer(e, T.tx, T.tz, e.speed * .45, dt); return;
     }
     if (e.wAtk && this.wallAttack(e, dt)) return; // 25.11.2026 hacking at a Steinkohle post in its way
@@ -2540,7 +2541,7 @@ export class Sim {
     if (t.kind === 'flee') {
       const a = Math.atan2(e.z, e.x); this.steer(e, Math.cos(a) * 40, Math.sin(a) * 40, D.aggroSpeed ?? (e.type === 'raccoon' && e.carry.length >= e.cmax ? this.cfg.chest!.fleeSpeed : D.fleeSpeed!), dt); // 25.11.2026 raccoons run off as fast as a player
       if (e.carry.length) { e.laughT -= dt; if (e.laughT <= 0) { e.laughT = rand(2.5, 4); this.sfx(e.type + '.laugh', e.x, e.z); } } // cackling away with the loot
-      if (Math.hypot(e.x, e.z) > this.cfg.arena.radius + 3) {
+      if (hypot(e.x, e.z) > this.cfg.arena.radius + 3) {
         for (const fr of e.carry) { const i = this.fruits.indexOf(fr); if (i >= 0) this.fruits.splice(i, 1); }
         e.carry = []; this.removeEnemy(e);
       }
@@ -2609,7 +2610,7 @@ export class Sim {
     const hx = e.x + Math.sin(e.face) * e.r, hz = e.z + Math.cos(e.face) * e.r;
     this.sfx(e.type + (t.kind === 'field' ? '.fieldAttack' : '.attack'), e.x, e.z);
     this.emit({ k: 'stomp', x: r2(hx), z: r2(hz), r: D.slamRadius });
-    for (const p of this.players) if (p.alive && Math.hypot(p.x - hx, p.z - hz) < D.slamRadius! + .25) { this.hurtPlayer(p, dmg); if (p.alive && D.slamStun) this.stunPlayer(p, D.slamStun); }
+    for (const p of this.players) if (p.alive && hypot(p.x - hx, p.z - hz) < D.slamRadius! + .25) { this.hurtPlayer(p, dmg); if (p.alive && D.slamStun) this.stunPlayer(p, D.slamStun); }
     if (t && t.kind === 'field') { this.hurtField(t.f, (D.fieldDamage ?? D.meleeDamage ?? E.meleeDamage) * e.dmgMul); t.f.shake = Math.max(t.f.shake, .35); }
   }
   /** hedgehog: puffs up with a jerk every puffEvery s, spines hurt players around it (and the field it stands on) */
@@ -2630,7 +2631,7 @@ export class Sim {
       const seen = this.sheepSees(e), t0 = e.target;
       if (seen) e.target = { kind: 'player', p: seen };
       else if (t0?.kind === 'player' && (!t0.p.alive || dist(e, t0.p) > (D.sightRange ?? 9) * 1.3)) e.target = null;
-      if (!e.target || (e.target.kind === 'field' && (!e.target.f.alive || e.target.f.hp <= 0)) || (e.target.kind === 'wander' && Math.hypot(e.target.x - e.x, e.target.z - e.z) < .5)) e.target = this.sheepGraze(e);
+      if (!e.target || (e.target.kind === 'field' && (!e.target.f.alive || e.target.f.hp <= 0)) || (e.target.kind === 'wander' && hypot(e.target.x - e.x, e.target.z - e.z) < .5)) e.target = this.sheepGraze(e);
       const t = e.target, tp = this.targetPos(t); if (!t || !tp) return;
       if (t.kind === 'field') { // grazing: walks onto the field and eats it bit by bit
         const FR = hexR(this.cfg) * .55, [gx, gz] = this.form(e, tp.x, tp.z), d = this.steer(e, gx, gz, e.speed, dt, FR * .6);
@@ -2641,7 +2642,7 @@ export class Sim {
       if (t.kind === 'wander') { this.steer(e, tp.x, tp.z, D.wanderSpeed || e.speed * .7, dt); return; }
       const d = this.steer(e, tp.x, tp.z, e.speed, dt, 1);
       if (d < D.chargeRange!) { // aim once: the charge direction is fixed now and not followed any more
-        const dx = tp.x - e.x, dz = tp.z - e.z, l = Math.hypot(dx, dz) || 1; e.cdx = dx / l; e.cdz = dz / l; e.face = Math.atan2(e.cdx, e.cdz);
+        const dx = tp.x - e.x, dz = tp.z - e.z, l = hypot(dx, dz) || 1; e.cdx = dx / l; e.cdz = dz / l; e.face = Math.atan2(e.cdx, e.cdz);
         e.state = 'windup'; e.st = D.windup!; this.sfx('sheep.charge', e.x, e.z);
       }
     } else if (e.state === 'windup') {
@@ -2664,7 +2665,7 @@ export class Sim {
     const D = this.cfg.enemies.sheep, R = this.sb ? 1e9 : D.sightRange ?? 9, cone = (D.sightCone ?? 60) * Math.PI / 180;
     let best: Player | null = null, bd = R;
     for (const p of this.players) {
-      if (!p.alive) continue; const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz); if (d >= bd) continue;
+      if (!p.alive) continue; const dx = p.x - e.x, dz = p.z - e.z, d = hypot(dx, dz); if (d >= bd) continue;
       let da = Math.abs(Math.atan2(dx, dz) - e.face); if (da > Math.PI) da = Math.PI * 2 - da;
       if (da <= cone || d < e.r + .8) { best = p; bd = d; } // bumping into it counts as seeing it
     }
@@ -2708,15 +2709,15 @@ export class Sim {
   /** boss attacks break walls (Steinkohle posts, Mehlsäcke) within r m of (x, z), never fields or buildings */
   private bossWalls(x: number, z: number, r: number, dmg: number) {
     let n = 0;
-    for (const w of [...this.walls]) if (Math.hypot(w.x - x, w.z - z) < r + .25) { this.hurtWall(w, dmg); n++; }
-    for (const k of [...this.sacks]) if (Math.hypot(k.mx - x, k.mz - z) < r + .5) { this.hurtSack(k, dmg); n++; }
+    for (const w of [...this.walls]) if (hypot(w.x - x, w.z - z) < r + .25) { this.hurtWall(w, dmg); n++; }
+    for (const k of [...this.sacks]) if (hypot(k.mx - x, k.mz - z) < r + .5) { this.hurtSack(k, dmg); n++; }
     return n;
   }
   /** nobody alive: walk to the chest and hit it (melee) until a player is back; true = it did that this tick */
   private bossAtChest(e: Enemy, dt: number, k: number) {
     if (!this.chestAtk) return false;
     const R = (this.cfg.chest?.radius ?? 1.25) * .5 + e.r;
-    if (Math.hypot(e.x, e.z) > R + .1) this.steer(e, 0, 0, e.speed, dt, R);
+    if (hypot(e.x, e.z) > R + .1) this.steer(e, 0, 0, e.speed, dt, R);
     else { e.face = Math.atan2(-e.x, -e.z); e.atkT -= dt * k; if (e.atkT <= 0) { e.atkT = this.cfg.enemies.meleeInterval; this.hurtChest(e, this.cfg.enemies.meleeDamage * e.dmgMul); } }
     return true;
   }
@@ -2779,7 +2780,7 @@ export class Sim {
       case 'icec': { // the ground is frozen; it gathers itself for the ram (the players slide around)
         this.iceOn = true; if (target) face(target.x, target.z);
         if (S.t > 0) return;
-        const d = target ? Math.hypot(target.x - e.x, target.z - e.z) || 1 : 1;
+        const d = target ? hypot(target.x - e.x, target.z - e.z) || 1 : 1;
         S.hdx = target ? (target.x - e.x) / d : Math.sin(e.face); S.hdz = target ? (target.z - e.z) / d : Math.cos(e.face);
         S.st = 'ram'; S.t = F.ice.ramTime; S.hit = []; this.sfx('boss.ram', e.x, e.z); this.emit({ k: 'ram', e: e.id });
         return;
@@ -2787,13 +2788,13 @@ export class Sim {
       case 'ram': {
         this.iceOn = true; const I = F.ice;
         const ox = e.x, oz = e.z; [e.x, e.z] = this.clampArena(e.x + S.hdx * I.ramSpeed * dt, e.z + S.hdz * I.ramSpeed * dt); e.walk += dt * I.ramSpeed * 3; e.face = Math.atan2(S.hdx, S.hdz);
-        for (const p of this.players) if (p.alive && !S.hit!.includes(p.id) && Math.hypot(p.x - e.x, p.z - e.z) < e.r + .45) {
+        for (const p of this.players) if (p.alive && !S.hit!.includes(p.id) && hypot(p.x - e.x, p.z - e.z) < e.r + .45) {
           S.hit!.push(p.id); this.hurtPlayer(p, this.pctDmg(I.dmgPct)); if (!p.alive) continue;
-          const sx = p.x - e.x, sz = p.z - e.z, l = Math.hypot(sx, sz) || 1, kx = S.hdx * .7 + sx / l * .5, kz = S.hdz * .7 + sz / l * .5, kl = Math.hypot(kx, kz) || 1; // flies back, a bit to the side it was hit on
+          const sx = p.x - e.x, sz = p.z - e.z, l = hypot(sx, sz) || 1, kx = S.hdx * .7 + sx / l * .5, kz = S.hdz * .7 + sz / l * .5, kl = hypot(kx, kz) || 1; // flies back, a bit to the side it was hit on
           p.kb = { dx: kx / kl, dz: kz / kl, left: I.knockback }; p.vx = p.vz = 0; p.stun = p.stunMax = I.stun ?? .4; this.emit({ k: 'ramHit', p: p.id, x: r2(p.x), z: r2(p.z) });
         }
         this.bossWalls(e.x, e.z, e.r, I.wallDamage ?? F.wallDamage);
-        if (S.t <= 0 || (Math.hypot(e.x - ox, e.z - oz) < I.ramSpeed * dt * .3)) { S.st = 'thaw'; S.t = I.after; this.emit({ k: 'dust', x: r2(e.x), z: r2(e.z) }); }
+        if (S.t <= 0 || (hypot(e.x - ox, e.z - oz) < I.ramSpeed * dt * .3)) { S.st = 'thaw'; S.t = I.after; this.emit({ k: 'dust', x: r2(e.x), z: r2(e.z) }); }
         return;
       }
       case 'thaw': { // stands a moment, then the ice melts
@@ -2808,8 +2809,8 @@ export class Sim {
     for (let i = this.frostArrows.length - 1; i >= 0; i--) {
       const a = this.frostArrows[i], sp = this.cfg.enemies.boss.frost?.spin.speed ?? 9, st = sp * dt;
       a.x += a.dx * st; a.z += a.dz * st; a.left -= st;
-      let gone = a.left <= 0 || Math.hypot(a.x, a.z) > this.cfg.arena.radius + 1;
-      if (!gone) for (const p of this.players) if (p.alive && Math.hypot(p.x - a.x, p.z - a.z) < a.r + PLAYER_R) {
+      let gone = a.left <= 0 || hypot(a.x, a.z) > this.cfg.arena.radius + 1;
+      if (!gone) for (const p of this.players) if (p.alive && hypot(p.x - a.x, p.z - a.z) < a.r + PLAYER_R) {
         this.hurtPlayer(p, a.dmg); this.freezePlayer(p, a.frz); gone = true; this.emit({ k: 'frostHit', x: r2(a.x), z: r2(a.z) }); break;
       }
       if (!gone && this.bossWalls(a.x, a.z, a.r, this.cfg.enemies.boss.frost?.wallDamage ?? 20)) { gone = true; this.emit({ k: 'frostHit', x: r2(a.x), z: r2(a.z) }); }
@@ -2838,7 +2839,7 @@ export class Sim {
     S.t -= tdt;
     const target = this.players.filter(p => p.alive).sort((a, b) => dist(a, e) - dist(b, e))[0];
     const face = (x: number, z: number) => { e.face = Math.atan2(x - e.x, z - e.z); };
-    const aim = () => { const d = target ? Math.hypot(target.x - e.x, target.z - e.z) || 1 : 1; S.hdx = target ? (target.x - e.x) / d : Math.sin(e.face); S.hdz = target ? (target.z - e.z) / d : Math.cos(e.face); };
+    const aim = () => { const d = target ? hypot(target.x - e.x, target.z - e.z) || 1 : 1; S.hdx = target ? (target.x - e.x) / d : Math.sin(e.face); S.hdz = target ? (target.z - e.z) / d : Math.cos(e.face); };
     switch (S.st) {
       case 'walk': {
         if (!target) { this.bossAtChest(e, dt, sp); S.t = Math.max(S.t, .5); return; } // nobody alive: the chest, no attacks
@@ -2889,7 +2890,7 @@ export class Sim {
         }
         for (const w of [...this.walls]) { const rx = w.x - e.x, rz = w.z - e.z; if (Math.abs(rx * S.hdx + rz * S.hdz) < e.r && Math.abs(rx * -S.hdz + rz * S.hdx) < half) this.hurtWall(w, F.wallDamage); }
         for (const k of [...this.sacks]) { const rx = k.mx - e.x, rz = k.mz - e.z; if (Math.abs(rx * S.hdx + rz * S.hdz) < e.r + .3 && Math.abs(rx * -S.hdz + rz * S.hdx) < half + .3) this.hurtSack(k, F.wallDamage); }
-        if (S.t <= 0 || Math.hypot(e.x - ox, e.z - oz) < R.speed * dt * .3) { // reached the edge of the garden: stands a moment
+        if (S.t <= 0 || hypot(e.x - ox, e.z - oz) < R.speed * dt * .3) { // reached the edge of the garden: stands a moment
           S.rolls = (S.rolls ?? 1) - 1; S.st = 'rest'; S.t = rand(R.rest[0], R.rest[1]); this.emit({ k: 'dust', x: r2(e.x), z: r2(e.z) }); this.sfx('boss.rollStop', e.x, e.z);
         }
         return;
@@ -2905,8 +2906,8 @@ export class Sim {
   }
   private earthRoll(e: Enemy, target: Player | undefined) {
     const S = e.boss!, R = this.cfg.enemies.boss.earth!.roll;
-    const d = target ? Math.hypot(target.x - e.x, target.z - e.z) || 1 : 1;
-    S.hdx = target ? (target.x - e.x) / d : -e.x / (Math.hypot(e.x, e.z) || 1); S.hdz = target ? (target.z - e.z) / d : -e.z / (Math.hypot(e.x, e.z) || 1);
+    const d = target ? hypot(target.x - e.x, target.z - e.z) || 1 : 1;
+    S.hdx = target ? (target.x - e.x) / d : -e.x / (hypot(e.x, e.z) || 1); S.hdz = target ? (target.z - e.z) / d : -e.z / (hypot(e.x, e.z) || 1);
     S.st = 'roll'; S.hit = []; S.t = (this.cfg.arena.radius * 2 + 2) / R.speed; this.sfx('boss.roll', e.x, e.z);
   }
   private earthNext(S: BossState) { S.st = 'walk'; S.t = this.cfg.enemies.boss.earth!.walkTime; S.atk = (S.atk + 1) % 3; }
@@ -2977,7 +2978,7 @@ export class Sim {
       if (target) e.face = Math.atan2(target.x - e.x, target.z - e.z);
       if (S.t <= 0) {
         S.st = 'attack'; S.spawned = 0; S.next = 0; S.hx = e.x; S.hz = e.z;
-        if (target) { const dx = target.x - e.x, dz = target.z - e.z, l = Math.hypot(dx, dz) || 1; S.hdx = dx / l; S.hdz = dz / l; }
+        if (target) { const dx = target.x - e.x, dz = target.z - e.z, l = hypot(dx, dz) || 1; S.hdx = dx / l; S.hdz = dz / l; }
         S.t = S.atk === 1 ? B.carousel.duration : 30; // trail and rain end when all bombs are out
       }
     } else {
@@ -2985,7 +2986,7 @@ export class Sim {
       if (S.atk === 0) { // chasing trail: a head that is fast when far away but turns slowly
         const T = B.trail, n = Math.round(T.count * mult);
         if (target) {
-          const dx = target.x - S.hx, dz = target.z - S.hz, l = Math.hypot(dx, dz) || 1;
+          const dx = target.x - S.hx, dz = target.z - S.hz, l = hypot(dx, dz) || 1;
           const want = Math.atan2(dx, dz), cur = Math.atan2(S.hdx, S.hdz);
           let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d));
           const a = cur + clamp(d, -T.turnRate * dt, T.turnRate * dt); S.hdx = Math.sin(a); S.hdz = Math.cos(a);
@@ -3020,14 +3021,14 @@ export class Sim {
       this.berryBombs.splice(i, 1);
       if (b.frost) { // 29.11.2026 frost boss: ice clump lands, freezes and hurts whoever stands in its circle
         this.emit({ k: 'frostBoom', x: r2(b.x), z: r2(b.z), r: b.r }); this.sfx('boss.iceBoom', b.x, b.z);
-        for (const p of this.players) if (p.alive && Math.hypot(p.x - b.x, p.z - b.z) < b.r + PLAYER_R * .5) { this.hurtPlayer(p, b.dmg); this.freezePlayer(p, this.cfg.enemies.boss.frost?.freeze ?? 1); }
+        for (const p of this.players) if (p.alive && hypot(p.x - b.x, p.z - b.z) < b.r + PLAYER_R * .5) { this.hurtPlayer(p, b.dmg); this.freezePlayer(p, this.cfg.enemies.boss.frost?.freeze ?? 1); }
         this.bossWalls(b.x, b.z, b.r, this.cfg.enemies.boss.frost?.wallDamage ?? 20);
         continue;
       }
       this.emit({ k: 'berryBoom', x: r2(b.x), z: r2(b.z), r: b.r }); this.sfx('boss.boom', b.x, b.z);
-      for (const p of this.players) if (p.alive && Math.hypot(p.x - b.x, p.z - b.z) < b.r) this.hurtPlayer(p, b.dmg);
+      for (const p of this.players) if (p.alive && hypot(p.x - b.x, p.z - b.z) < b.r) this.hurtPlayer(p, b.dmg);
       this.bossWalls(b.x, b.z, b.r, b.dmg); // 29.11.2026 (Basti) boss attacks break walls
-      if (this.cfg.enemies.boss.fieldDamage !== false) for (const f of this.fields) if (f.alive && Math.hypot(f.x - b.x, f.z - b.z) < b.r + hexR(this.cfg) * .5) this.hurtField(f, b.dmg * .5); // 25.11.2026: off
+      if (this.cfg.enemies.boss.fieldDamage !== false) for (const f of this.fields) if (f.alive && hypot(f.x - b.x, f.z - b.z) < b.r + hexR(this.cfg) * .5) this.hurtField(f, b.dmg * .5); // 25.11.2026: off
     }
   }
 
@@ -3048,8 +3049,8 @@ export class Sim {
     if (!S.list.length || Math.random() < E.riftShare) {
       for (let k = 0; k < 12; k++) {
         const b = a + rand(-.25, .25), r = rand(E.riftRadius[0], E.riftRadius[1]), x = Math.cos(b) * r, z = Math.sin(b) * r;
-        if (inChasm(S, x, z, E.riftSize) || this.rifts.some(o => Math.hypot(o.x - x, o.z - z) < E.riftSize * 2)) continue;
-        if (this.shrooms.some(o => Math.hypot(o.x - x, o.z - z) < 1)) continue;
+        if (inChasm(S, x, z, E.riftSize) || this.rifts.some(o => hypot(o.x - x, o.z - z) < E.riftSize * 2)) continue;
+        if (this.shrooms.some(o => hypot(o.x - x, o.z - z) < 1)) continue;
         return { x, z };
       }
       if (!S.list.length) return null;
@@ -3058,7 +3059,7 @@ export class Sim {
     let best = 0, bd = 1e9;
     S.list.forEach((P, i) => { const m = Math.floor(P.spine.length / 4) * 2, d = Math.abs(Math.atan2(Math.sin(Math.atan2(P.spine[m + 1], P.spine[m]) - a), Math.cos(Math.atan2(P.spine[m + 1], P.spine[m]) - a))); if (d < bd) { bd = d; best = i; } });
     const sp = S.list[best].spine, ok: number[] = [];
-    for (let i = 1; i < sp.length / 2; i++) { const r = Math.hypot(sp[i * 2], sp[i * 2 + 1]); if (r >= E.chasmRadius[0] && r <= E.chasmRadius[1]) ok.push(i); }
+    for (let i = 1; i < sp.length / 2; i++) { const r = hypot(sp[i * 2], sp[i * 2 + 1]); if (r >= E.chasmRadius[0] && r <= E.chasmRadius[1]) ok.push(i); }
     const i = ok.length ? ok[Math.floor(Math.random() * ok.length)] : Math.min(3, sp.length / 2 - 1);
     return { x: sp[i * 2], z: sp[i * 2 + 1], ch: best, i };
   }
@@ -3383,7 +3384,7 @@ export class Sim {
     // 25.11.2026 Werkbank: holding the harvest action next to the bench hammers on the idea instead of raking
     const hold = fw === 'rake' && it.fire === 'rake', bOk = hold && this.canWork(p), cOk = hold && (this.canWorkChest(p) || this.canRummage(p)), kf = hold ? this.workBld(p) : null, kOk = !!kf; // 29.11.2026 + durchwühlen, Presse, Manufaktur
     { // several in reach: the nearest one (bench, chest, 27.11.2026 Kompostierer)
-      const b = this.benchCircle(), D = (o: { x: number; z: number } | null, ok: boolean) => ok && o ? Math.hypot(p.x - o.x, p.z - o.z) : 1e9;
+      const b = this.benchCircle(), D = (o: { x: number; z: number } | null, ok: boolean) => ok && o ? hypot(p.x - o.x, p.z - o.z) : 1e9;
       const db = D(b, bOk), dc = D({ x: 0, z: 0 }, cOk), dk = D(kf, kOk), m = Math.min(db, dc, dk);
       p.benchWork = m < 1e9 && m === db; p.chestWork = m < 1e9 && !p.benchWork && m === dc; p.compWork = m < 1e9 && !p.benchWork && !p.chestWork;
       p.wkS = p.compWork && kf ? kf.slot : -1;
@@ -3394,7 +3395,7 @@ export class Sim {
       if (sm) { fw = null; p.dk = 0; p.dDir = 0; p.pend = null; p.swing = 0; p.rakeHit = false; p.face = Math.atan2(sm.x - p.x, sm.z - p.z); } }
     if (p.benchWork || p.chestWork || p.compWork) { fw = null; p.dk = 0; p.dDir = 0; p.pend = null; p.swing = 0; p.rakeHit = false; const b = p.benchWork ? this.benchCircle()! : p.compWork ? (this.fieldAt(p.wkS ?? -1) ?? this.compostField()!) : { x: 0, z: 0 }; p.face = Math.atan2(b.x - p.x, b.z - p.z); }
     for (const id of SKILLS) if (fw !== id) p.skills[id].firing = false;
-    if (it.aim && Math.hypot(it.ax, it.az) > .01) { const l = Math.hypot(it.ax, it.az); p.aimX = it.ax / l; p.aimZ = it.az / l; p.face = Math.atan2(p.aimX, p.aimZ); }
+    if (it.aim && hypot(it.ax, it.az) > .01) { const l = hypot(it.ax, it.az); p.aimX = it.ax / l; p.aimZ = it.az / l; p.face = Math.atan2(p.aimX, p.aimZ); }
     if (p.swing > 0 || p.rakeHit) { // running stroke: turns with the player at once, impact at the end of the push
       const d = this.rakeDir(p); p.aimX = d[0]; p.aimZ = d[1]; p.face = p.swingDir = Math.atan2(d[0], d[1]);
       if (p.swing <= 0) { p.rakeHit = false; this.rakeImpact(p, d[0], d[1]); }
@@ -3545,7 +3546,7 @@ export class Sim {
     const en = this.enemies;
     for (let i = 0; i < en.length; i++) for (let j = i + 1; j < en.length; j++) {
       const a = en[i], b = en[j]; if (this.inTree(a) || this.inTree(b)) continue;
-      const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), m = a.r + b.r;
+      const dx = b.x - a.x, dz = b.z - a.z, d = hypot(dx, dz), m = a.r + b.r;
       if (d < m && d > .001) { const k = (m - d) / d * .5; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
     }
     if (this.walls.length) for (const e of this.enemies) if (!e.dead) this.wallCollide(e, dt); // 25.11.2026 Steinkohle: solid for animals (not toads)
@@ -3556,7 +3557,7 @@ export class Sim {
       while (pl.tickT <= 1e-6 && pl.ticks > 0) {
         pl.ticks--;
         pl.tickT += pl.iv;
-        for (const e of [...this.enemies]) if (!e.dead && Math.hypot(e.x - pl.x, e.z - pl.z) < pl.r + e.r * .5) {
+        for (const e of [...this.enemies]) if (!e.dead && hypot(e.x - pl.x, e.z - pl.z) < pl.r + e.r * .5) {
           if (pl.fire) { this.ignite(e, pl.fire, 1); e.burnSum += pl.dmg; this.hurtEnemy(e, pl.dmg, { silent: true, dot: true, src: 'chili' }); } // Kimchi: burning pool
         }
       }
@@ -3576,7 +3577,7 @@ export class Sim {
       if (pr.kind !== 'shock') for (const e of this.enemies) { // Shockgun berries fly through enemies
         if (e.dead || pr.hit.has(e)) continue;
         const ex = e.x - ax, ez = e.z - az; const tp = clamp(ex * pr.dx + ez * pr.dz, 0, step);
-        if (Math.hypot(e.x - (ax + pr.dx * tp), e.z - (az + pr.dz * tp)) < e.r + pr.w && !this.airborne(e)) hits.push([tp, e]);
+        if (hypot(e.x - (ax + pr.dx * tp), e.z - (az + pr.dz * tp)) < e.r + pr.w && !this.airborne(e)) hits.push([tp, e]);
       }
       hits.sort((a, b) => a[0] - b[0]);
       for (const [, e] of hits) {
@@ -3849,7 +3850,7 @@ export class Sim {
   /** Händler (24.11.2026): null = not here */
   merchant: Merchant | null = null;
   /** distance of a point to the merchant (his body, not the cart) */
-  merchDist(x: number, z: number) { const m = this.merchant; return m ? Math.hypot(x - m.x, z - m.z) : 1e9; }
+  merchDist(x: number, z: number) { const m = this.merchant; return m ? hypot(x - m.x, z - m.z) : 1e9; }
   /** 24.11.2026: the bench opens when a player walks up to the ready merchant (talkRadius), closes when he leaves */
   private tickShop(dt: number) {
     void dt;
@@ -3906,13 +3907,13 @@ export class Sim {
       if (k >= 1) { m.st = 3; m.t = 0; }
     } else if (m.st === 3) {
       m.x += Math.sin(m.face) * M.leaveSpeed * dt; m.z += Math.cos(m.face) * M.leaveSpeed * dt;
-      if (Math.hypot(m.x, m.z) > M.spawnRadius + 1) { this.merchant = null; return; }
+      if (hypot(m.x, m.z) > M.spawnRadius + 1) { this.merchant = null; return; }
     }
     // solid: the merchant cannot be stopped, he pushes everyone out of his way
     const fx = Math.sin(m.face), fz = Math.cos(m.face);
     const push = (o: { x: number; z: number }, own: number) => {
       for (const [off, r] of MERCH_BODY) {
-        const cx = m.x + fx * off, cz = m.z + fz * off, dx = o.x - cx, dz = o.z - cz, d = Math.hypot(dx, dz), R = r + own;
+        const cx = m.x + fx * off, cz = m.z + fz * off, dx = o.x - cx, dz = o.z - cz, d = hypot(dx, dz), R = r + own;
         if (d < R) { const k = d > 1e-3 ? R / d : 0; o.x = d > 1e-3 ? cx + dx * k : cx + R; o.z = d > 1e-3 ? cz + dz * k : cz; }
       }
     };
@@ -4037,7 +4038,7 @@ export class Sim {
   /** may this player hammer at the bench now: an idea is chosen and not complete, he is close to the bench, no research UI open */
   canWork(p: Player) {
     const b = this.benchCircle(); if (!b || !p.alive || !this.rs.cur || this.rs.ready || p.rsUi || this.phase !== 'play') return false;
-    return Math.hypot(p.x - b.x, p.z - b.z) <= this.cfg.research!.bench.work;
+    return hypot(p.x - b.x, p.z - b.z) <= this.cfg.research!.bench.work;
   }
   /** every working player adds his s of work; complete -> ready (waits at the bench). Walking into the bench opens the popup (ready idea)
    *  or the techtree panel (nothing chosen); after closing, the player has to walk away before it opens again */
@@ -4051,7 +4052,7 @@ export class Sim {
     // 29.11.2026 (Basti) a researched field / building is finished on its own: it waits in rsPend until a player builds it (Bauen button, ghost)
     if (st.cur && st.ready) { const nd = rNode(this.cfg, st.cur); if (nd && isPlaceNode(nd) && !this.players.some(p => p.rsUi === 2)) this.autoFinish(nd); }
     for (const p of this.players) {
-      const d = Math.hypot(p.x - b.x, p.z - b.z) - b.r;
+      const d = hypot(p.x - b.x, p.z - b.z) - b.r;
       if (d > R.bench.touch + .4) p.rsLock = 0;
       if (!p.alive || p.rsUi || p.rsPlace || d > R.bench.touch || this.phase !== 'play') continue;
       if (st.ready && st.cur && !(p.rsLock & 2) && !this.players.some(q => q.rsUi === 2)) { p.rsUi = 2; p.rsLock |= 2; this.emit({ k: 'rsPopup', p: p.id, n: rIndex(this.cfg, st.cur) }); this.sfx('research.pickup', b.x, b.z); }
@@ -4106,7 +4107,7 @@ export class Sim {
   buildAt(id: number, slot: number) {
     const p = this.player(id), t = this.rsPend[0], s = this.slots[slot];
     if (!p || !p.alive || !t || !s || this.phase !== 'play' || !this.slotOK(t, slot)) return false;
-    if (Math.hypot(p.x - s.x, p.z - s.z) > this.buildReach() + .5) return false; // a little slack for a guest's lag
+    if (hypot(p.x - s.x, p.z - s.z) > this.buildReach() + .5) return false; // a little slack for a guest's lag
     this.placeField(slot, t); this.rsPend.shift();
     this.emit({ k: 'rsPlaced', p: p.id, s: slot }); this.sfx('research.place', s.x, s.z);
     return true;
@@ -4155,7 +4156,7 @@ export class Sim {
       st.done.push(n.id); st.n += nodeCount(this.cfg, n); st.work[n.id] = 0; if (st.cur === n.id) { st.cur = null; st.ready = false; }
       if (n.kind === 'weapon' && n.ref) for (const q of this.players) { this.giveWeapon(q, n.ref as SkillId, 0); q.ammo[ammoPool(n.ref as SkillId)] = Math.max(q.ammo[ammoPool(n.ref as SkillId)], A); }
       if (n.kind === 'upgrade' && n.ref) this.rsUpgrade(n.ref);
-      if (isPlaceNode(n) && n.ref) { const t = n.ref as FruitType, sl = this.placeSlots(t).sort((a, b) => Math.hypot(this.slots[a].x, this.slots[a].z) - Math.hypot(this.slots[b].x, this.slots[b].z))[0]; if (sl !== undefined) this.placeField(sl, t); }
+      if (isPlaceNode(n) && n.ref) { const t = n.ref as FruitType, sl = this.placeSlots(t).sort((a, b) => hypot(this.slots[a].x, this.slots[a].z) - hypot(this.slots[b].x, this.slots[b].z))[0]; if (sl !== undefined) this.placeField(sl, t); }
     }
   }
   private cheatResearch(what: string, d: number) {
@@ -4178,12 +4179,12 @@ export class Sim {
   }
   /** where this player's next post would go (just behind him), null if not allowed there: on a tile (field, chest, bench) or within minGap of a post */
   wallSpot(p: Player): [number, number] | null {
-    const W = this.cfg.skills.wall, it = p.intent, ml = Math.hypot(it.mx, it.mz);
+    const W = this.cfg.skills.wall, it = p.intent, ml = hypot(it.mx, it.mz);
     const dx = ml > .05 ? it.mx / ml : Math.sin(p.face), dz = ml > .05 ? it.mz / ml : Math.cos(p.face);
     const [x, z] = this.clampArena(p.x - dx * W.behind, p.z - dz * W.behind);
     const sl = slotAt(this.cfg, this.slots, x, z);
     if (sl >= 0) { const s = this.slots[sl], f = this.fieldAt(sl); if (s.chest || s.bench || (f && f.alive)) return null; }
-    let near = false; this.wallsNear(x, z, W.minGap, w => { if (Math.hypot(w.x - x, w.z - z) < W.minGap) near = true; });
+    let near = false; this.wallsNear(x, z, W.minGap, w => { if (hypot(w.x - x, w.z - z) < W.minGap) near = true; });
     return near ? null : [x, z];
   }
   layWall(p: Player) {
@@ -4215,7 +4216,7 @@ export class Sim {
     for (const w of this.walls) { B[0] = Math.min(B[0], w.x); B[1] = Math.min(B[1], w.z); B[2] = Math.max(B[2], w.x); B[3] = Math.max(B[3], w.z); }
     for (const w of this.walls) { const k = this.wallKey(Math.floor(w.x), Math.floor(w.z)); const c = this.wallGrid.get(k); if (c) c.push(w); else this.wallGrid.set(k, [w]); }
     const L = this.cfg.skills.wall.linkDist;
-    for (const w of this.walls) { const ln: WallPiece[] = []; this.wallsNear(w.x, w.z, L, o => { if (o !== w && Math.hypot(o.x - w.x, o.z - w.z) <= L) ln.push(o); }); this.wallLinks.set(w.id, ln); }
+    for (const w of this.walls) { const ln: WallPiece[] = []; this.wallsNear(w.x, w.z, L, o => { if (o !== w && hypot(o.x - w.x, o.z - w.z) <= L) ln.push(o); }); this.wallLinks.set(w.id, ln); }
   }
   /** every post whose cell touches the square x +- r, z +- r */
   wallsNear(x: number, z: number, r: number, cb: (w: WallPiece) => void) {
@@ -4236,7 +4237,7 @@ export class Sim {
     if (!hit) { e.wSide = 0; return [vx, vz]; }
     if (!e.wSide) e.wSide = sideSum > .05 ? -1 : sideSum < -.05 ? 1 : (e.id % 2 ? 1 : -1); // obstacle on the left -> go right and the other way round
     const k = clamp(1 - nearest / Math.max(.1, look), .35, 1), nx = -vz * e.wSide, nz = vx * e.wSide;
-    const ax = vx * (1 - k) + nx * k * 1.3, az = vz * (1 - k) + nz * k * 1.3, l = Math.hypot(ax, az) || 1;
+    const ax = vx * (1 - k) + nx * k * 1.3, az = vz * (1 - k) + nz * k * 1.3, l = hypot(ax, az) || 1;
     return [ax / l, az / l];
   }
   /** posts and the links between them are solid for animals (toads hop over); stuck at it for stuckTime s, or the post right between it and a
@@ -4247,13 +4248,13 @@ export class Sim {
     const W = this.cfg.skills.wall, R = W.radius, Rs = R * .8;
     let touch: WallPiece | null = null, td = 1e9;
     this.wallsNear(e.x, e.z, e.r + R + W.linkDist, w => {
-      const dx = e.x - w.x, dz = e.z - w.z, dd = Math.hypot(dx, dz), m = e.r + R;
+      const dx = e.x - w.x, dz = e.z - w.z, dd = hypot(dx, dz), m = e.r + R;
       if (dd < m) { if (dd > 1e-3) { e.x = w.x + dx * m / dd; e.z = w.z + dz * m / dd; } else e.x = w.x + m; if (dd < td) { td = dd; touch = w; } }
       for (const o of this.wallLinks.get(w.id) ?? []) {
         if (o.id < w.id) continue; // every link once
         const sx = o.x - w.x, sz = o.z - w.z, L2 = sx * sx + sz * sz || 1, t = clamp(((e.x - w.x) * sx + (e.z - w.z) * sz) / L2, 0, 1);
-        const cx = w.x + sx * t, cz = w.z + sz * t, ex = e.x - cx, ez = e.z - cz, de = Math.hypot(ex, ez), m2 = e.r + Rs;
-        if (de < m2 && de > 1e-3) { e.x = cx + ex * m2 / de; e.z = cz + ez * m2 / de; const nw = t < .5 ? w : o, nd = Math.hypot(e.x - nw.x, e.z - nw.z); if (nd < td) { td = nd; touch = nw; } }
+        const cx = w.x + sx * t, cz = w.z + sz * t, ex = e.x - cx, ez = e.z - cz, de = hypot(ex, ez), m2 = e.r + Rs;
+        if (de < m2 && de > 1e-3) { e.x = cx + ex * m2 / de; e.z = cz + ez * m2 / de; const nw = t < .5 ? w : o, nd = hypot(e.x - nw.x, e.z - nw.z); if (nd < td) { td = nd; touch = nw; } }
       }
     });
     const tw = touch as WallPiece | null;
@@ -4263,14 +4264,14 @@ export class Sim {
     const tp = this.targetPos(e.target); if (!tp) return;
     const dT = dist(e, tp);
     if (e.wD === undefined || dT < e.wD - .3) { e.wD = dT; e.wT = 0; } else e.wT = (e.wT ?? 0) + dt;
-    const ux = tp.x - e.x, uz = tp.z - e.z, ul = Math.hypot(ux, uz) || 1, ox = tw.x - e.x, oz = tw.z - e.z, ahead = (ox * ux + oz * uz) / ul;
+    const ux = tp.x - e.x, uz = tp.z - e.z, ul = hypot(ux, uz) || 1, ox = tw.x - e.x, oz = tw.z - e.z, ahead = (ox * ux + oz * uz) / ul;
     const inWay = dT < W.blockRange && ahead > 0 && ahead < dT && Math.abs(-ox * uz / ul + oz * ux / ul) < R + e.r;
     if ((e.wT ?? 0) >= W.stuckTime || inWay) { e.wAtk = tw.id; e.atkT = Math.min(e.atkT, .3); }
   }
   /** hacks at the post until it breaks (melee damage like on fields); false = nothing (left) to attack */
   private wallAttack(e: Enemy, dt: number) {
     const W = this.cfg.skills.wall, E = this.cfg.enemies, w = this.walls.find(x => x.id === e.wAtk);
-    if (!w || e.leave > 0 || e.fleeing || e.type === 'toad' || Math.hypot(w.x - e.x, w.z - e.z) > e.r + W.radius + .4) { e.wAtk = 0; e.wT = 0; e.wD = undefined; return false; }
+    if (!w || e.leave > 0 || e.fleeing || e.type === 'toad' || hypot(w.x - e.x, w.z - e.z) > e.r + W.radius + .4) { e.wAtk = 0; e.wT = 0; e.wD = undefined; return false; }
     e.face = Math.atan2(w.x - e.x, w.z - e.z); e.atkT -= dt;
     if (e.atkT <= 0) { e.atkT = E.meleeInterval; e.lunge = .2; this.sfx(e.type + '.fieldAttack', e.x, e.z); this.hurtWall(w, E.meleeDamage * e.dmgMul); }
     return true;
@@ -4327,9 +4328,9 @@ export class Sim {
       }
     }
     if (!hit) { e.sSide = 0; return [vx, vz]; }
-    const sx = hit.x2 - hit.x1, sz = hit.z2 - hit.z1, sl = Math.hypot(sx, sz) || 1, ux = sx / sl, uz = sz / sl;
+    const sx = hit.x2 - hit.x1, sz = hit.z2 - hit.z1, sl = hypot(sx, sz) || 1, ux = sx / sl, uz = sz / sl;
     if (!e.sSide) { const dot = ux * vx + uz * vz; e.sSide = dot > .05 ? 1 : dot < -.05 ? -1 : (e.id % 2 ? 1 : -1); }
-    const k = clamp(1 - nearest / Math.max(.1, look), .4, 1), ax = vx * (1 - k) + ux * e.sSide * k * 1.3, az = vz * (1 - k) + uz * e.sSide * k * 1.3, l = Math.hypot(ax, az) || 1;
+    const k = clamp(1 - nearest / Math.max(.1, look), .4, 1), ax = vx * (1 - k) + ux * e.sSide * k * 1.3, az = vz * (1 - k) + uz * e.sSide * k * 1.3, l = hypot(ax, az) || 1;
     return [ax / l, az / l];
   }
   /** the stacks are solid lines; stuck at one for stuckTime s, or it lies between the animal and a close target -> gnaw at it */
@@ -4342,7 +4343,7 @@ export class Sim {
       const [dd, cx, cz] = segDist(e.x, e.z, k.x1, k.z1, k.x2, k.z2), m = e.r + T;
       if (dd < m) {
         if (dd > 1e-3) { e.x = cx + (e.x - cx) * m / dd; e.z = cz + (e.z - cz) * m / dd; }
-        else { const nx = -(k.z2 - k.z1), nz = k.x2 - k.x1, nl = Math.hypot(nx, nz) || 1; e.x = cx + nx / nl * m; e.z = cz + nz / nl * m; }
+        else { const nx = -(k.z2 - k.z1), nz = k.x2 - k.x1, nl = hypot(nx, nz) || 1; e.x = cx + nx / nl * m; e.z = cz + nz / nl * m; }
         if (dd < td) { td = dd; touch = k; }
       }
     }
@@ -4386,7 +4387,7 @@ export class Sim {
       if (p.mycPlace) { const P = me[p.id]; P.my = 1; P.pc = FRUITS.indexOf(this.cfg.arena.startField?.type ?? 'pea'); P.pm = 2; P.ps = this.mycSlots(); } // 26.11.2026 placing a Myzelle: top-down view, crop fields with room
     }
     return {
-      ch: this.chestOn ? this.enemies.filter(e => !e.dead && e.cs >= 0 && !e.fleeing && Math.hypot(e.x - this.thiefPos(e.cs)[0], e.z - this.thiefPos(e.cs)[1]) < .2).length : undefined,
+      ch: this.chestOn ? this.enemies.filter(e => !e.dead && e.cs >= 0 && !e.fleeing && hypot(e.x - this.thiefPos(e.cs)[0], e.z - this.thiefPos(e.cs)[1]) < .2).length : undefined,
       mc: this.merchant ? [r2(this.merchant.x), r2(this.merchant.z), r2(this.merchant.face), this.merchant.st, r2(this.merchant.t), this.merchant.st === 1 ? r2(Math.max(0, this.waveT)) : 0] : undefined,
       t: r2(this.time), ph: this.phase, ts: r2(this.ramp), wv: this.wave, wn: this.cfg.waves.total, dh: r2(this.dayHour()), dc: this.cycleLen(), wp: this.wavePause ? 1 : 0, wt: r2(Math.max(0, this.wavePause ? this.waveT : this.waveEndAt - this.time)), won: this.won ? 1 : 0, lr: this.lvRound, lv: this.level, xp: Math.floor(this.xp), nx: this.need(this.level), ki: this.kills, cx: this.collectedXP, n: this.n, wb: r2(this.wellBonus()), wo: this.wellOpen ? 1 : 0, jc: this.cfg.juice ? BERRIES.flatMap(b => [Math.round(this.juice[b].w / this.cfg.juice!.fill * 1000) / 1000, this.juice[b].lv]) : undefined,
       pl: this.players.map(p => ({

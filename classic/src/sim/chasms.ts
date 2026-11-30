@@ -4,6 +4,7 @@
 // gets holes, the walls are extruded down).
 // The cracks run roughly radially from just outside the garden into the fog and have no side branches: a branch would
 // form a pocket enemies could get stuck in. The fine branching hairline cracks are only painted (view/world.ts).
+import { hypot } from '../hyp';
 import type { Balancing } from '../config';
 
 export interface ChasmCfg {
@@ -51,7 +52,7 @@ export function chasmLayout(cfg: Balancing): ChasmSet {
   const F = cfg.forest, forest: [number, number][] = [], fAng: number[] = [];
   if (F) for (let i = 0; i < F.slots; i++) { const a = F.angleOffset * Math.PI / 180 + i / F.slots * Math.PI * 2; fAng.push(a); forest.push([Math.cos(a) * F.radius, Math.sin(a) * F.radius]); }
   const free = (x: number, z: number, w: number) =>
-    hexes.every(([hx, hz]) => Math.hypot(hx - x, hz - z) > H + C.gardenClear + w) && forest.every(([fx, fz]) => Math.hypot(fx - x, fz - z) > H + C.forestClear + w);
+    hexes.every(([hx, hz]) => hypot(hx - x, hz - z) > H + C.gardenClear + w) && forest.every(([fx, fz]) => hypot(fx - x, fz - z) > H + C.forestClear + w);
   // directions: beside the forest clearings (or evenly when there is no forest), well apart from each other
   const cands: number[] = [];
   if (fAng.length) for (const a of fAng) for (const s of [-1, 1]) cands.push(a + s * rr(C.forestOffset[0], C.forestOffset[1]) * Math.PI / 180);
@@ -70,7 +71,7 @@ export function chasmLayout(cfg: Balancing): ChasmSet {
       if (P) { list.push(P); break; }
     }
   }
-  const set: ChasmSet = { list, rMin: Math.min(...list.map(P => Math.hypot(P.spine[0], P.spine[1]))) - 1, depth: C.depth };
+  const set: ChasmSet = { list, rMin: Math.min(...list.map(P => hypot(P.spine[0], P.spine[1]))) - 1, depth: C.depth };
   memo.set(cfg, set); return set;
 }
 
@@ -94,7 +95,7 @@ function crack(C: ChasmCfg, a0: number, rr: (a: number, b: number) => number, fr
   const n = sx.length; w[0] = 0;
   const top: number[] = [], mid: number[] = [], bot: number[] = [], L: number[][] = [], Rt: number[][] = [], Lm: number[][] = [], Rm: number[][] = [], Lb: number[][] = [], Rb: number[][] = [];
   for (let i = 0; i < n; i++) {
-    const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1); let tx = sx[b] - sx[a], tz = sz[b] - sz[a]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+    const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1); let tx = sx[b] - sx[a], tz = sz[b] - sz[a]; const tl = hypot(tx, tz) || 1; tx /= tl; tz /= tl;
     const nx = -tz, nz = tx, jl = rr(.75, 1.25), jr = rr(.75, 1.25), hl = w[i] / 2 * jl, hr = w[i] / 2 * jr;
     if (!free(sx[i] + nx * hl, sz[i] + nz * hl, 0) || !free(sx[i] - nx * hr, sz[i] - nz * hr, 0)) return null;
     if (i === 0) continue;
@@ -120,7 +121,7 @@ function nearest(P: ChasmPoly, x: number, z: number) {
     const ax = T[j * 2], az = T[j * 2 + 1], bx = T[i * 2], bz = T[i * 2 + 1];
     if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) inside = !inside;
     const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2));
-    const cx = ax + ex * t, cz = az + ez * t, d = Math.hypot(x - cx, z - cz);
+    const cx = ax + ex * t, cz = az + ez * t, d = hypot(x - cx, z - cz);
     if (d < bd) { bd = d; qx = cx; qz = cz; const el = Math.sqrt(l2); tx = ex / el; tz = ez / el; }
   }
   return { d: bd, qx, qz, tx, tz, inside };
@@ -129,13 +130,13 @@ const near = (P: ChasmPoly, x: number, z: number, m: number) => x > P.minx - m &
 
 /** is (x, z) inside a crack or closer than margin m to one? */
 export function inChasm(S: ChasmSet, x: number, z: number, m = 0) {
-  if (!S.list.length || Math.hypot(x, z) < S.rMin - m) return false;
+  if (!S.list.length || hypot(x, z) < S.rMin - m) return false;
   for (const P of S.list) if (near(P, x, z, m)) { const q = nearest(P, x, z); if (q.inside || q.d < m) return true; }
   return false;
 }
 /** pushes a body of radius r out of the cracks (solid edge, nobody falls in); returns true when it was moved */
 export function chasmPush(S: ChasmSet, p: { x: number; z: number }, r: number) {
-  if (!S.list.length || Math.hypot(p.x, p.z) < S.rMin - r) return false;
+  if (!S.list.length || hypot(p.x, p.z) < S.rMin - r) return false;
   let moved = false;
   for (let it = 0; it < 2; it++) {
     let any = false;
@@ -143,7 +144,7 @@ export function chasmPush(S: ChasmSet, p: { x: number; z: number }, r: number) {
       if (!near(P, p.x, p.z, r)) continue;
       const q = nearest(P, p.x, p.z);
       if (!q.inside && q.d >= r) continue;
-      let dx = p.x - q.qx, dz = p.z - q.qz; const l = Math.hypot(dx, dz);
+      let dx = p.x - q.qx, dz = p.z - q.qz; const l = hypot(dx, dz);
       if (l < 1e-5) { dx = -q.tz; dz = q.tx; } else { dx /= l; dz /= l; }
       if (q.inside) { dx = -dx; dz = -dz; }
       p.x = q.qx + dx * r; p.z = q.qz + dz * r; any = moved = true;
@@ -154,7 +155,7 @@ export function chasmPush(S: ChasmSet, p: { x: number; z: number }, r: number) {
 }
 /** enemy steering: heading (vx, vz) would run into a crack within `look` m -> slide along its edge instead */
 export function chasmSteer(S: ChasmSet, x: number, z: number, vx: number, vz: number, look: number, r: number, bias: number): [number, number] {
-  if (!S.list.length || Math.hypot(x, z) < S.rMin - look - r) return [vx, vz];
+  if (!S.list.length || hypot(x, z) < S.rMin - look - r) return [vx, vz];
   const fx = x + vx * look, fz = z + vz * look;
   for (const P of S.list) {
     if (!near(P, fx, fz, r)) continue;

@@ -17,6 +17,7 @@ import { Tutorial } from './ui/tutorial';
 import { TechTree, researchBar } from './ui/techtree';
 import { BuildBtn } from './ui/build';
 import { LevelChoice } from './ui/levelchoice';
+import { dynRes } from './view/core';
 import { SettingsPages, TAB_ICONS, Tab, disp, fpsFrame, loadSettings } from './ui/settings';
 import { creditsHtml } from './ui/credits';
 import { startOffline, watchCoop } from './offline';
@@ -151,7 +152,7 @@ class Game {
     const loop = (now: number) => {
       requestAnimationFrame(loop); lastRaf = performance.now();
       if (disp.fpsCap && now - last < 1000 / disp.fpsCap - 1.5) return; // Optionen > Grafik > Bildrate
-      const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now; this.frame(dt); fpsFrame(now);
+      const raw = now - last, dt = Math.max(0, Math.min(.05, raw / 1000)); last = now; this.frame(dt); fpsFrame(now); if (this.mode !== 'idle') dynRes(raw, 1000 / (disp.fpsCap || 60));
     };
     requestAnimationFrame(loop);
     // browsers stop requestAnimationFrame in hidden tabs: a co-op host keeps simulating for the others

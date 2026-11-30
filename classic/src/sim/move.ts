@@ -1,5 +1,6 @@
 // Player movement as plain functions (25.11.2026, Koop-Netcode): the simulation and the co-op guest's prediction of its
 // own figure run exactly the same code, so a guest's figure moves at once and the host's answer later matches.
+import { hypot } from '../hyp';
 import type { Balancing } from '../config';
 import type { Intent } from './snap';
 import { chasmLayout, chasmPush, PLAYER_R } from './chasms';
@@ -35,19 +36,19 @@ export function walkStep(cfg: Balancing, p: MoveState, it: Intent, mx: number, m
 }
 export function clampArena(cfg: Balancing, sb: MoveCtx['sb'], x: number, z: number): [number, number] {
   if (sb) return [clamp(x, -sb.W, sb.W), clamp(z, -sb.D, sb.D)];
-  const R = cfg.arena.radius, r = Math.hypot(x, z); return r > R ? [x * R / r, z * R / r] : [x, z];
+  const R = cfg.arena.radius, r = hypot(x, z); return r > R ? [x * R / r, z * R / r] : [x, z];
 }
 /** the chest in the centre is solid */
 export function chestPush(p: { x: number; z: number }) {
-  const d = Math.hypot(p.x, p.z), R = .75;
+  const d = hypot(p.x, p.z), R = .75;
   if (d < R) { const k = d > 1e-3 ? R / d : 0; p.x = d > 1e-3 ? p.x * k : 0; p.z = d > 1e-3 ? p.z * k : R; }
 }
 /** 25.11.2026 the Werkbank is solid like the chest (circle of radius r, player radius included) */
 export function benchPush(p: { x: number; z: number }, b: { x: number; z: number; r: number }) {
-  const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz);
+  const dx = p.x - b.x, dz = p.z - b.z, d = hypot(dx, dz);
   if (d < b.r) { if (d > 1e-3) { p.x = b.x + dx * b.r / d; p.z = b.z + dz * b.r / d; } else p.z = b.z + b.r; }
 }
-export const normMove = (it: Intent): [number, number, number] => { let mx = it.mx, mz = it.mz; const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; } return [mx, mz, ml]; };
+export const normMove = (it: Intent): [number, number, number] => { let mx = it.mx, mz = it.mz; const ml = hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; } return [mx, mz, ml]; };
 
 /** one step of the guest's own figure, the same order as Sim.updatePlayer (sprint, walk, arena, chest) */
 export function predictStep(cfg: Balancing, p: MoveState, it: Intent, dt: number, c: MoveCtx) {

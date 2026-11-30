@@ -303,7 +303,7 @@ function smoothGeo(g: THREE.BufferGeometry) {
   }
   return o;
 }
-const outlineMats = new Map<string, THREE.ShaderMaterial>();
+const outlineMats = new Map<string, THREE.ShaderMaterial>(), outlineSkin = new Map<THREE.ShaderMaterial, THREE.ShaderMaterial>();
 function outlineMat(color: number, width: number, glow = true) {
   const key = color + ':' + width + ':' + glow; let m = outlineMats.get(key);
   if (!m) {
@@ -332,11 +332,14 @@ function outlineMat(color: number, width: number, glow = true) {
 /** add a glowing outline in the given colour around all lit parts below root (eyes, shield, stars stay without) */
 export function addOutline(root: THREE.Object3D, color: number, width = .03, glow = true) {
   // (the animal player body is one skinned mesh with two materials: fur + overalls)
+  // 30.11.2026 own material for the skinned hulls: one material on skinned AND rigid meshes made three.js look up the program
+  // again at every switch (twice per frame per player, with garbage); same shader, same uniforms
   const mat = outlineMat(color, width, glow), list: THREE.Mesh[] = [];
+  let skinMat = outlineSkin.get(mat); if (!skinMat) { skinMat = mat.clone(); skinMat.uniforms = mat.uniforms; outlineSkin.set(mat, skinMat); }
   root.traverse(o => { const m = o as THREE.Mesh; const mt = Array.isArray(m.material) ? m.material[0] : m.material; if (m.isMesh && mt?.type === 'MeshStandardMaterial') list.push(m); });
   for (const m of list) {
     const sk = m as THREE.SkinnedMesh;
-    if (sk.isSkinnedMesh) { const h = new THREE.SkinnedMesh(smoothGeo(m.geometry), mat); h.castShadow = false; h.renderOrder = -1; h.frustumCulled = false; m.parent!.add(h); h.bind(sk.skeleton, sk.bindMatrix); }
+    if (sk.isSkinnedMesh) { const h = new THREE.SkinnedMesh(smoothGeo(m.geometry), skinMat); h.castShadow = false; h.renderOrder = -1; h.frustumCulled = false; m.parent!.add(h); h.bind(sk.skeleton, sk.bindMatrix); }
     else { const h = new THREE.Mesh(smoothGeo(m.geometry), mat); h.castShadow = false; h.renderOrder = -1; m.add(h); }
   }
 }

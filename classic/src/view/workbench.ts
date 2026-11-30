@@ -5,6 +5,7 @@
 // idea being researched hangs from it on a little parchment sign (canvas texture: idea colour, SVG icon, short name), above
 // it a progress bar in the XP colour. Ready = the bar pulses, the sign glows and swings. No lights (shader prewarm rule).
 // Hammer: claw hammer for the figure's hand (origin = grip, handle along +z, striking face towards -y).
+import { bakeStatic } from './plantmerge';
 import * as THREE from 'three';
 import { R, V3, craftKit, lathe, mesh, profile, rbox, rod, sph } from './craftkit';
 
@@ -120,7 +121,9 @@ export function createWorkbench(opts: { xpColor?: number; tank?: boolean } = {})
   const K = craftKit(), group = new THREE.Group(), body = new THREE.Group(); group.add(body);
   const T = BENCH_TOP, W = 1.45, D = .66, th = .075;
   const PH = 1.62;
-  if (opts.tank) thinktank(body); else {
+  // 30.11.2026 everything up to the idea holder never moves on its own: baked into one mesh per material below (plantmerge.ts)
+  const stat = new THREE.Group(); body.add(stat);
+  { const body = stat; if (opts.tank) thinktank(body); else {
   // ---- top: thick planks (one mesh, plank seams in the texture), a slightly thicker front board ----
   const top = mesh(body, rbox(W, th, D, .012), K.oakTop, 0, T - th / 2, 0); top.receiveShadow = true;
   mesh(body, rbox(W + .02, th + .03, .1, .012), K.oak, 0, T - th / 2 - .012, D / 2 - .03).receiveShadow = true;
@@ -181,7 +184,7 @@ export function createWorkbench(opts: { xpColor?: number; tank?: boolean } = {})
   const pliers = new THREE.Group(); pliers.position.set(.45, T + .22, -D / 2 + .1); body.add(pliers);
   for (const sd of [-1, 1]) { const arm = mesh(pliers, rbox(.014, .2, .01, .004), K.paintRed, sd * .02, -.05, 0); arm.rotation.z = sd * .12; }
   mesh(pliers, rbox(.03, .06, .014, .005), K.iron, 0, .07, 0);
-  }
+  } }
   // ---- idea holder: hook on the crossbar, the sign hangs on two strings ----
   const hang = new THREE.Group(); if (opts.tank) hang.position.set(TANK_TIP.x, TANK_TIP.y - .03, TANK_TIP.z); else hang.position.set(0, PH - .04, -D / 2 + .1); body.add(hang);
   mesh(hang, new THREE.TorusGeometry(.03, .006, 6, 14, Math.PI * 1.4), K.brass, 0, -.03, .02).rotation.z = Math.PI * .8; // hook
@@ -214,6 +217,7 @@ export function createWorkbench(opts: { xpColor?: number; tank?: boolean } = {})
   for (const m of [fr, bk, fill, shine, barGlow]) { m.renderOrder = 3; m.castShadow = false; }
   group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m !== card && !(m.material as THREE.Material).transparent) m.receiveShadow = true; });
 
+  bakeStatic(stat);
   let idea: Idea | null = null, ideaKey = '', prog = 0, shown = 0, ready = false, t = 0, kick = 0, kickV = 0, flash = 0, shake = 0;
   const redraw = () => {
     const key = ideaKey;

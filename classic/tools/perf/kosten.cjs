@@ -15,8 +15,13 @@ const DEV = { pc: { viewport: { width: 640, height: 360 } }, handy: { viewport: 
   await p.evaluate(() => { const G = window.__pog, s = G.sim, pl = s.players[0]; // start pick / tutorial away, no wave timer
     if (pl.offers) s.pick(pl.id, pl.offers[0].key); for (const el of document.querySelectorAll('#tutorial, .tut, #levelup')) el.hidden = true;
     s.waveT = 1e9; });
+
+  // 30.11.2026 LATE=1: late-game farm (most slots built: every crop type + buildings, via the cheat build) before measuring
+  if (process.env.LATE) await p.evaluate(() => { const s = window.__pog.sim, T = ['pea', 'wheat', 'well', 'blue', 'mill', 'cran', 'press', 'black', 'bakery', 'chili', 'compost', 'asp', 'myco', 'cab', 'lemon', 'nut', 'pea', 'wheat', 'blue', 'chili'];
+    let k = 0; s.slots.forEach((sl, i) => { if (k >= T.length || sl.chest || sl.bench || s.fieldAt(i)) return; const n = s.fields.length; s.cheatBuild(i, T[k]); if (s.fields.length > n) k++; }); });
+  if (process.env.LATE) await p.waitForTimeout(4000);
   await p.waitForTimeout(1500);
-  console.log(await p.evaluate(() => JSON.stringify({ ph: window.__pog.sim.phase, en: window.__pog.sim.enemies.length, wave: window.__pog.sim.wave })));
+  console.log(await p.evaluate(() => JSON.stringify({ fields: window.__pog.sim.fields.length, ph: window.__pog.sim.phase, en: window.__pog.sim.enemies.length, wave: window.__pog.sim.wave })));
   await p.evaluate(() => {
     const gl = window.__core.renderer.getContext(); window.__pc = { calls: 0, tris: 0, noDraw: false };
     for (const m of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const f = gl[m].bind(gl); gl[m] = (...a) => { window.__pc.calls++; window.__pc.tris += (a[1] / 3) * (m.endsWith('Instanced') ? a[a.length - 1] : 1); if (!window.__pc.noDraw) f(...a); }; }

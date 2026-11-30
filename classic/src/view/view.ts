@@ -1,5 +1,6 @@
 // Renders Snap objects. Same path for host (snap every frame) and clients (snaps at net rate,
 // smoothed here). Events trigger particles, sounds and hit effects.
+import { mergeClump, syncClump, disposeMerged } from './plantmerge';
 import * as THREE from 'three';
 import { Balancing, BERRIES, COMBOS, BuildingType, ENEMIES, EnemyType, FRUITS, FruitType, isBuilding, MUSHROOMS, SKILLS, SkillId, Weapon, WEAPONS } from '../config';
 import { buildBuilding, chestModel, type BuildingView } from './buildings';
@@ -608,7 +609,7 @@ export class GameView {
     this.flourFx.setConfig(cfg);
   }
   reset() {
-    for (const c of [...this.dyn.children]) this.dyn.remove(c);
+    for (const c of [...this.dyn.children]) { this.dyn.remove(c); disposeMerged(c); }
     for (const c of [...barGroup.children]) barGroup.remove(c);
     for (const id of this.players.keys()) benchWork('p' + id, false);
     this.bench = null; this.benchDust.clear(); this.wallPool.clear(); this.wallInit = false; this.wallSig = NaN; this.wallList.length = 0; this.sackPool.clear(); this.sackInit = false; this.sackSig = NaN; this.sackList.length = 0;
@@ -910,6 +911,10 @@ export class GameView {
       lava.position.y = .03; lava.rotation.y = rand(0, 7); lava.renderOrder = 2; g.add(lava);
     }
     for (const m of fruits) m.userData.mat0 = m.material; // ripe material (unripe: green, see animCrop)
+    // 30.11.2026 one mesh per material and clump instead of ~50 single parts (plantmerge.ts): fruits become anchors
+    if (type !== 'nut') { const swap = new Map<THREE.Object3D, THREE.Mesh>();
+      for (const c of plant.children) { const fr = (c.userData.fr || []) as THREE.Mesh[], { anchors, merged } = mergeClump(c, fr); fr.forEach((m, i) => swap.set(m, anchors[i])); c.userData.fr = anchors; c.userData.mc = merged; }
+      for (let i = 0; i < fruits.length; i++) fruits[i] = swap.get(fruits[i]) ?? fruits[i]; }
     const v: FieldView = { order: plantOrder(slot), leafC: mats.leaf.color.clone(), headC: mats.head.color.clone(), bedMat, g, plant, fruits, mats, rim, bar: makeBar(1.1, .09, 0x6fcf4a), alive: true, type: FRUITS.indexOf(type), rarity: 0, prog: 0, pulse, edge: 0, ep: 0, pos: -1, tilled: false, x: p.x, z: p.z, shake: 0, glow: 0, hit: 0, comb: 0, combs: [0, 0, 0, 0, 0, 0], bmats, bglow: [0, 0, 0, 0, 0, 0], ftype: type, lava, lavaT: 9, lv: 0, rate: 0 };
     v.bar.position.set(p.x, 1.1, p.z);
     this.fields.set(slot, v);
@@ -964,7 +969,7 @@ export class GameView {
       c.rotation.z = Math.cos(now * 27 + i * 1.3) * .28 * cb;
       c.scale.y = (c.userData.sy ?? 1) * (c.userData.gy ?? 1) * (1 - (one ? .05 : .18) * cb + Math.sin(now * 38 + i) * .08 * cb);
     });
-    if (!one) this.animCrop(v, dt);
+    if (!one) { this.animCrop(v, dt); for (const c of v.plant.children) if (c.userData.mc) syncClump(c.userData.mc); }
   }
   /** crop cycle look (23.11.2026, Basti: clear states, no soft fading, every change snaps):
    *  ripe / being harvested: full plants, big coloured fruit (wheat golden); fruit shaken off by the rake grows back right away.
@@ -1150,13 +1155,14 @@ export class GameView {
     for (let i = this.vanishing.length - 1; i >= 0; i--) {
       const q = this.vanishing[i]; q.t += dt; const k = Math.min(1, q.t / .6);
       q.pl.scale.set(1 - k * .6, Math.max(.01, (1 - k) * .55), 1 - k * .6); q.pl.position.y = -k * .15;
-      if (k >= 1) { this.dyn.remove(q.g); this.vanishing.splice(i, 1); }
+      if (k >= 1) { this.dyn.remove(q.g); disposeMerged(q.g); this.vanishing.splice(i, 1); }
     }
   }
-  private removeField(slot: number, v: FieldView) { this.dyn.remove(v.g, ...v.pulse); barGroup.remove(v.bar); this.fields.delete(slot); }
+  private removeField(slot: number, v: FieldView) { this.dyn.remove(v.g, ...v.pulse); disposeMerged(v.g); barGroup.remove(v.bar); this.fields.delete(slot); }
   private killField(v: FieldView) {
     v.mats.leaf.color.set(0x4a3a24); v.mats.head.color.set(0x5a4a2a); v.plant.scale.set(1, .55, 1);
     v.fruits.forEach(f => f.visible = false);
+    for (const c of v.plant.children) if (c.userData.mc) syncClump(c.userData.mc);
   }
   private setCarry(v: EView, carry: string) {
     v.carry = carry; const c = v.P.carry; for (const ch of [...c.children]) c.remove(ch);

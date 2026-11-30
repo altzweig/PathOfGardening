@@ -8,7 +8,7 @@ const DEV = { pc: { viewport: { width: 640, height: 360 } }, handy: { viewport: 
   const p = await (await b.newContext(DEV[dev])).newPage();
   if (dev === 'handy') { const cdp = await p.context().newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 }); }
   p.on('pageerror', e => console.log('ERR', e.message));
-  await p.goto('http://localhost:5174/?perf', { timeout: 600000 });
+  await p.goto('http://localhost:' + (process.env.PORT || 5174) + '/?perf', { timeout: 600000 });
   await p.waitForFunction(() => window.__pog && window.__core && !document.querySelector('#menu').hidden, null, { timeout: 600000, polling: 200 });
   await p.waitForTimeout(1500);
   await p.evaluate(() => { const G = window.__pog; G.startSolo(false); }); await p.waitForTimeout(3000);
@@ -37,6 +37,11 @@ const DEV = { pc: { viewport: { width: 640, height: 360 } }, handy: { viewport: 
   await p.waitForTimeout(1500);
   console.log(await p.evaluate(() => { const r = {}; for (const v of window.__pog.view.enemies.values()) { if (r[v.type]) continue; let t = 0, k = 0; v.g.traverse(o => { if (o.isMesh && o.visible && o.renderOrder !== -1) { k++; t += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } }); r[v.type] = { meshes: k, tris: t }; } return JSON.stringify(r); }));
   out.push(await measure(N + ' Gegner'));
+  if (process.env.QUICK) {
+    // 30.11.2026 everyone stunned (stars) as a second case
+    await p.evaluate(() => { for (const e of window.__pog.sim.enemies) { e.stun = 1e6; e.stunMax = 1e6; } }); await p.waitForTimeout(1500);
+    out.push(await measure(N + ' Gegner betäubt'));
+    console.table(out); await b.close(); return; }
   const C = 'window.__core', V = 'window.__pog.view';
   const toggle = js => p.evaluate(js);
   await toggle(`${V}.dyn.traverse(o => { if (o.renderOrder === -1 && o.isMesh) o.visible = false; })`); out.push(await measure('  ohne Outlines'));

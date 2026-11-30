@@ -195,7 +195,7 @@ const hazePass = new ShaderPass({
     void main(){
       vec2 off=vec2(0.);
       for(int i=0;i<4;i++){ if(i>=uN) break; vec4 h=uH[i];
-        vec2 d=vUv-h.xy; d.x*=uAsp; float up=clamp(d.y/max(.001,h.z*1.6),-.4,1.);   // column rising above the fire
+        vec2 d=vUv-h.xy; d.x*=uAsp; h.z=max(h.z,.001); float up=clamp(d.y/max(.001,h.z*1.6),-.4,1.);   // column rising above the fire
         float m=exp(-d.x*d.x/(h.z*h.z*.55))*smoothstep(-.4,0.,up)*smoothstep(1.,.2,up);
         float t=uTime*5.;
         vec2 w=vec2(sin(vUv.y*260.-t*2.3+sin(vUv.x*90.+t)*1.6), cos(vUv.x*210.+vUv.y*110.-t*2.7))*(.6+.4*sin(vUv.y*37.-t));
@@ -306,7 +306,7 @@ export class FlourFX {
       this.burn.put(v);
       v.heat = tf < 0 ? 0 : Math.min(1, tf * 4) * Math.max(0, 1 - Math.max(0, tf - end + this.fp.burnOut) / (this.fp.burnOut + .6));
       if (v.heat > .02 && (!best || v.heat > best.heat)) best = v;
-      if (v.heat > .02 && haze.length < 4 && this.fp.haze > 0 && gfx.quality !== 'niedrig') haze.push(this.hazeOf(v));
+      if (v.heat > .02 && haze.length < 4 && this.fp.haze > 0 && gfx.quality !== 'niedrig') { const h = this.hazeOf(v); if (Number.isFinite(h.x + h.y + h.z + h.w)) haze.push(h); } // 30.11.2026 prewarm (camera not set up yet) gave NaN = NaN texture lookups over the whole screen
     }
     this.U.uTime.value = t; this.U.uPx.value = pxScale; this.U.uStep.value = this.all.n >= LAYER_HALF && this.layers() > 2 ? 2 : 1;
     this.upload();

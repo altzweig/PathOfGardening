@@ -16,9 +16,12 @@ class Orb {
   private shown = -1; private target = 1; private drawn = '';
   /** rim arc (shield / stamina) 0..1, -1 = none; dim = drained (stamina locked) */
   private arc = -1; private arcShown = -1; private arcDim = false;
+  /** 30.11.2026 css width, kept by a ResizeObserver: reading clientWidth every frame forced a layout of the whole HUD (~1 ms/frame) */
+  private w = -1;
   constructor(public kind: 'hp' | 'xp', parent: HTMLElement) {
     this.cv = document.createElement('canvas'); this.cv.className = 'orbCv';
     parent.appendChild(this.cv);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { this.w = this.cv.clientWidth; }).observe(this.cv);
     this.ctx = this.cv.getContext('2d')!;
     const load = (l: string) => { const i = new Image(); i.src = `hud/orb-${kind}-${l}.webp`; i.onload = () => { this.drawn = ''; }; return i; };
     this.img = { back: load('back'), fill: load('fill'), front: load('front') };
@@ -28,7 +31,7 @@ class Orb {
   /** jump instead of animating (new game, level-up resets the XP orb) */
   snap() { this.shown = this.target; }
   tick(dt: number, t: number) {
-    const el = this.cv, w = el.clientWidth; if (!w) return;
+    const el = this.cv; if (this.w < 0) this.w = el.clientWidth; const w = this.w; if (!w) return;
     const px = Math.round(w * Math.min(2, devicePixelRatio || 1));
     if (el.width !== px) { el.width = el.height = px; this.drawn = ''; }
     if (this.shown < 0) this.shown = this.target;

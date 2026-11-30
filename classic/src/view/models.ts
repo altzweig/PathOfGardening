@@ -281,7 +281,7 @@ export function buildEnemy(type: EnemyType, boss = false, id?: number) {
     const sh = new THREE.Mesh(GEO.sph, shieldBase.clone()); (sh.material as THREE.ShaderMaterial).uniforms.uTime = windU; sh.scale.setScalar(.72); sh.position.y = .44; g.add(sh); P.shield = sh;
   }
   const stars = P.stars; stars.visible = false; stars.position.y = a.key === 'f_qualle' ? .72 : type === 'toad' || type === 'hedgehog' || type === 'squirrel' ? .65 : type === 'stump' ? 2.85 : .9; g.add(stars);
-  for (let i = 0; i < 3; i++) part(stars, GEO.sph, new THREE.MeshBasicMaterial({ color: 0x9cff60 }), .045, .045, .045, Math.cos(i * 2.1) * .22, 0, Math.sin(i * 2.1) * .22, false);
+  // 30.11.2026: the 3 stun stars are no meshes any more (were 3 draw calls + 3 materials per stunned enemy): herd.ts StunStars draws all at once
   return { g, P };
 }
 

@@ -163,7 +163,7 @@ class Game {
       const dt = Math.min(.1, (now - last) / 1000); last = now; this.frame(dt, true);
     };
     (window as any).__pog = this;
-    if (location.search.includes('perf')) import('./view/core').then(c => { (window as any).__core = c; }); // perf measurements (tools/perf)
+    if (location.search.includes('perf')) { import('./view/core').then(c => { (window as any).__core = c; }); import('three').then(T => { (window as any).__THREE = T; }); } // perf measurements (tools/perf)
   }
   /** garden behind the menus */
   idle() {

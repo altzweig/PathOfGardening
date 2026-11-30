@@ -37,7 +37,7 @@ import {
 import { ASP_TIP_BUSH, BUSH_MAT, juiceBottle, CHILI_STEM, EYE_COL, FRUIT_COL, FRUIT_HEX, PLAYER_RING, PROJ_ASP, PROJ_ASP_TIP, PlantMats, ELITE_COL, INK, buildEnemy, buildPlant, buildPlayer, fruitMesh, EnemyParts } from './models';
 import { BOSS_KEY, DEATH_TIME, animalKey, setEnemyLook, setRim, variantKeys } from './animals';
 import { FUNGUS_SPORE } from './fungi';
-import { AnimState, Herd } from './herd';
+import { AnimState, Herd, StunStars } from './herd';
 import { loadNature, natureMesh } from './nature';
 import { setBareRoom } from './world';
 import { buildWorld, setChasms, setEarthSpots, updateGround, clearEyes, updateEyes, warnEyes, updateFog, syncTorches, updateTorches } from './world';
@@ -214,6 +214,8 @@ export class GameView {
   /** all animals: one instanced draw per species with baked motion (herd.ts, 25.11.2026) */
   private _herd: Herd | null = null;
   private get herd() { return this._herd ??= new Herd(scene, this.cfg?.enemies.hedgehog.puffScale ?? .3); }
+  private _stars: StunStars | null = null;
+  private get stunStars() { return this._stars ??= new StunStars(scene, GEO.ico); }
   private herdItem(v: EView) { return { key: v.key, st: v.st, g: v.g, body: v.P.body, mat: v.P.mats[0], eyeMat: v.P.a.eyeMat, spineMat: v.P.spines, tongue: v.P.tongue }; }
   private fruits = new Map<number, FView>();
   private projs = new Map<number, JView>();
@@ -616,7 +618,7 @@ export class GameView {
     this.setPlacing(null);
     this.vanishing.length = 0; this.confirmSlot = -1;
     this.chest = null; this.chestFn = null; this.merchant.clear(); merchantReset(); this.myc.clear(); this.chestBar = null; this.chestKick = 0;
-    this.flourFx.clear(); this._bfx?.clear(); this.rifts.clear(); this.rise.clear(); this.minePool.clear(); this.shroomPool?.clear(); for (const el of this.shBars.values()) el.remove(); this.shBars.clear(); this.compEl?.remove(); this.compEl = null; this.chestEl?.remove(); this.chestEl = null; this.eggFx.clear(); stopAllLoops(); this.heat.clear(); this.fire.clear(); PART.clear(); clearFx(); clearBolts(); clearEyes(); this.snap = null; this.fieldKey = ''; this.bits.length = 0;
+    this.flourFx.clear(); this._bfx?.clear(); this.rifts.clear(); this.rise.clear(); this.minePool.clear(); this._stars?.clear(); this.shroomPool?.clear(); for (const el of this.shBars.values()) el.remove(); this.shBars.clear(); this.compEl?.remove(); this.compEl = null; this.chestEl?.remove(); this.chestEl = null; this.eggFx.clear(); stopAllLoops(); this.heat.clear(); this.fire.clear(); PART.clear(); clearFx(); clearBolts(); clearEyes(); this.snap = null; this.fieldKey = ''; this.bits.length = 0;
   }
 
   // ---------------- state ----------------
@@ -1389,6 +1391,7 @@ export class GameView {
       for (let k = 1; k <= 3; k++) add(bombMesh(k, 0));
       add(fruitMesh('cab', 1, false, true)); add(fruitMesh('cab', .6, false, false)); add(nodeMesh()); add(mineObj(false)); add(mineObj(true));
       for (const f of FRUITS) add(fruitMesh(f, 1));
+      this.stunStars.warm();
       this.herd.warm([...ENEMIES.filter(e => e !== 'squirrel').map(e => animalKey(e)), animalKey('raccoon', true), ...Object.values(BOSS_KEY), ...variantKeys()]); // instanced animals: one of each species (baked motion)
       add(merchantWarm()); // Händler: paled colours, golden sweep, tarp dissolve
       // 25.11.2026 Werkbank-Techtree: pea pistol + pea, wheat shotgun, workbench (sign, bar, glow), hammer, pea vines
@@ -1411,7 +1414,7 @@ export class GameView {
     const wb = makeBar(.5, .05, 0xd23a2e); wb.position.set(0, -50, 0);
     try { renderer.compile(barScene, camera); } catch { /* the render below still compiles */ }
     syncBarPass(); composer.render(); barGroup.remove(wb); enemyBars.begin(); enemyBars.end();
-    scene.remove(G); this.bfx.unwarm(); this.myc.unwarm(); this.flourFx.clear(); this.minePool.clear(); this.shroomPool?.clear(); this.benchDust.clear(); this.wallPool.clear(); this.wallSig = NaN; this.sackPool.clear(); this.sackSig = NaN; merchantReset();
+    scene.remove(G); this._stars?.clear(); this.bfx.unwarm(); this.myc.unwarm(); this.flourFx.clear(); this.minePool.clear(); this.shroomPool?.clear(); this.benchDust.clear(); this.wallPool.clear(); this.wallSig = NaN; this.sackPool.clear(); this.sackSig = NaN; merchantReset();
   }
   frame(dt: number) {
     dt = Math.max(0, dt); // 25.11.2026: the first rAF after a long prewarm can hand in a negative dt (timers ran backwards: red hurt screen)
@@ -1422,9 +1425,9 @@ export class GameView {
     if (!s && this._herd) { this._herd.begin(); this._herd.end(); }
     if (s) {
       for (const v of this.players.values()) this.animPlayer(v, dt, k);
-      enemyBars.begin(); this.herd.begin();
-      for (const v of this.enemies.values()) { this.animEnemy(v, dt, k, now); this.herd.push(this.herdItem(v)); }
-      enemyBars.end();
+      enemyBars.begin(); this.herd.begin(); this.stunStars.begin();
+      for (const v of this.enemies.values()) { this.animEnemy(v, dt, k, now); this.herd.push(this.herdItem(v)); if (v.P.stars.visible) this.stunStars.push(v.g, v.P.stars); }
+      enemyBars.end(); this.stunStars.end();
       for (let i = this.corpses.length - 1; i >= 0; i--) { // baked death motion, then sinks into the ground
         const c = this.corpses[i]; c.t += dt; if (c.t >= DEATH_TIME) { this.dyn.remove(c.v.g); this.corpses.splice(i, 1); continue; }
         const v = c.v; v.st.death(this.herd.baked(v.key), c.t); v.P.body.position.set(0, 0, 0); v.P.body.scale.set(1, 1, 1);

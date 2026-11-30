@@ -100,7 +100,7 @@ function arrowGeo() {
   const core = new THREE.OctahedronGeometry(1, 0); core.scale(.09, .09, .5);
   const parts = [core];
   for (let i = 0; i < 4; i++) { const s = new THREE.ConeGeometry(.04, .22, 4); s.rotateZ(-Math.PI / 2); s.translate(.1, 0, 0); s.rotateZ(i * Math.PI / 2 + .4); s.rotateY(-.5); s.translate(0, 0, -.08 - i * .05); parts.push(s as unknown as THREE.OctahedronGeometry); }
-  return mergeGeometries(parts.map(g => g.toNonIndexed()));
+  return mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g));
 }
 const ICE_MAT = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, emissive: 0x3d9ee8, emissiveIntensity: .9, roughness: .12, metalness: .1, flatShading: true, transparent: true, opacity: .88 });
 const CLUMP_MAT = new THREE.MeshStandardMaterial({ color: 0xd6efff, emissive: 0x2a6fae, emissiveIntensity: .55, roughness: .25, metalness: .05, flatShading: true });

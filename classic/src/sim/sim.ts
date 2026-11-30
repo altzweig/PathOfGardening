@@ -1326,6 +1326,24 @@ export class Sim {
     if (fresh) p.ammo[ammoPool(id)] += Math.max(0, shots) * (this.cfg.skills[id] as any).ammoPerShot;
     if (id === 'blue') p.berry = this.berries[0] ?? 'blue';
   }
+  /** 30.11.2026 (Basti) vorerst: a weapon comes for free with its field (balancing fieldWeapons). Every player gets it with
+   *  research.weaponShots shots as soon as a living field of that type stands (also guests, loaded games); the techtree shows it researched. */
+  private fwT = 0;
+  private tickFieldWeapons(dt: number) {
+    const FW = this.cfg.fieldWeapons; if (!FW || (this.fwT -= dt) > 0) return; this.fwT = .25;
+    const shots = this.cfg.research?.weaponShots ?? 10;
+    for (const f of this.fields) {
+      const ws = f.alive ? FW[f.type] : undefined; if (!ws) continue;
+      for (const sid of ws) {
+        if (!(SKILLS as string[]).includes(sid)) continue;
+        let fresh = false;
+        for (const p of this.players) if (!p.skills[sid].learned) { this.giveWeapon(p, sid, shots); fresh = true; }
+        const n = rNodes(this.cfg).find(x => x.kind === 'weapon' && x.ref === sid);
+        if (n && !nodeDone(this.cfg, this.rs, n.id)) { this.rs.done.push(n.id); this.rs.n += nodeCount(this.cfg, n); if (this.rs.cur === n.id) { this.rs.cur = null; this.rs.ready = false; this.rs.work[n.id] = 0; } }
+        if (fresh) { this.emit({ k: 'sfx', s: 'ui.weaponReady' }); this.burst(f.x, .6, f.z, 0xffe08a, 24, 2.5, .2, .8); }
+      }
+    }
+  }
   private learn(p: Player, id: SkillId) { p.skills[id].learned = true; if (!p.slots.includes(id)) p.slots.push(id); const t = AMMO_OF[id]; if (t && p.inv[t]) { p.ammo[id] += p.inv[t]!; p.inv[t] = 0; } } // goods already in the bag become its ammo
   /** fruit type whose weapon this player can no longer take (weapon limit reached) */
   private closedType(p: Player, t: FruitType) { return isWeaponFruit(t) && !isBerry(t) && !p.skills[t].learned && !p.skills[t].merged && SKILLS.filter(id => p.skills[id].learned).length >= this.maxWeapons; }
@@ -3474,6 +3492,7 @@ export class Sim {
   update(rdt: number) {
     // pauses are eased: the game slows to a stop / speeds up again instead of jumping
     this.tickShop(rdt);
+    if (this.rsMode) this.tickFieldWeapons(rdt); // 30.11.2026 also while paused (e.g. right after planting in the seed window)
     const want = this.phase === 'play' && !this.paused && !this.tutPause && !this.shopPause && !this.rsPause ? 1 : 0, T = Math.max(.01, this.cfg.transitions?.slow ?? .5);
     this.ramp = want ? Math.min(1, this.ramp + rdt / T) : Math.max(0, this.ramp - rdt / T);
     const scale = this.ramp * this.ramp * (3 - 2 * this.ramp);

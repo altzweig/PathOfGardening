@@ -77,10 +77,20 @@ stay(mf.x + .9, mf.z, B.time + .5, 'rake'); ok(S.mycPend === 1 && !S.batPaid, 'M
 // co-op wire: the new keys travel
 const q = sharedQ(S.snapshot()) as any; ok(Array.isArray(q.sc.kn) && Array.isArray(q.sc.wj) && q.sc.wj.length === 3, `Koop-Snapshot: kn ${q.sc.kn?.length}, wj ${q.sc.wj}`);
 
+// 30.11.2026 (Basti) Waffen kommen vorerst mit ihrem Feld (fieldWeapons): Zitrone gepflanzt -> Zitronenwerfer
+ok(!p.skills.wshot.learned && !p.skills.cab.learned, 'ohne Weizen-/Kohlfeld keine Schrotflinte / Kohlmine');
+S.update(.3); ok(p.skills.lemon.learned && p.slots.includes('lemon') && p.ammo.lemon > 0 && nodeDone(cfg, S.rs, 'w_lemon'), `Zitronenfeld -> Zitronenwerfer mit Munition (${p.ammo.lemon})`);
+const wf = freeSlot('soil'); S.placeField(wf, 'wheat'); S.update(.3);
+ok(p.skills.wshot.learned && !p.skills.wheat.learned, 'Weizenfeld -> Schrotflinte (keine Körner-MP, nicht in der Tabelle)');
+const p2: any = S.addPlayer(1, 1); S.update(.3); ok(p2.skills.lemon.learned && p2.skills.wshot.learned, 'Mitspieler bekommt die Feldwaffen beim Beitreten');
+const wsAmmo = p.ammo.wshot; S.update(.3); ok(p.ammo.wshot === wsAmmo, 'Munition nur einmal');
+S.removePlayer?.(1);
+
 // save / load
 S.update(0); ok(saveGame('g', 0, S, { name: 'T' } as any), 'gespeichert');
 const L: any = loadGame('g', cfg)!.sim;
 ok(L.wJuice.pea?.f === 'chili' && L.soilN === 1 && L.known.includes('black') && L.fields.some((f: any) => f.type === 'lemon' && f.alive) && L.bldField('myco'), 'Saft, Soil-Zähler, bekannte Früchte, Beet, Manufaktur geladen');
 ok(nodeDone(cfg, L.rs, 'g_compost'), 'Forschung geladen');
+ok(L.players[0]?.skills.wshot.learned && L.players[0]?.skills.lemon.learned, 'Feldwaffen geladen');
 
 console.log(fails ? `${fails} FEHLER` : 'alles ok'); process.exit(fails ? 1 : 0);

@@ -5,6 +5,7 @@
 // guest confirmed. The guest's inputs come with sequence numbers, the host uses one per simulation tick.
 // Guest: rebuilds the snapshots, shows the others 100 ms in the past (interpolated, short extrapolation on loss)
 // and its own figure at once (prediction, corrected by the host's answer and the inputs it has not answered yet).
+import { hypot } from '../hyp';
 import type { Balancing } from '../config';
 import type { Intent, Priv, Snap } from '../sim/snap';
 import { MoveCtx, MoveState, predictStep } from '../sim/move';
@@ -155,12 +156,12 @@ export class GuestSync {
     const st = this.fromMV(mv), c = this.ctx(), dt = 1 / this.nc.simHz;
     if (this.canPredict()) for (const p of this.pending) predictStep(this.cfg, st, p.it, dt, c);
     if (this.pred && was && was[10] && mv[10] && !was[9] && !mv[9]) { // (respawn / knock-back are the host's moves, no error)
-      const dx = this.pred.x + this.ex - st.x, dz = this.pred.z + this.ez - st.z, d = Math.hypot(dx, dz);
-      const raw = Math.hypot(this.pred.x - st.x, this.pred.z - st.z); this.stats.maxErr = Math.max(this.stats.maxErr, raw);
+      const dx = this.pred.x + this.ex - st.x, dz = this.pred.z + this.ez - st.z, d = hypot(dx, dz);
+      const raw = hypot(this.pred.x - st.x, this.pred.z - st.z); this.stats.maxErr = Math.max(this.stats.maxErr, raw);
       if (raw > 1e-3) this.stats.corrections++;
       if (d > this.nc.snapDist) { this.ex = this.ez = 0; this.stats.snapsTo++; } // big error: jump
       else { this.ex = dx; this.ez = dz; this.eT = this.nc.smoothTime; } // small: ease out over smoothTime
-    } else if (this.pred) { const dx = this.pred.x + this.ex - st.x, dz = this.pred.z + this.ez - st.z; if (Math.hypot(dx, dz) < this.nc.snapDist * 4) { this.ex = dx; this.ez = dz; this.eT = this.nc.smoothTime; } else this.ex = this.ez = 0; }
+    } else if (this.pred) { const dx = this.pred.x + this.ex - st.x, dz = this.pred.z + this.ez - st.z; if (hypot(dx, dz) < this.nc.snapDist * 4) { this.ex = dx; this.ez = dz; this.eT = this.nc.smoothTime; } else this.ex = this.ez = 0; }
     this.pred = st;
   }
   /** one fixed tick of input: predict it and send it (with the last few, against loss) */

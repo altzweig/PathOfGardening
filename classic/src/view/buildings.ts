@@ -1,5 +1,6 @@
 // Buildings on hex tiles (Classic, 22.11.2026): procedural low-poly props in the style of the plants and weapons.
 // Each building gets a little cobbled/earthen pad and its own idle/work animation; broken buildings sag and lose parts.
+import { bakeStatic } from './plantmerge';
 import * as THREE from 'three';
 import type { BuildingType } from '../config';
 import { GEO, M, PART, V, decal, part, rand } from './core';
@@ -34,7 +35,9 @@ function gable(w: number, d: number, h: number) {
 }
 function pad(g: THREE.Group, H: number) {
   const base = new THREE.Mesh(hexGeo(H * .95), PAD); base.position.y = .02; base.receiveShadow = true; g.add(base); // roughly hex, fading out irregularly (no exact hexagon)
-  for (let i = 0; i < 16; i++) { const a = rand(0, 7), r = rand(.55, .82) * H; const st = part(g, GEO.lo, COBBLE, rand(.07, .13), .04, rand(.07, .13), Math.cos(a) * r, .05, Math.sin(a) * r, false); st.rotation.y = rand(0, 7); st.receiveShadow = true; }
+  const cob = new THREE.Group(); g.add(cob); // 30.11.2026 the 16 cobbles = one mesh (plantmerge.ts)
+  for (let i = 0; i < 16; i++) { const a = rand(0, 7), r = rand(.55, .82) * H; const st = part(cob, GEO.lo, COBBLE, rand(.07, .13), .04, rand(.07, .13), Math.cos(a) * r, .05, Math.sin(a) * r, false); st.rotation.y = rand(0, 7); st.receiveShadow = true; }
+  bakeStatic(cob);
 }
 function house(g: THREE.Group, w: number, d: number, h: number, wall: THREE.Material, roof: THREE.Material, x = 0, z = 0) {
   part(g, GEO.box, wall, w, h, d, x, h / 2, z);

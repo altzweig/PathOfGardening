@@ -1,6 +1,7 @@
 // Mehlsäcke (26.11.2026, Basti): a barrier of three flour sacks stacked on top of each other along ONE free side of a tile
 // (a sack is exactly as long as a field side). Only on tile edges whose other side is not built (garden border); a tile built
 // on the other side later makes the sacks there disappear. Pure geometry, shared by the simulation and the view (aim preview).
+import { hypot } from '../hyp';
 import type { Balancing } from '../config';
 import { cornerAngle, hexR, slotAt, type Slot } from './sim';
 
@@ -31,7 +32,7 @@ export function freeEdges(cfg: Balancing, slots: Slot[], built: (slot: number) =
 /** distance of a point to a segment and the closest point */
 export function segDist(px: number, pz: number, x1: number, z1: number, x2: number, z2: number): [number, number, number, number] {
   const sx = x2 - x1, sz = z2 - z1, L2 = sx * sx + sz * sz || 1, t = Math.max(0, Math.min(1, ((px - x1) * sx + (pz - z1) * sz) / L2));
-  const cx = x1 + sx * t, cz = z1 + sz * t; return [Math.hypot(px - cx, pz - cz), cx, cz, t];
+  const cx = x1 + sx * t, cz = z1 + sz * t; return [hypot(px - cx, pz - cz), cx, cz, t];
 }
 
 /** where a player at (x, z) looking along (dx, dz) would put sacks: the free edge without sacks closest to a point just in front of him,

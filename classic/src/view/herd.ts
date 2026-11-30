@@ -3,6 +3,7 @@
 // The skinning reads baked bone matrices from a float texture (animals.ts bakeAnimal): per instance two motions
 // (A, B), each between two frames, blended. AnimState turns what the simulation says (speed, stun, attack, puff ...)
 // into those frame numbers, like animate() did with the bones, but without touching a single bone on the CPU.
+import { hypot } from '../hyp';
 import * as THREE from 'three';
 import type { EnemyType } from '../config';
 import { outlineU } from './outline';
@@ -133,7 +134,7 @@ export class AnimState {
   step(type: EnemyType, B: Baked, I: AnimIn) {
     const dt = Math.min(.05, I.dt), C = B.clips, G = gaitOf(B.key);
     if (!this.init) { this.px = I.x; this.pz = I.z; this.init = true; }
-    const v = dt > 0 ? Math.hypot(I.x - this.px, I.z - this.pz) / dt : 0; this.px = I.x; this.pz = I.z;
+    const v = dt > 0 ? hypot(I.x - this.px, I.z - this.pz) / dt : 0; this.px = I.x; this.pz = I.z;
     this.spd += (Math.min(v, 12) - this.spd) * Math.min(1, dt * 10);
     if (I.flash && !this.flash) this.hit = 1; this.flash = !!I.flash;
     if (I.lunge && !this.lunge) this.atk = 1; this.lunge = !!I.lunge;

@@ -3,6 +3,7 @@
 // every surface with its own painted texture + bump (wood grain, brushed / worn metal, leather and twine wraps,
 // asparagus fibres, cabbage veins, lemon pores, lacquered chili skin). Muted, natural palettes per weapon.
 // Textures and materials are created once and shared; geometry is built once per player and weapon.
+import { bakeStatic } from './plantmerge';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { ComboId } from '../config';
@@ -367,6 +368,7 @@ export function rakeHandle(L: number) {
   mesh(g, lathe([[.018, 0], [.024, .01], [.025, L * .5], [.023, L - .02], [.02, L]], 14), K.ash);
   wrapZ(g, K.leather, .0265, L * .3, L * .48);
   band(g, K.brass, .029, .05, L - .02); band(g, K.brass, .028, .015, .012);
+  bakeStatic(g); // 30.11.2026 one mesh per material (plantmerge.ts)
   return g;
 }
 /** forged rake head: bevelled back bar, tapered and slightly curved tines, brass collar */
@@ -380,6 +382,7 @@ export function rakeHeadModel(n: number, gap: number, w: number) {
     mesh(g, sweep([V3(x, -.01, .01), V3(x, -.07, .03), V3(x, -.13, .06)], t => .009 * (1 - t * .7), { radial: 8, steps: 10, caps: true }), K.iron);
   }
   for (const sd of [-1, 1]) rivet(g, K.brass, .008, sd * (n * gap / 2 - .005), .02, 0);
+  bakeStatic(g); // 30.11.2026 the tines are one mesh (one draw instead of one per tine)
   return g;
 }
 /** Beerengewehr (24.11.2026, Bastis FBX tools/berrygun): double-barrelled shotgun with a funnel of berries on top, barrel along +z.

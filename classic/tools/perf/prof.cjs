@@ -18,6 +18,8 @@ const { chromium } = require('playwright');
     // noDraw: CPU only (SwiftShader draw time would swamp everything)
     const gl = window.__core.renderer.getContext(); for (const m of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) gl[m] = () => {};
   }, N);
+  if (process.env.LATE) { await p.evaluate(() => { const s = window.__pog.sim, T = ['pea', 'wheat', 'well', 'blue', 'mill', 'cran', 'press', 'black', 'bakery', 'chili', 'compost', 'asp', 'myco', 'cab', 'lemon', 'nut', 'pea', 'wheat', 'blue', 'chili'];
+    let k = 0; s.slots.forEach((sl, i) => { if (k >= T.length || sl.chest || sl.bench || s.fieldAt(i)) return; const n = s.fields.length; s.cheatBuild(i, T[k]); if (s.fields.length > n) k++; }); }); await p.waitForTimeout(3000); }
   await p.waitForTimeout(2000);
   const cdp = await p.context().newCDPSession(p);
   await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
@@ -31,5 +33,13 @@ const { chromium } = require('playwright');
   const enemies = await p.evaluate(() => window.__pog.sim.enemies.length);
   console.log(`Gegner ${enemies}, ${dt.toFixed(1)} ms/Frame (CPU, ohne Zeichnen), Samples ${total}`);
   console.table([...self].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, c]) => ({ fn: k, pct: +(100 * c / total).toFixed(1), msPerFrame: +(dt * c / total).toFixed(2) })));
+  // inclusive time of the game's own functions (src/), to see which part of the frame costs what
+  const kids = new Map(profile.nodes.map(n => [n.id, n.children || []])), incl = new Map();
+  const tot = id => { const n = byId.get(id); let c = cnt.get(id) || 0; for (const k of kids.get(id)) c += tot(k); n.__t = c; return c; };
+  tot(profile.nodes[0].id);
+  const walk = (id, stack) => { const n = byId.get(id), cf = n.callFrame; const own = /\/src\//.test(cf.url); const k = `${cf.functionName || '(anon)'} ${cf.url.split('/').pop().split('?')[0]}:${cf.lineNumber + 1}`;
+    if (own && !stack.has(k)) { incl.set(k, (incl.get(k) || 0) + n.__t); stack = new Set(stack); stack.add(k); } for (const c of kids.get(id)) walk(c, stack); };
+  walk(profile.nodes[0].id, new Set());
+  console.table([...incl].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.TOP || 35)).map(([k, c]) => ({ fn: k, pct: +(100 * c / total).toFixed(1), msPerFrame: +(dt * c / total).toFixed(2) })));
   await b.close();
 })();

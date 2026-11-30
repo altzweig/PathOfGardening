@@ -264,6 +264,8 @@ export interface Balancing {
   fieldPool?: { types: FruitType[]; offers: number; weights?: Record<string, number> };
   /** 24.11.2026: field / building that must stand before a weapon is offered (Werkstatt) */
   weaponNeeds?: Partial<Record<SkillId, FruitType>>;
+  /** 30.11.2026 (Basti) vorerst: field type -> weapons every player gets as soon as such a field stands */
+  fieldWeapons?: Partial<Record<FruitType, SkillId[]>>;
   /** processing chains: every level-3 tile of "from" unlocks one tile of this type; stage 2 also needs a "nextTo" neighbour */
   chains?: Partial<Record<FruitType, { from: FruitType | FruitType[]; stage: number; nextTo?: FruitType }>>;
   /** Saftpresse (23.11.2026): juice XP = xpFactor x a crop field's XP rate; fill = s of active pressing per bar, step = debuff duration per fill */

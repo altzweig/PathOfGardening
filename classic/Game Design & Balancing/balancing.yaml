@@ -1145,6 +1145,18 @@ fieldPool:
 
 # 24.11.2026 (Basti): Waffen werden in der Werkstatt erst angeboten, wenn das zugehörige Feld/Gebäude freigeschaltet UND gebaut ist.
 # Beeren (blue/black/cran) sind Munition der Schrotflinte (Startfeld), keine eigenen Waffen.
+# 30.11.2026 (Basti) VORERST: Waffen kommen automatisch mit ihrem Feld (Waffentabelle). Sobald ein Feld dieser Art steht
+# (z. B. Samen im leeren Beet gepflanzt), bekommt jeder Spieler die Waffe mit research.weaponShots Schuss, der Techtree zeigt sie erforscht.
+# Nur Waffen aus Bastis Tabelle, die es im Spiel schon gibt. Zum Abschalten: Block auskommentieren. Weitere: Frucht: [Waffe, ...]
+#   Noch nicht im Spiel: Schleuder (Kartoffel/Tomate), Bogen (Spargel), Sturmgewehr (Preiselbeere), Mace (Mais), Lanze (Karotte),
+#   Riesenhammer (Kürbis), Zwiebelgranate, Stachelgranate (Stachelbeere).
+fieldWeapons:
+  pea:   [pea]     # Erbsenfeld   -> Erbsenpistole
+  wheat: [wshot]   # Weizenfeld   -> Schrotflinte (6 Weizen)
+  asp:   [asp]     # Spargelfeld  -> Spargel-Armbrust
+  cab:   [cab]     # Kohlfeld     -> Kohlmine
+  lemon: [lemon]   # Zitronenfeld -> Zitronenwerfer (Citrateaser)
+
 weaponNeeds:
   pea:   pea       # 25.11.2026 Erbsenpistole <- Erbsenfeld (Start)
   wshot: wheat     # 25.11.2026 Schrotflinte (Weizen) <- Getreidefeld

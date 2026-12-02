@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Baumgenerator</title>
+<style>
+html,body{margin:0;height:100%;background:#1e2318;overflow:hidden;font:600 13px system-ui,sans-serif;color:#eef0e4}
+body{display:flex}
+#view{position:relative;flex:1;min-width:0;height:100%;touch-action:none}#view canvas{display:block}
+#panel{width:290px;height:100%;box-sizing:border-box;overflow-y:auto;background:#262b20;padding:14px 14px 20px;transition:margin .25s;flex:none;border-right:1px solid #3a4130}
+body.closed #panel{margin-left:-290px}
+h1{font-size:17px;margin:0 0 12px;color:#f4e6b8;letter-spacing:.3px}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#a8b090;margin:14px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips button,#dice,#export{border:0;border-radius:8px;padding:8px 10px;background:#384030;color:#eef0e4;cursor:pointer;font:inherit}
+.chips button.on{background:#9cc94e;color:#1c2414}
+.sl{display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin:8px 0}.sl b{color:#f4e6b8;font-weight:700}.sl input{grid-column:1/3;width:100%;accent-color:#9cc94e;height:22px}
+.seed{display:flex;gap:6px}.seed input{flex:1;min-width:0;border:0;border-radius:8px;padding:8px;background:#1a1e15;color:#eef0e4;font:inherit}
+#export{width:100%;margin-top:14px;padding:11px;background:#d9a84a;color:#2a1e0c;font-weight:700}
+#stats{margin-top:10px;font-size:11px;line-height:1.5;color:#c8ceb4}#stats span{color:#8a9278}
+#toggle{position:absolute;left:10px;top:10px;z-index:2;border:0;border-radius:10px;width:40px;height:40px;background:rgba(38,43,32,.85);color:#eef0e4;font-size:20px;cursor:pointer}
+@media (max-width:760px),(max-aspect-ratio:1/1){
+  body{flex-direction:column-reverse}
+  #view{height:auto;min-height:0}
+  #panel{width:100%;height:44%;border-right:0;border-top:1px solid #3a4130;padding:10px 12px 18px;transition:margin .25s}
+  body.closed #panel{margin-left:0;margin-bottom:-44vh}
+  h1{display:none}h2{margin:10px 0 5px}
+  .chips button{padding:9px 11px}
+  #toggle{left:auto;right:10px}
+}
+</style></head>
+<body>
+<div id="panel">
+  <h1>Baumgenerator</h1>
+  <h2>Art</h2><div class="chips" id="species"></div>
+  <h2>Jahreszeit</h2><div class="chips" id="season"></div>
+  <h2>Form</h2><div id="sliders"></div>
+  <h2>Seed</h2><div class="seed"><input id="seed" type="number" min="1" inputmode="numeric"><button id="dice" title="Zufall">🎲</button></div>
+  <h2>Ansicht</h2><div class="chips" id="mode"></div>
+  <h2>Detailstufe</h2><div class="chips" id="lod"></div>
+  <h2>Wind</h2><div class="chips" id="wind"></div>
+  <button id="export">Als GLB exportieren</button>
+  <div id="stats"></div>
+</div>
+<div id="view"><button id="toggle">☰</button></div>
+<script type="module" src="/src/view/treegenPreview.ts"></script>
+</body></html>

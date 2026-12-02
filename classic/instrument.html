@@ -1,214 +1,285 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Pilz-Kalimba</title>
+<title>Pilz-Klavier</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Alegreya+Sans:wght@500;700&display=swap">
 <style>
-:root{--bg:#1c1a20;--ink:#f0e8f4;--dim:#a99bb3;--lila:#c86aff;--gelb:#ffd75e;--btn:#34303c}
+:root{--bg:#1c1a20;--ink:#f0e8f4;--lila:#c86aff;--gelb:#ffd75e}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:radial-gradient(ellipse at 50% 30%,#2b2433 0%,var(--bg) 65%);color:var(--ink);
   font:500 15px 'Alegreya Sans',system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#top{position:fixed;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;align-items:center;padding:12px 16px}
+#top{position:fixed;top:0;left:0;right:0;display:flex;flex-direction:column;gap:8px;align-items:center;padding:10px 16px;z-index:5}
+#row1{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;justify-content:center}
 h1{margin:0;font:700 20px Cinzel,serif;letter-spacing:.04em;color:var(--gelb);text-shadow:0 0 14px #ffd75e55}
-.grp{display:flex;gap:4px;background:#00000040;border-radius:12px;padding:4px}
-.grp button{border:0;border-radius:9px;padding:8px 12px;background:transparent;color:var(--ink);font:700 15px 'Alegreya Sans',sans-serif;cursor:pointer;min-height:38px}
-.grp button.on{background:var(--lila);color:#1c1220;box-shadow:0 0 12px #c86aff88}
-.grp button kbd{font:inherit;opacity:.55;margin-left:5px;font-size:12px}
-#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:96px 16px 16px}
-#inst{position:relative;width:min(100%,980px);height:min(100%,620px);display:flex;flex-direction:column;align-items:center}
-/* Pilzhut oben */
-#cap{position:relative;width:100%;height:24%;min-height:60px;border-radius:50% 50% 12% 12%/100% 100% 18% 18%;
-  background:radial-gradient(ellipse at 50% 110%,#9d4bd0 0%,#6d2f95 45%,#43205e 100%);box-shadow:inset 0 -10px 24px #00000066,0 0 40px #c86aff33}
+.grp{display:flex;gap:4px;background:#00000040;border-radius:12px;padding:4px;align-items:center}
+button{border:0;border-radius:9px;padding:7px 11px;background:transparent;color:var(--ink);font:700 15px 'Alegreya Sans',sans-serif;cursor:pointer;min-height:36px;white-space:nowrap}
+button.on{background:var(--lila);color:#1c1220;box-shadow:0 0 12px #c86aff88}
+button kbd,.grp kbd{font:inherit;opacity:.55;margin-left:5px;font-size:12px}
+#okt b{min-width:34px;text-align:center;font-weight:700;color:var(--gelb)}
+#sounds{max-width:100%;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x}
+#sounds::-webkit-scrollbar{display:none}
+#sounds .sep{width:2px;align-self:stretch;margin:4px 4px;background:#ffd75e55;border-radius:2px;flex:none}
+#sounds button.wild:not(.on){color:#ffe9a3}
+#stage{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;padding:0 16px 16px}
+#inst{position:relative;width:min(100%,1500px);height:100%;display:flex;flex-direction:column;align-items:center}
+#cap{position:relative;width:100%;height:16%;min-height:34px;max-height:150px;border-radius:50% 50% 12% 12%/100% 100% 18% 18%;
+  background:radial-gradient(ellipse at 50% 110%,#9d4bd0 0%,#6d2f95 45%,#43205e 100%);box-shadow:inset 0 -10px 24px #00000066,0 0 40px #c86aff33;flex:none}
 #cap i{position:absolute;border-radius:50%;background:#ffe9a3;box-shadow:0 0 10px #ffd75e;opacity:.9}
-/* Holzkörper */
-#body{position:relative;width:92%;flex:1;margin-top:-4px;border-radius:0 0 44px 44px;
+#body{position:relative;width:96%;flex:1;margin-top:-4px;border-radius:0 0 28px 28px;padding:18px 2.2% 22px;display:flex;flex-direction:column;gap:12px;justify-content:center;
   background:repeating-linear-gradient(92deg,#00000000 0 7px,#0000000d 7px 9px),linear-gradient(180deg,#a7764a,#7c5233 70%,#5b3a24);
-  box-shadow:inset 0 6px 14px #00000066,0 18px 40px #00000088;overflow:hidden}
-#hole{position:absolute;left:50%;bottom:9%;width:13%;aspect-ratio:1;transform:translateX(-50%);border-radius:50%;
-  background:radial-gradient(circle,#1a0f08 55%,#3a2414 70%,#00000000 72%)}
-#bridge{position:absolute;left:4%;right:4%;top:5%;height:12px;border-radius:6px;background:linear-gradient(#e2dccf,#8f8a80);box-shadow:0 3px 5px #00000088;z-index:3}
-#tines{position:absolute;left:4%;right:4%;top:5%;bottom:20%;display:flex;justify-content:center;gap:clamp(2px,.7vw,7px);z-index:2}
-.tine{position:relative;flex:1;max-width:46px;align-self:flex-start;border-radius:3px 3px 40% 40%/3px 3px 14px 14px;cursor:pointer;
-  background:linear-gradient(90deg,#8e8d94,#f4f2f7 40%,#c7c4cc 60%,#7c7a83);box-shadow:2px 4px 6px #00000077;transform-origin:50% 0;
-  display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:6px;color:#2a2230}
-.tine b{font:700 clamp(10px,1.8vw,16px) 'Alegreya Sans',sans-serif;line-height:1}
-.tine small{font:700 clamp(8px,1.2vw,11px) 'Alegreya Sans',sans-serif;opacity:.6;line-height:1.2}
-.tine.hit{animation:wob .45s ease-out;background:linear-gradient(90deg,#b08cd0,#fff6d6 40%,#ffe28a 60%,#9a6cc0);box-shadow:0 0 18px #ffd75e,0 0 34px #c86aff99}
-.tine.mark{outline:2px solid #ffd75e66;outline-offset:-2px}
-@keyframes wob{0%{transform:rotate(0) scaleY(.97)}15%{transform:rotate(1.4deg)}35%{transform:rotate(-1.1deg)}55%{transform:rotate(.7deg)}75%{transform:rotate(-.35deg)}100%{transform:rotate(0)}}
+  box-shadow:inset 0 6px 14px #00000066,0 18px 40px #00000088}
+.kb{position:relative;display:flex;align-self:center;flex:1;max-height:440px;width:calc(var(--ww) * var(--n));
+  background:#2a1a10;padding:0;border-radius:4px;box-shadow:inset 0 4px 8px #000a}
+.key{position:relative;cursor:pointer;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:7px;line-height:1.1}
+.w{width:var(--ww);flex:none;height:100%;background:linear-gradient(180deg,#e9e1cf,#fffaf0 12%,#f5eedd 85%,#d9cfba);border:1px solid #6b5a48;border-top:0;border-radius:0 0 6px 6px;color:#4a3a52;z-index:1}
+.b{position:absolute;top:0;width:calc(var(--ww) * .62);height:60%;margin-left:calc(var(--ww) * -.31);
+  background:linear-gradient(180deg,#2b2230,#46384f 85%,#1d1622);border-radius:0 0 5px 5px;box-shadow:2px 3px 4px #000a;color:#ffe9a3;z-index:2;padding-bottom:5px}
+.key b{font:700 clamp(10px,1.4vw,15px) 'Alegreya Sans',sans-serif}
+.key small{font:700 clamp(8px,1vw,11px) 'Alegreya Sans',sans-serif;opacity:.55}
+.key.c small{opacity:.9;color:#8a4fb8}
+.w.inrange{background:linear-gradient(180deg,#e9e1cf,#fffaf0 12%,#f6ecd2 85%,#e3cf9f)}
+.key.down.w{background:linear-gradient(180deg,#d9b8f2,#fff4c8 40%,#ffe28a);box-shadow:inset 0 0 18px #c86aff88,0 0 18px #ffd75e;transform:translateY(1px)}
+.key.down.b{background:linear-gradient(180deg,#7a3fa8,#c86aff 70%,#ffd75e);box-shadow:0 0 16px #c86aff}
 .spore{position:fixed;width:7px;height:7px;border-radius:50%;pointer-events:none;z-index:9;
   background:radial-gradient(circle,#fff6c8,#ffd75e 40%,#c86aff00 72%);animation:up 1.5s ease-out forwards}
-@keyframes up{to{transform:translate(var(--dx),-140px) scale(.3);opacity:0}}
-@media (max-height:520px){#stage{padding-top:64px}#top{padding:8px 16px;gap:6px 12px}h1{font-size:17px}.grp button{padding:5px 10px;min-height:32px}#cap{height:18%}}
-@media (max-width:600px){h1{width:100%;text-align:center}.grp button kbd{display:none}}
+@keyframes up{to{transform:translate(var(--dx),-120px) scale(.3);opacity:0}}
+@media (max-height:520px){#top{padding:6px 12px;gap:5px}h1{font-size:16px}button{padding:4px 9px;min-height:30px;font-size:14px}#cap{display:none}#body{margin-top:0;border-radius:18px;padding:10px 2% 12px;gap:8px}#stage{padding-bottom:8px}}
+@media (max-width:700px){button kbd,.grp kbd{display:none}}
 </style></head>
 <body>
 <div id="top">
-  <h1>Pilz-Kalimba</h1>
-  <div class="grp" id="klang"></div>
-  <div class="grp" id="stimmung"></div>
-  <div class="grp"><button id="summen">Summen<kbd>Leer</kbd></button></div>
+  <div id="row1">
+    <h1>Pilz-Klavier</h1>
+    <div class="grp" id="okt"><button id="down">‹</button><b id="oktv"></b><button id="up">›</button><kbd>← →</kbd></div>
+    <div class="grp"><button id="pedal">Pedal<kbd>Shift</kbd></button></div>
+  </div>
+  <div class="grp" id="sounds"></div>
 </div>
-<div id="stage"><div id="inst"><div id="cap"></div><div id="body"><div id="bridge"></div><div id="tines"></div><div id="hole"></div></div></div></div>
+<div id="stage"><div id="inst"><div id="cap"></div><div id="body"></div></div></div>
 <script type="module">
-// Pilz-Kalimba (02.12.2026): selbst synthetisiertes Instrument, keine Samples. Web Audio.
+// Pilz-Klavier (02.12.2026): 4 Oktaven (C3–C7), alle Klänge per Web Audio synthetisiert, keine Samples.
+const LOW = 48, HIGH = 96; // C3 .. C7
 const NAMES = ['C','Cis','D','Es','E','F','Fis','G','Gis','A','B','H'];
-// Tasten in aufsteigender Tonhöhe (layoutunabhängig über e.code; Beschriftung QWERTZ bzw. echte Tastaturbelegung)
-const CODES = ['KeyA','KeyS','KeyD','KeyF','KeyG','KeyH','KeyJ','KeyK','KeyL','KeyQ','KeyW','KeyE','KeyR','KeyT','KeyY','KeyU','KeyI'];
-const LABEL = {KeyY:'Z'};
-// Stimmungen: MIDI-Noten, 17 Zungen, aufsteigend
-const build = (start, steps, n = 17) => { const out = []; let m = start, i = 0; while (out.length < n) { out.push(m); m += steps[i++ % steps.length]; } return out; };
-const TUNINGS = {
-  dur:   { name: 'Dur',   notes: build(60, [2,2,1,2,2,2,1]) },        // C4..E6, klassische Kalimba
-  moll:  { name: 'Moll',  notes: build(57, [2,1,2,2,1,2,2]) },        // A3..C6, melancholisch
-  penta: { name: 'Penta', notes: build(55, [2,3,2,2,3]) },            // G-Dur-Pentatonik, alles klingt zusammen
-};
-const SOUNDS = { kalimba: 'Kalimba', glocke: 'Glocke', pilz: 'Pilz' };
-let tuning = 'moll', sound = 'kalimba';
+const WHITE = [0,2,4,5,7,9,11];
+// PC-Tastatur (layoutunabhängig über e.code): untere Reihe = Basisoktave, obere Reihe eine Oktave höher
+// Weiße Tasten A S D F G H J K L Ö Ä #, schwarze Tasten in der Reihe darüber (W E, T Z U, O P, +)
+const MAP = { KeyA:0, KeyW:1, KeyS:2, KeyE:3, KeyD:4, KeyF:5, KeyT:6, KeyG:7, KeyY:8, KeyH:9, KeyU:10, KeyJ:11,
+  KeyK:12, KeyO:13, KeyL:14, KeyP:15, Semicolon:16, Quote:17, BracketRight:18, Backslash:19 };
+const DE = { KeyY:'Z', Semicolon:'Ö', Quote:'Ä', BracketRight:'+', Backslash:'#' };
+let base = 60; // untere Reihe beginnt bei C4
 
 // ---------- Audio ----------
-let ctx, master, wet, droneNodes = null;
+let ctx, master, wet, noiseBuf;
 function audio() {
   if (ctx) { if (ctx.state !== 'running') ctx.resume(); return ctx; }
   ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 3; comp.connect(ctx.destination);
-  master = ctx.createGain(); master.gain.value = 0.8; master.connect(comp);
-  // Hall: generierte Impulsantwort (Holzstube, ~2,6 s)
-  const len = ctx.sampleRate * 2.6, ir = ctx.createBuffer(2, len, ctx.sampleRate);
-  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.connect(ctx.destination);
+  master = ctx.createGain(); master.gain.value = 0.7; master.connect(comp);
+  const len = ctx.sampleRate * 2.8, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
   const conv = ctx.createConvolver(); conv.buffer = ir;
-  wet = ctx.createGain(); wet.gain.value = 0.32; wet.connect(conv); conv.connect(master);
+  wet = ctx.createGain(); wet.gain.value = 0.3; wet.connect(conv); conv.connect(master);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate); const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
   return ctx;
 }
 const hz = m => 440 * Math.pow(2, (m - 69) / 12);
-function out(node, dry = 1) { const g = ctx.createGain(); g.gain.value = dry; node.connect(g); g.connect(master); node.connect(wet); }
-function partial(t, f, amp, decay, type = 'sine', dest) {
-  const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f;
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(amp, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
-  o.connect(g); g.connect(dest); o.start(t); o.stop(t + decay + 0.05); return o;
+// Bausteine; jede Stimme sammelt ihre Quellen in v.src, damit Loslassen sie beenden kann
+function osc(v, type, f, dest, t) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(dest); o.start(t); v.src.push(o); return o; }
+function env(dest, t, a, peak, decay, sustain = 0.0001) {
+  const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a);
+  if (decay) g.gain.setTargetAtTime(Math.max(sustain, 0.0001), t + a, decay / 4); g.connect(dest); return g;
 }
-let noiseBuf;
-function click(t, f, amp, dur, dest) {
-  if (!noiseBuf) { noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.1, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-  const s = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuf;
-  bp.type = 'bandpass'; bp.frequency.value = Math.min(f, 12000); bp.Q.value = 1.5;
-  g.gain.setValueAtTime(amp, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(bp); bp.connect(g); g.connect(dest); s.start(t); s.stop(t + dur + 0.02);
+// sus = Anteil, der beim Halten der Taste stehen bleibt (0 = klingt ganz aus)
+function partial(v, t, f, amp, decay, type = 'sine', sus = 0) { const g = env(v.bus, t, 0.003, amp, decay, amp * sus); const o = osc(v, type, f, g, t); if (!sus) o.stop(t + decay * 1.6 + 0.1); }
+function noise(v, t, dest, dur, freq, q = 1.2, amp = 0.2, type = 'bandpass') {
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuf; s.loop = true;
+  f.type = type; f.frequency.value = Math.min(freq, 15000); f.Q.value = q; g.gain.setValueAtTime(amp, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f); f.connect(g); g.connect(dest); s.start(t); s.stop(t + dur + 0.05);
 }
-function play(midi, vel = 0.8) {
-  audio(); const t = ctx.currentTime + 0.005, f = hz(midi), bus = ctx.createGain(); bus.gain.value = vel; out(bus);
-  const low = Math.max(0.6, 1.6 - (midi - 55) / 40); // tiefe Zungen klingen länger
-  if (sound === 'kalimba') {
-    partial(t, f, 0.5, 2.6 * low, 'sine', bus);
-    partial(t, f * 2, 0.04, 0.6, 'sine', bus);
-    partial(t, f * 5.93, 0.12, 0.12, 'sine', bus);   // metallischer Zungen-Oberton
-    click(t, f * 4, 0.18, 0.018, bus);
-  } else if (sound === 'glocke') {
-    [[1, .42, 3.4], [2.76, .2, 1.3], [5.40, .11, .6], [8.93, .05, .3]].forEach(([r, a, d]) => partial(t, f * 2 * r, a, d * low, 'sine', bus));
-    click(t, 9000, 0.12, 0.01, bus);
-  } else { // Pilz: blubbernder Ansatz, schwankende, leicht verstimmte Töne
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 6;
-    lp.frequency.setValueAtTime(f * 8, t); lp.frequency.exponentialRampToValueAtTime(f * 1.6, t + 0.5); lp.connect(bus);
-    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.2; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.012, t + 0.8);
-    lfo.connect(lg); lfo.start(t); lfo.stop(t + 2.6);
-    [[0, 'triangle', .38], [19, 'sine', .22], [-1200, 'sine', .2]].forEach(([cent, type, amp]) => {
-      const o = partial(t, f, amp, 2.2 * low, type, lp);
-      o.detune.setValueAtTime(cent + 700, t);
-      o.detune.setTargetAtTime(cent, t, 0.025); o.detune.setTargetAtTime(cent - 35, t + 0.9, 0.8);
-      lg.connect(o.frequency);
-    });
+function lfo(v, t, rate, depth, param, type = 'sine') { const o = osc(v, type, rate, ctx.createGain(), t); const g = ctx.createGain(); g.gain.value = depth; o.disconnect(); o.connect(g); g.connect(param); return g; }
+const ksCache = new Map();
+function ksBuffer(f) { // Karplus-Strong-Saite, einmal je Ton berechnet
+  const key = Math.round(f * 10); if (ksCache.has(key)) return ksCache.get(key);
+  const sr = ctx.sampleRate, n = Math.floor(sr * 3.2), buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0), N = sr / f, L = Math.floor(N), frac = N - L;
+  const ring = new Float32Array(L + 2); let lp = 0; for (let i = 0; i < ring.length; i++) { lp = lp * 0.5 + (Math.random() * 2 - 1) * 0.5; ring[i] = lp; }
+  const damp = 0.996 - Math.max(0, (f - 400) / 40000); let p = 0;
+  for (let i = 0; i < n; i++) { const a = ring[p], b = ring[(p + 1) % ring.length]; const y = a + frac * (b - a); d[i] = y; ring[p] = damp * 0.5 * (a + b); p = (p + 1) % ring.length; }
+  ksCache.set(key, buf); return buf;
+}
+let lastF = 261.6;
+
+// Instrumente: f(v, t, freq, midi) baut die Stimme; rel = Abklingzeit beim Loslassen (s)
+const SOUNDS = [
+  { id: 'kalimba', name: 'Kalimba', rel: 0.5, f(v, t, f, m) { const l = Math.max(.6, 1.6 - (m - 55) / 40);
+      partial(v, t, f, .5, 2.6 * l, 'sine', .3); partial(v, t, f * 2, .04, .6, 'sine', .5); partial(v, t, f * 5.93, .12, .12); noise(v, t, v.bus, .02, f * 4, 1.5, .18); } },
+  { id: 'glocke', name: 'Glocke', rel: 0.9, f(v, t, f) { [[1, .42, 3.4], [2.76, .2, 1.3], [5.4, .11, .6], [8.93, .05, .3]].forEach(([r, a, d], i) => partial(v, t, f * r, a, d, 'sine', i < 2 ? .3 : 0)); noise(v, t, v.bus, .01, 9000, 1, .1); } },
+  { id: 'epiano', name: 'E-Piano', rel: 0.25, f(v, t, f, m) { // FM wie ein Rhodes
+      const g = env(v.bus, t, .004, .45, 3.5 - (m - 48) / 30, .14), c = osc(v, 'sine', f, g, t);
+      const mg = ctx.createGain(); mg.gain.setValueAtTime(f * 2.2, t); mg.gain.setTargetAtTime(f * .25, t, .35); osc(v, 'sine', f, mg, t); mg.connect(c.frequency);
+      const tg = ctx.createGain(); tg.gain.setValueAtTime(f * 3, t); tg.gain.setTargetAtTime(0, t, .03); osc(v, 'sine', f * 14, tg, t); tg.connect(c.frequency); } },
+  { id: 'laute', name: 'Laute', rel: 0.12, f(v, t, f) { const s = ctx.createBufferSource(); s.buffer = ksBuffer(f); const P = ctx.sampleRate / f; s.loop = true; s.loopStart = Math.round(ctx.sampleRate * .9 / P) * P / ctx.sampleRate; s.loopEnd = s.loopStart + Math.max(1, Math.round(ctx.sampleRate * .6 / P)) * P / ctx.sampleRate; const lp = ctx.createBiquadFilter(); lp.frequency.value = Math.min(9000, f * 9);
+      const lg = ctx.createGain(); lg.gain.value = 2.4; s.connect(lp); lp.connect(lg); lg.connect(v.bus); s.start(t); v.src.push(s); } },
+  { id: 'orgel', name: 'Orgel', rel: 0.12, f(v, t, f) { const g = env(v.bus, t, .02, .16, 0, .16); const trem = ctx.createGain(); trem.gain.value = 1; trem.connect(g);
+      [[.5, .8], [1, 1], [2, .7], [3, .45], [4, .35], [6, .2], [8, .15]].forEach(([r, a]) => { const ag = ctx.createGain(); ag.gain.value = a; ag.connect(trem); const o = osc(v, 'sine', f * r, ag, t); lfo(v, t, 6.3, 4, o.detune); });
+      lfo(v, t, 6.3, .25, trem.gain); } },
+  { sep: true },
+  { id: 'pilz', name: 'Pilz', rel: 0.4, wild: true, f(v, t, f, m) { const l = Math.max(.6, 1.6 - (m - 55) / 40);
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 6; lp.frequency.setValueAtTime(f * 8, t); lp.frequency.exponentialRampToValueAtTime(f * 1.6, t + .5); lp.connect(v.bus);
+      const vib = lfo(v, t, 5.2, 0, ctx.createGain().gain); vib.gain.setValueAtTime(0, t); vib.gain.linearRampToValueAtTime(f * .012, t + .8);
+      [[0, 'triangle', .38], [19, 'sine', .22], [-1200, 'sine', .2]].forEach(([c, ty, a]) => { const g = env(lp, t, .004, a, 2.2 * l, a * .35); const o = osc(v, ty, f, g, t);
+        o.detune.setValueAtTime(c + 700, t); o.detune.setTargetAtTime(c, t, .025); o.detune.setTargetAtTime(c - 35, t + .9, .8); vib.connect(o.frequency); }); } },
+  { id: 'chor', name: 'Pilzchor', rel: 0.35, wild: true, f(v, t, f) { // singende Pilze: Formanten gleiten von U nach A
+      const g = env(v.bus, t, .12, 1, 0, 1), src = ctx.createGain(); src.gain.value = .5;
+      const o1 = osc(v, 'sawtooth', f, src, t), o2 = osc(v, 'sawtooth', f, src, t); o2.detune.value = 9; lfo(v, t, 5, 18, o1.detune);
+      [[320, 700, 1], [800, 1150, .5], [2500, 2650, .25]].forEach(([a1, b1, amp]) => {
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 9; bp.frequency.setValueAtTime(a1, t); bp.frequency.linearRampToValueAtTime(b1, t + .7); const ag = ctx.createGain(); ag.gain.value = amp * 3; src.connect(bp); bp.connect(ag); ag.connect(g); }); } },
+  { id: 'glas', name: 'Glasharfe', rel: 0.7, wild: true, f(v, t, f) { const g = env(v.bus, t, .18, .3, 0, .3);
+      const o1 = osc(v, 'sine', f, g, t), o2 = osc(v, 'sine', f * 2 + 1.7, g, t), o3 = osc(v, 'sine', f * 3.01, env(g, t, .3, .15, 2), t);
+      const mg = ctx.createGain(); mg.gain.value = f * .3; osc(v, 'sine', f * 3.5, mg, t); mg.connect(o1.frequency); lfo(v, t, .7, 6, o2.detune); } },
+  { id: 'geist', name: 'Geist', rel: 0.45, wild: true, f(v, t, f) { // Theremin: gleitet vom letzten Ton, Vibrato wächst
+      const g = env(v.bus, t, .08, .35, 0, .35), o = osc(v, 'sine', lastF, g, t), o2 = osc(v, 'triangle', lastF, env(g, t, .08, .12, 0, .12), t);
+      [o, o2].forEach(x => { x.frequency.setValueAtTime(lastF, t); x.frequency.exponentialRampToValueAtTime(f, t + .16); });
+      const vb = lfo(v, t, 6.2, 0, o.frequency); vb.gain.setValueAtTime(0, t); vb.gain.linearRampToValueAtTime(f * .025, t + 1.2); vb.connect(o2.frequency); } },
+  { id: 'blubber', name: 'Blubberbass', rel: 0.1, wild: true, f(v, t, f) { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 14; lp.frequency.value = f * 3;
+      const g = env(v.bus, t, .01, .25, 0, .25); lp.connect(g); osc(v, 'sawtooth', f / 2, lp, t); osc(v, 'square', f / 2, lp, t).detune.value = 7;
+      const w = lfo(v, t, 4.5, f * 2.6, lp.frequency); } },
+  { id: 'frosch', name: 'Laserfrosch', rel: 0.1, wild: true, f(v, t, f) { const g = env(v.bus, t, .003, .6, .7, .25), am = ctx.createGain(); am.gain.value = .6; am.connect(g);
+      const o = osc(v, 'square', f * 4, am, t); o.frequency.setValueAtTime(f * 5, t); o.frequency.exponentialRampToValueAtTime(f, t + .16);
+      const ag = lfo(v, t + .16, 28, 0, am.gain, 'square'); ag.gain.setValueAtTime(.5, t + .16); } },
+  { id: 'bit', name: 'Bitkäfer', rel: 0.05, wild: true, f(v, t, f) { // Chiptune-Arpeggio, läuft solange gehalten
+      const g = env(v.bus, t, .003, .16, 0, .16), o = osc(v, 'square', f, g, t), steps = [1, 1.26, 1.5, 2];
+      for (let i = 0; i < 1500; i++) o.frequency.setValueAtTime(f * steps[i % 4], t + i * .045); } },
+  { id: 'kristall', name: 'Kristallwurm', rel: 0.6, wild: true, f(v, t, f) { // Ringmodulation, schwillt rückwärts an
+      const g = ctx.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.7, t + .3); g.gain.setTargetAtTime(.3, t + .3, .9); g.connect(v.bus);
+      const ring = ctx.createGain(); ring.gain.value = 0; ring.connect(g); osc(v, 'sine', f, ring, t); osc(v, 'sine', f * 1.414, ring.gain, t);
+      osc(v, 'triangle', f * 2.02, env(g, t, .3, .15, 1.5), t); } },
+];
+let sound = SOUNDS[0];
+let pedal = false;
+const voices = new Map(); // midi -> Stimme
+const pedalHeld = new Set();
+function noteOn(m, vel = .8) {
+  audio(); noteOffNow(m, .03);
+  const t = ctx.currentTime + .005, f = hz(m), v = { bus: ctx.createGain(), src: [] };
+  v.bus.gain.value = vel; v.bus.connect(master); v.bus.connect(wet);
+  sound.f(v, t, f, m); lastF = f; v.rel = sound.rel; voices.set(m, v); pedalHeld.delete(m);
+  keyEl(m)?.classList.add('down'); spores(m);
+}
+function noteOff(m) { keyEl(m)?.classList.remove('down'); if (pedal) { pedalHeld.add(m); return; } noteOffNow(m); }
+function noteOffNow(m, rel) {
+  const v = voices.get(m); if (!v) return; voices.delete(m);
+  const t = ctx.currentTime, r = rel ?? v.rel;
+  v.bus.gain.cancelScheduledValues(t); v.bus.gain.setValueAtTime(v.bus.gain.value, t); v.bus.gain.setTargetAtTime(0, t, r / 3);
+  v.src.forEach(s => { try { s.stop(t + r * 2 + .1); } catch {} });
+  setTimeout(() => v.bus.disconnect(), (r * 2 + .3) * 1000);
+}
+function setPedal(on) { pedal = on; document.getElementById('pedal').classList.toggle('on', on); if (!on) { pedalHeld.forEach(m => noteOffNow(m)); pedalHeld.clear(); } }
+
+// ---------- Klaviatur ----------
+const body = document.getElementById('body');
+const keys = new Map();
+const keyEl = m => keys.get(m);
+let layoutMap = null, rowsNow = 0;
+navigator.keyboard?.getLayoutMap?.().then(m => { layoutMap = m; labels(); }).catch(() => {});
+const label = code => (layoutMap?.get(code) || DE[code] || code.replace(/^Key|^Digit/, '')).toUpperCase();
+function build() {
+  const W = innerWidth - 60, octs = W / 29 >= 30 ? 4 : W / 15 >= 30 ? 2 : 1; // weiße Taste mindestens ~30 px
+  if (octs === rowsNow) return; rowsNow = octs;
+  body.innerHTML = ''; keys.clear();
+  const rows = 4 / octs, maxWhites = octs * 7 + 1;
+  body.dataset.max = maxWhites;
+  for (let r = 0; r < rows; r++) {
+    const lo = LOW + r * octs * 12, hi = r === rows - 1 ? HIGH : lo + octs * 12 - 1;
+    const kb = document.createElement('div'); kb.className = 'kb'; let whites = 0;
+    for (let m = lo; m <= hi; m++) {
+      const isW = WHITE.includes(m % 12), el = document.createElement('div');
+      el.className = 'key ' + (isW ? 'w' : 'b') + (m % 12 === 0 ? ' c' : ''); el.dataset.m = m;
+      if (isW) whites++; else el.style.left = `calc(var(--ww) * ${whites})`;
+      kb.appendChild(el); keys.set(m, el);
+    }
+    kb.style.setProperty('--n', whites); body.appendChild(kb);
   }
+  labels();
 }
-function drone(on) {
-  audio(); const t = ctx.currentTime;
-  if (!on) { if (droneNodes) { const d = droneNodes; droneNodes = null; d.g.gain.cancelScheduledValues(t); d.g.gain.setTargetAtTime(0, t, 0.5); setTimeout(() => d.oscs.forEach(o => o.stop()), 3000); } return; }
-  const root = TUNINGS[tuning].notes[0] - 12, g = ctx.createGain(), lp = ctx.createBiquadFilter();
-  lp.type = 'lowpass'; lp.frequency.value = 380; lp.Q.value = 2; g.gain.value = 0; g.gain.setTargetAtTime(0.11, t, 0.9);
-  const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.09; lg.gain.value = 160; lfo.connect(lg); lg.connect(lp.frequency);
-  const oscs = [lfo];
-  [[root, -6], [root, 6], [root + 7, 0], [root + 12, 3]].forEach(([m, c]) => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m); o.detune.value = c; o.connect(lp); o.start(); oscs.push(o); });
-  lfo.start(); lp.connect(g); out(g, 0.8); droneNodes = { g, oscs };
+function labels() {
+  const rev = {}; for (const [code, off] of Object.entries(MAP)) if (!(base + off in rev)) rev[base + off] = code;
+  for (const [m, el] of keys) {
+    const code = rev[m], nm = m % 12 === 0 ? 'C' + (Math.floor(m / 12) - 1) : '';
+    el.innerHTML = `${nm ? `<small>${nm}</small>` : ''}${code ? `<b>${label(code)}</b>` : ''}`;
+    el.classList.toggle('inrange', !!code);
+  }
+  document.getElementById('oktv').textContent = 'C' + (Math.floor(base / 12) - 1);
+}
+function shift(d) { base = Math.max(LOW, Math.min(HIGH - 12, base + d * 12)); labels(); }
+document.getElementById('down').onclick = () => shift(-1);
+document.getElementById('up').onclick = () => shift(1);
+document.getElementById('pedal').onclick = () => setPedal(!pedal);
+
+function spores(m) {
+  const el = keyEl(m); if (!el) return; const r = el.getBoundingClientRect();
+  for (let k = 0; k < 2; k++) { const s = document.createElement('div'); s.className = 'spore';
+    s.style.left = (r.left + r.width / 2 - 3 + (Math.random() - .5) * 8) + 'px'; s.style.top = (r.top + 6) + 'px';
+    s.style.setProperty('--dx', ((Math.random() - .5) * 50) + 'px'); s.style.animationDuration = (1 + Math.random() * .7) + 's';
+    document.body.appendChild(s); setTimeout(() => s.remove(), 1900); }
 }
 
-// ---------- Oberfläche ----------
-const tinesEl = document.getElementById('tines');
-let tineEls = []; // Index = Tonhöhe (aufsteigend)
-let layoutMap = null;
-navigator.keyboard?.getLayoutMap?.().then(m => { layoutMap = m; render(); }).catch(() => {});
-const keyLabel = code => (layoutMap?.get(code) || LABEL[code] || code.replace('Key', '')).toUpperCase();
-function render() {
-  const notes = TUNINGS[tuning].notes; tinesEl.innerHTML = ''; tineEls = [];
-  // echte Kalimba-Anordnung: tiefste Zunge in der Mitte, abwechselnd rechts/links nach außen höher
-  const order = []; notes.forEach((_, i) => { if (i === 0) order.push(i); else if (i % 2) order.push(i); else order.unshift(i); });
-  for (const i of order) {
-    const el = document.createElement('div'); el.className = 'tine'; el.dataset.i = i;
-    el.style.height = (100 - i * 3.6) + '%';
-    if (notes[i] % 12 === notes[0] % 12) el.classList.add('mark'); // Grundton markiert
-    const nm = NAMES[notes[i] % 12]; const oct = Math.floor(notes[i] / 12) - 4;
-    el.innerHTML = `<small>${oct > 0 ? nm.toLowerCase() + (oct > 1 ? '′'.repeat(oct - 1) : '') : nm}</small><b>${keyLabel(CODES[i])}</b>`;
-    tinesEl.appendChild(el); tineEls[i] = el;
-  }
-  if (droneNodes) { drone(false); drone(true); }
-}
-function hit(i, vel) {
-  const el = tineEls[i]; if (!el) return;
-  play(TUNINGS[tuning].notes[i], vel ?? 0.72 + Math.random() * 0.12);
-  el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
-  const r = el.getBoundingClientRect();
-  for (let k = 0; k < 3; k++) {
-    const s = document.createElement('div'); s.className = 'spore';
-    s.style.left = (r.left + r.width / 2 - 3 + (Math.random() - .5) * 10) + 'px'; s.style.top = (r.bottom - 10 - Math.random() * 30) + 'px';
-    s.style.setProperty('--dx', ((Math.random() - .5) * 60) + 'px'); s.style.animationDuration = (1.1 + Math.random() * .8) + 's';
-    document.body.appendChild(s); setTimeout(() => s.remove(), 2000);
-  }
-}
-// Touch/Maus: mehrere Finger gleichzeitig, Wischen über die Zungen spielt jede neue Zunge an
+// Touch/Maus: mehrere Finger, Wischen spielt die nächste Taste; Anschlag tiefer auf der Taste = lauter
 const over = new Map();
-const tineAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('.tine');
+const keyAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('.key');
+const velAt = (el, y) => { const r = el.getBoundingClientRect(); return .4 + .55 * Math.min(1, Math.max(0, (y - r.top) / r.height)); };
 addEventListener('pointerdown', e => {
-  const t = tineAt(e.clientX, e.clientY); if (!t) return; e.preventDefault();
-  over.set(e.pointerId, t); hit(+t.dataset.i);
+  const k = keyAt(e.clientX, e.clientY); if (!k) return; e.preventDefault();
+  over.set(e.pointerId, k); noteOn(+k.dataset.m, velAt(k, e.clientY));
 }, { passive: false });
 addEventListener('pointermove', e => {
-  if (!over.has(e.pointerId)) return;
-  const t = tineAt(e.clientX, e.clientY);
-  if (t && t !== over.get(e.pointerId)) { over.set(e.pointerId, t); hit(+t.dataset.i, 0.6); }
+  if (!over.has(e.pointerId)) return; const k = keyAt(e.clientX, e.clientY), prev = over.get(e.pointerId);
+  if (k === prev) return; if (prev) noteOff(+prev.dataset.m); over.set(e.pointerId, k);
+  if (k) noteOn(+k.dataset.m, velAt(k, e.clientY) * .85);
 });
-const up = e => over.delete(e.pointerId);
+const up = e => { const k = over.get(e.pointerId); over.delete(e.pointerId); if (k) noteOff(+k.dataset.m); };
 addEventListener('pointerup', up); addEventListener('pointercancel', up);
-// Tastatur
-const held = new Set();
-addEventListener('keydown', e => {
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-  const i = CODES.indexOf(e.code);
-  if (i >= 0) { held.add(e.code); hit(i); e.preventDefault(); return; }
-  if (e.code === 'Space') { e.preventDefault(); toggleDrone(); }
-  const d = ['Digit1','Digit2','Digit3'].indexOf(e.code); if (d >= 0) setSound(Object.keys(SOUNDS)[d]);
-  const s = ['Digit4','Digit5','Digit6'].indexOf(e.code); if (s >= 0) setTuning(Object.keys(TUNINGS)[s]);
-});
-addEventListener('keyup', e => held.delete(e.code));
 
-// Knöpfe
-function group(el, entries, cur, keys, onPick) {
-  el.innerHTML = '';
-  entries.forEach(([id, name], n) => {
-    const b = document.createElement('button'); b.innerHTML = `${name}<kbd>${keys[n]}</kbd>`; b.classList.toggle('on', id === cur);
-    b.onclick = () => onPick(id); el.appendChild(b);
-  });
+// Tastatur
+const held = new Map();
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Shift') { if (!e.repeat) setPedal(true); return; }
+  if (e.repeat) { if (e.code in MAP || e.code.startsWith('Arrow')) e.preventDefault(); return; }
+  if (e.code in MAP) { e.preventDefault(); const m = base + MAP[e.code]; if (m > HIGH) return; held.set(e.code, m); noteOn(m, .78); return; }
+  if (e.code === 'ArrowLeft') { e.preventDefault(); shift(-1); }
+  if (e.code === 'ArrowRight') { e.preventDefault(); shift(1); }
+  if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { e.preventDefault(); const list = SOUNDS.filter(s => !s.sep), i = list.indexOf(sound);
+    setSound(list[(i + (e.code === 'ArrowDown' ? 1 : -1) + list.length) % list.length]); }
+});
+addEventListener('keyup', e => {
+  if (e.key === 'Shift') { setPedal(false); return; }
+  const m = held.get(e.code); if (m !== undefined) { held.delete(e.code); noteOff(m); }
+});
+addEventListener('blur', () => { held.forEach(m => noteOff(m)); held.clear(); setPedal(false); });
+
+// Instrumentenwahl
+const soundsEl = document.getElementById('sounds');
+function setSound(s) {
+  sound = s; soundsEl.innerHTML = '';
+  for (const x of SOUNDS) {
+    if (x.sep) { const d = document.createElement('div'); d.className = 'sep'; soundsEl.appendChild(d); continue; }
+    const b = document.createElement('button'); b.textContent = x.name; if (x.wild) b.classList.add('wild'); b.classList.toggle('on', x === sound);
+    b.onclick = () => setSound(x); soundsEl.appendChild(b);
+    if (x === sound) requestAnimationFrame(() => b.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  }
+  const k = document.createElement('kbd'); k.textContent = '↑ ↓'; k.style.padding = '0 6px'; soundsEl.appendChild(k);
 }
-function setSound(id) { sound = id; group(document.getElementById('klang'), Object.entries(SOUNDS), sound, ['1','2','3'], setSound); }
-function setTuning(id) { tuning = id; group(document.getElementById('stimmung'), Object.entries(TUNINGS).map(([k, v]) => [k, v.name]), tuning, ['4','5','6'], setTuning); render(); }
-const summenBtn = document.getElementById('summen');
-function toggleDrone() { const on = !droneNodes; drone(on); summenBtn.classList.toggle('on', on); }
-summenBtn.onclick = toggleDrone;
 addEventListener('click', e => e.target.closest?.('button')?.blur());
 
-// Leuchtende Punkte auf dem Pilzhut
+// Pilzhut
 const cap = document.getElementById('cap');
-[[18,40,7],[32,22,10],[50,14,8],[66,26,11],[82,44,7],[42,55,6],[60,58,5],[25,64,5],[74,66,6]].forEach(([x, y, s]) => {
-  const i = document.createElement('i'); i.style.left = x + '%'; i.style.top = y + '%'; i.style.width = i.style.height = `clamp(5px,${s / 6}vw,${s * 2}px)`; cap.appendChild(i);
+[[14,46,6],[26,24,9],[40,40,5],[50,14,8],[60,38,6],[72,24,10],[86,46,6],[33,62,4],[66,64,5]].forEach(([x, y, s]) => {
+  const i = document.createElement('i'); i.style.left = x + '%'; i.style.top = y + '%'; i.style.width = i.style.height = `clamp(4px,${s / 7}vw,${s * 2}px)`; cap.appendChild(i);
 });
-setSound(sound); setTuning(tuning);
+function fit() { const top = document.getElementById('top').getBoundingClientRect().height; document.getElementById('stage').style.top = (top + 6) + 'px'; build();
+  const cs = getComputedStyle(body), cw = body.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  body.style.setProperty('--ww', (cw / +body.dataset.max) + 'px'); }
+addEventListener('resize', fit); setSound(sound); fit();
 </script>
 </body></html>

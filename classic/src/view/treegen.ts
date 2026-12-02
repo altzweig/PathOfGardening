@@ -377,7 +377,7 @@ function barkGeo(nodes: Node[], P: Preset, H: number, lod: number) {
       }
     }
     for (let k = 0; k < pts.length - 1; k++) for (let j = 0; j < segs; j++) {
-      const a = base + k * (segs + 1) + j, c = a + segs + 1; b.idx.push(a, c, a + 1, a + 1, c, c + 1);
+      const a = base + k * (segs + 1) + j, c = a + segs + 1; b.idx.push(a, a + 1, c, a + 1, c + 1, c); // Außenseite nach außen (vorher invertiert)
     }
   }
   return b.geo();
@@ -460,7 +460,7 @@ function cardGeo(cards: Card[], center: THREE.Vector3, pick: (i: number) => bool
     if (!pick(i)) return; const base = b.n, cu = (c.cell % 2) * .5, cv = (1 - Math.floor(c.cell / 2)) * .5;
     for (const [x, y, uu, vv] of corners) {
       p.copy(c.c).addScaledVector(c.u, x * grow).addScaledVector(c.v, y * grow);
-      if (c.ground) nn.set(0, 1, 0); else nn.subVectors(p, center).normalize().multiplyScalar(.75).add(new V(0, .45, 0)).normalize();
+      if (c.ground) nn.set(0, 1, 0); else nn.subVectors(p, center).normalize().multiplyScalar(.6).add(new V(0, .8, 0)).normalize();
       b.pos.push(p.x, p.y, p.z); b.nor.push(nn.x, nn.y, nn.z); b.uv.push(cu + .004 + uu * .492, cv + .004 + vv * .492); b.col.push(c.col.r, c.col.g, c.col.b);
     }
     b.idx.push(base, base + 1, base + 2, base, base + 2, base + 3, base, base + 2, base + 1, base, base + 3, base + 2); // Rückseite mit gleicher (gebogener) Normale

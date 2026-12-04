@@ -162,8 +162,8 @@ export function regions(x: number, y: number, z: number, out: Float64Array) {
 // ---------- Fellzeichnung (in der T-Pose definiert) ----------
 const lin = (hex: number): V3 => { const f = (v: number) => { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return [f(hex >> 16 & 255), f(hex >> 8 & 255), f(hex & 255)]; };
 export const COL = {
-  grey: lin(0x7b756c), back: lin(0x4f4a45), belly: lin(0x8a8273), white: lin(0xe9e4d8), cream: lin(0xcfc6b2), mask: lin(0x141211), stripe: lin(0x2a2522),
-  skin: lin(0x2b2826), nose: lin(0x100e0e), ring: lin(0x1d1a18), tailLight: lin(0xa39986), paw: lin(0x8b867d), claw: lin(0x3a3531), earIn: lin(0xb9a99a), lip: lin(0x181515),
+  grey: lin(0x6f685f), back: lin(0x443f3a), belly: lin(0x7d7566), white: lin(0xe9e4d8), cream: lin(0xcfc6b2), mask: lin(0x141211), stripe: lin(0x2a2522),
+  skin: lin(0x2b2826), nose: lin(0x100e0e), ring: lin(0x1d1a18), tailLight: lin(0xa39986), paw: lin(0x6c6861), claw: lin(0x3a3531), earIn: lin(0xb9a99a), lip: lin(0x181515),
 };
 const mix3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const hash = (x: number, y: number, z: number) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
@@ -229,9 +229,9 @@ function regionLook(r: R, p: V3, n: V3): Look {
       const c = front ? mix3(COL.earIn, COL.white, rim) : mix3(COL.stripe, COL.white, sst(.45, .9, h) * .9 + rim * .1);
       return { c, fur: front ? .004 : .009, comb: f.up, griz: front ? 0 : .3 };
     }
-    case R.ARM: { const t = sst(.19, .33, ax); return { c: mix3(body(), mul(COL.back, .8), t * .7), fur: .03 - .02 * sst(.1, .33, ax), comb: [sx, -.4, -.2], griz: 1 - t * .5 }; }
+    case R.ARM: { const t = sst(.19, .33, ax); return { c: mix3(body(), mul(COL.back, .8), t * .45), fur: .03 - .02 * sst(.1, .33, ax), comb: [sx, -.4, -.2], griz: 1 - t * .5 }; }
     case R.HAND: { const top = n[1] > .2 && ax < J.wrist[0] + .035; return { c: top ? mix3(COL.paw, COL.skin, .5) : COL.skin, fur: top ? .003 : .0006, comb: [sx, 0, 0], griz: 0 }; }
-    case R.LEG: return { c: mix3(body(), mul(COL.back, .75), sst(.16, .05, y) * .8), fur: .028 - .02 * sst(.2, .06, y), comb: [0, -1, -.15], griz: 1 };
+    case R.LEG: return { c: mix3(body(), mul(COL.grey, .8), sst(.16, .05, y) * .7), fur: .028 - .02 * sst(.2, .06, y), comb: [0, -1, -.15], griz: 1 };
     case R.FOOT: { const top = n[1] > .25; return { c: top ? mix3(COL.paw, COL.skin, sst(.05, .11, z) * .6) : COL.skin, fur: top ? .004 : .0006, comb: [0, -.1, 1], griz: 0 }; }
     case R.CLAW: return { c: COL.claw, fur: 0, comb: [0, 0, 1], griz: 0 };
     case R.TAIL: {

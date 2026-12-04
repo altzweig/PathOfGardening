@@ -22,9 +22,9 @@ export function foot(S: 'L' | 'R', b: number[], out = 0, pitch = 0, knee?: numbe
 /** Grundhaltung: steht aufrecht, Becken leicht gekippt, Rücken rund, Kopf nach vorn, Arme locker angewinkelt */
 export const STAND: Pose = pose(REST,
   { hipY: -.014, hipZ: -.012, hipRx: .1, spineRx: .3, neckRx: -.2, headRx: -.1, tailRx: -.34, tailCurlX: .075 },
-  arms([.078, .468, .118], [.75, -.35, -.55], [-.12, -.82, .55], [-.25, -.5, -.83]),
-  both({ 'fing#Curl': .32, 'thumb#Curl': .25, 'fing#Spread': .15, 'clav#Fwd': .12, 'lidU#': .06 }),
-  foot('L', [.096, .018, .066], .2, 0, [.3, 0, 1]), foot('R', [.096, .018, .066], .2, 0, [.3, 0, 1]));
+  arms([.062, .462, .128], [.42, -.45, -.8], [-.1, -.86, .5], [-.2, -.48, -.85]),
+  both({ 'fing#Curl': .46, 'thumb#Curl': .35, 'fing#Spread': -.1, 'clav#Fwd': .14, 'lidU#': .06 }),
+  foot('L', [.084, .018, .066], .24, 0, [.24, 0, 1]), foot('R', [.084, .018, .066], .24, 0, [.24, 0, 1]));
 
 /** Testposen für das Rig (Bewegungsumfang Körper + Gesicht) */
 export const TESTS: Record<string, Pose> = {
@@ -92,7 +92,7 @@ function stepFoot(S: 'L' | 'R', ph: number, o: Gait): Pose {
   if (pitch < 0) y += sin(-pitch) * FOOT_L;
   return foot(S, [o.x, y, o.zc + z], o.out, pitch, o.knee ?? [.3, 0, 1]);
 }
-const W: Gait = { zc: .05, zF: .085, zB: -.075, lift: .04, stance: .6, x: .09, out: .16, strike: .28, push: .6 };
+const W: Gait = { zc: .05, zF: .085, zB: -.075, lift: .04, stance: .6, x: .08, out: .18, knee: [.24, 0, 1], strike: .28, push: .6 };
 function walk(t: number): Pose {
   const ph = t / 1.0, a = TAU * ph, s = sin(a - TAU * .05), P = pose(STAND, stepFoot('L', ph, W), stepFoot('R', ph + .5, W));
   P.hipY = -.022 - .009 * cos(2 * a - TAU * .16); P.hipX = .02 * s; P.hipRz = .05 * s; P.hipRy = -.13 * cos(a);
@@ -117,8 +117,8 @@ function run(t: number): Pose {
 }
 /** geduckte Haltung: tief in den Knien, Rumpf weit vorgebeugt, Kopf waagerecht nach vorn, Hände vor der Brust */
 export const CROUCH: Pose = pose(STAND, { hipY: -.1, hipZ: -.035, hipRx: .46, spineRx: .5, neckRx: -.52, headRx: -.34, tailRx: -.52, tailCurlX: .05 },
-  arms([.075, .47, .15], [.7, -.3, -.6], [-.1, -.5, .85], [-.2, -.85, -.5]), both({ 'fing#Curl': .25, 'fing#Spread': .5, 'clav#Fwd': .25, 'ear#Back': -.2 }),
-  foot('L', [.105, .018, .07], .28, 0, [.5, 0, 1]), foot('R', [.105, .018, .07], .28, 0, [.5, 0, 1]));
+  arms([.066, .5, .15], [.5, -.4, -.7], [-.1, .1, 1], [-.2, -.97, .15]), both({ 'fing#Curl': .4, 'thumb#Curl': .3, 'fing#Spread': .2, 'clav#Fwd': .25, 'ear#Back': -.2 }),
+  foot('L', [.096, .018, .07], .26, 0, [.34, 0, 1]), foot('R', [.096, .018, .07], .26, 0, [.34, 0, 1]));
 function crouch(t: number): Pose {
   const T = 5, w = TAU * t / T, br = sin(2 * w), P = pose(CROUCH);
   P.spineRx -= .014 * br; P.hipY += .002 * br; P.hipX = .008 * sin(w);
@@ -129,13 +129,13 @@ function crouch(t: number): Pose {
   lids(P, blink(t, 1.0) + blink(t, 4.2));
   return P;
 }
-const SN: Gait = { zc: .05, zF: .1, zB: -.06, lift: .075, stance: .68, x: .1, out: .22, strike: -.4, push: .5, roll: .3, knee: [.5, 0, 1] };
+const SN: Gait = { zc: .05, zF: .1, zB: -.06, lift: .075, stance: .68, x: .092, out: .22, strike: -.4, push: .5, roll: .3, knee: [.34, 0, 1] };
 function sneak(t: number): Pose {
   const T = 1.9, ph = t / T, a = TAU * ph, s = sin(a - TAU * .06), P = pose(CROUCH, stepFoot('L', ph, SN), stepFoot('R', ph + .5, SN));
   P.hipY = -.105 - .008 * cos(2 * a - TAU * .2); P.hipX = .026 * s; P.hipRz = .045 * s; P.hipRy = -.14 * cos(a);
   P.spineRy = .2 * cos(a); P.spineRz = -.07 * s; P.spineRx += .03 * cos(2 * a - 1);
   P.headRy = .22 * sin(a + .4) - .06 * cos(a); P.eyeYaw = .3 * sin(a + .9); P.headRz = .03 * s; P.neckRy = .1 * sin(a + .4);
-  P.armLZ -= .045 * cos(a); P.armRZ += .045 * cos(a); P.armLY += .02 * cos(a); P.armRY -= .02 * cos(a); P.fingLCurl = .25 + .1 * cos(a); P.fingRCurl = .25 - .1 * cos(a);
+  P.armLZ -= .045 * cos(a); P.armRZ += .045 * cos(a); P.armLY += .02 * cos(a); P.armRY -= .02 * cos(a); P.fingLCurl = .4 + .1 * cos(a); P.fingRCurl = .4 - .1 * cos(a);
   P.tailRy = -.1 * cos(a - .8); P.tailWave = .07; P.tailPhase = a * 2 - 1; P.earLBack = -.2 + .45 * pulse(ph, .3, .03, .02, .07); P.earRBack = -.2 + .45 * pulse(ph, .78, .03, .02, .07);
   lids(P, blink(t, 1.2));
   return P;
@@ -156,7 +156,7 @@ function idle(t: number): Pose {
   return P;
 }
 /** verlegen: Füße nach innen, Hände ineinander gelegt, Kopf schräg, schaut von unten in die Kamera und blinzelt */
-export const SHY: Pose = pose(STAND, { hipY: -.02, hipRx: .07, spineRx: .36, neckRx: -.16, headRx: .16, headRz: .34, headRy: -.1, neckRz: .06, eyePitch: -.36, eyeYaw: .1, browMid: .5, tailRx: -.3, tailCurlY: .2, tailCurlX: .11 },
+export const SHY: Pose = pose(STAND, { hipY: -.02, hipRx: .07, spineRx: .36, neckRx: -.16, headRx: .1, headRz: .24, headRy: -.08, neckRz: .05, eyePitch: -.36, eyeYaw: .1, browMid: .5, tailRx: -.3, tailCurlY: .2, tailCurlX: .11 },
   arm('L', [.036, .447, .15], [.85, -.45, -.25], [-.84, -.5, .2], [.1, .2, -.97]), arm('R', [.036, .436, .163], [.85, -.45, -.25], [-.84, -.5, .2], [.1, .2, -.97]),
   both({ 'fing#Curl': .55, 'thumb#Curl': .45, 'fing#Spread': -.2, 'clav#Up': .28, 'clav#Fwd': .36, 'browIn#': 1, 'browOut#': -.55, 'ear#Back': .45, 'ear#Out': .4, 'corner#Up': .45, 'corner#Back': .25, 'cheek#': .4, 'lidU#': .16 }),
   foot('L', [.072, .018, .07], -.34, 0, [.02, 0, 1]), foot('R', [.072, .018, .07], -.34, 0, [.02, 0, 1]));
@@ -222,11 +222,14 @@ function leap(t: number): Pose {
     [.84, pose(STAND, face, { hipY: -.06, hipZ: -.01, hipRx: .36, spineRx: .66, spineRy: .5, neckRx: -.5, headRx: -.2, headRy: -.38, tailRx: .3 }, arm('R', [-.12, .38, .2], [.8, .3, -.3], [-.8, -.55, .1], [-.2, -.5, -.85]), arm('L', [.15, .48, -.04], [.8, -.2, -.6], [.1, -.8, .5], [-.3, -.5, -.8]), feet(.1, .05, -.3, .13, .05))],
     [.96, pose(CROUCH, ANGRY, { hipY: -.135, hipZ: -.02, hipRx: .5, spineRx: .72, spineRy: .3, neckRx: -.6, headRx: -.3, headRy: -.22, tailRx: -.25, tailCurlX: .1, jaw: .2 }, arm('R', [-.1, .37, .17], [.8, .3, -.3], [-.7, -.6, .3], [-.2, -.6, -.8]), arm('L', [.12, .42, .1], [.8, -.2, -.5], [0, -.6, .8], [-.3, -.8, -.5]), feet(.08, .018, 0, .1, .018)), 'o'],
     [1.3, pose(GUARD, { spineRy: .1, hipY: -.05 })], [1.65, STAND]];
-  const P = seq(t, k);
-  // Flugbahn: nach dem Absprung parabelförmig nach vorn, nach der Landung bleibt die Figur vorn stehen
-  const u = Math.min(1, Math.max(0, (t - LEAP_T0) / (LEAP_T1 - LEAP_T0))), pre = sm(Math.min(1, Math.max(0, (t - .3) / (LEAP_T0 - .3))));
-  P.rootZ = .05 * pre + (LEAP_D - .05) * u; P.rootY = .2 * 4 * u * (1 - u);
+  const P = seq(t, k), u = Math.min(1, Math.max(0, (t - LEAP_T0) / (LEAP_T1 - LEAP_T0)));
+  P.rootY = .2 * 4 * u * (1 - u);   // Flughöhe; der Weg nach vorn kommt getrennt aus leapTravel (Root Motion)
   return P;
+}
+/** Weg nach vorn beim Sprung (Root Motion): kurzer Vorschub beim Abdrücken, dann die Flugstrecke; nach der Landung bleibt die Figur vorn */
+export function leapTravel(t: number) {
+  const u = Math.min(1, Math.max(0, (t - LEAP_T0) / (LEAP_T1 - LEAP_T0))), pre = sm(Math.min(1, Math.max(0, (t - .3) / (LEAP_T0 - .3))));
+  return .05 * pre + (LEAP_D - .05) * u;
 }
 /** Mimik-Durchlauf: zeigt, was das Gesichts-Rig kann */
 function faces(t: number): Pose {
@@ -245,14 +248,16 @@ function faces(t: number): Pose {
   return mixPose(list[i], list[i + 1], sm(Math.min(1, u / .45)));
 }
 
-export interface ClipDef { name: string; label: string; dur: number; fn: (t: number) => Pose; loop: boolean; fps?: number; speed?: number; travel?: number }
+/** speed = Laufgeschwindigkeit (Einheiten/s) für Schleifen, travelAt = zurückgelegter Weg bei Einzelaktionen (Root Motion, getrennt vom Clip) */
+export interface ClipDef { name: string; label: string; dur: number; fn: (t: number) => Pose; loop: boolean; fps?: number; speed?: number; travelAt?: (t: number) => number }
 export const CLIPS: ClipDef[] = [
+  { name: 'tpose', label: 'T-Pose', dur: 1, fn: () => REST, loop: true },
   { name: 'idle', label: 'Stehen', dur: 6, fn: idle, loop: true },
   { name: 'walk', label: 'Gehen', dur: 1.0, fn: walk, loop: true, speed: (W.zF - W.zB) / W.stance / 1.0 },
   { name: 'run', label: 'Rennen', dur: .5, fn: run, loop: true, fps: 60, speed: (RN.zF - RN.zB) / RN.stance / .5 },
   { name: 'crouch', label: 'Ducken', dur: 5, fn: crouch, loop: true },
   { name: 'sneak', label: 'Schleichen', dur: 1.9, fn: sneak, loop: true, speed: (SN.zF - SN.zB) / SN.stance / 1.9 },
-  { name: 'leap', label: 'Sprungangriff', dur: 1.65, fn: leap, loop: false, fps: 60, travel: LEAP_D },
+  { name: 'leap', label: 'Sprungangriff', dur: 1.65, fn: leap, loop: false, fps: 60, travelAt: leapTravel },
   { name: 'swipe', label: 'Doppelschlag', dur: 1.35, fn: swipe2, loop: false, fps: 60 },
   { name: 'bite', label: 'Schnappen', dur: 1.65, fn: bite, loop: false, fps: 60 },
   { name: 'shy', label: 'Verlegen', dur: 6, fn: shy, loop: true },

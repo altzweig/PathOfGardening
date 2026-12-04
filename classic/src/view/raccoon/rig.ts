@@ -88,8 +88,8 @@ export function solve(P: Pose): Solved {
     const u = .0075 * HS, cb = P['corner' + S + 'Back'], cu = P['corner' + S + 'Up'], sn = P['snarl' + S], ck = P['cheek' + S];
     loc('lipCorner' + S, new THREE.Quaternion(), new THREE.Vector3(s * .35 * cb * u, cu * u, -cb * u * 1.2));
     loc('lipU' + S, eul(-sn * .25, 0, 0), new THREE.Vector3(s * .15 * sn * u, sn * u, -.2 * sn * u));
-    loc('browIn' + S, new THREE.Quaternion(), new THREE.Vector3(0, P['browIn' + S] * u, P['browIn' + S] * u * .3));
-    loc('browOut' + S, new THREE.Quaternion(), new THREE.Vector3(0, P['browOut' + S] * u, P['browOut' + S] * u * .3));
+    loc('browIn' + S, new THREE.Quaternion(), new THREE.Vector3(0, P['browIn' + S] * u * 1.4, P['browIn' + S] * u * .4));
+    loc('browOut' + S, new THREE.Quaternion(), new THREE.Vector3(0, P['browOut' + S] * u * 1.4, P['browOut' + S] * u * .4));
     loc('cheek' + S, new THREE.Quaternion(), new THREE.Vector3(s * ck * u * .4, ck * u, 0));
     const re = V(norm(cross([0, 1, 0], mirror(EYE_F, s))));
     loc('lidU' + S, axisQ(re, P['lidU' + S] * 1.12 + Math.max(0, P.eyePitch) * .5)); loc('lidL' + S, axisQ(re, -P['lidL' + S] * .42 + Math.min(0, P.eyePitch) * .3));
@@ -159,5 +159,6 @@ export function bake(name: string, dur: number, fn: (t: number) => Pose, fps = 3
     if (rq) tracks.push(new THREE.QuaternionKeyframeTrack(BONES[i].n + '.quaternion', times as any, Q[i] as any));
     if (rt) tracks.push(new THREE.VectorKeyframeTrack(BONES[i].n + '.position', times as any, T[i] as any));
   }
+  if (!tracks.length) tracks.push(new THREE.QuaternionKeyframeTrack('root.quaternion', times as any, Q[0] as any));   // reine Ruhepose: eine Spur, damit der Clip abspielbar ist
   return new THREE.AnimationClip(name, dur, tracks);
 }

@@ -58,7 +58,7 @@ export function buildSkin(level = 2): Skin {
       const kl = sst(.02, .2, mouth), km = sst(.45, .8, mouth); cc = [cc[0] + (C_LIP[0] - cc[0]) * kl, cc[1] + (C_LIP[1] - cc[1]) * kl, cc[2] + (C_LIP[2] - cc[2]) * kl];
       cc = [cc[0] + (C_MOUTH[0] - cc[0]) * km, cc[1] + (C_MOUTH[1] - cc[1]) * km, cc[2] + (C_MOUTH[2] - cc[2]) * km]; fl *= 1 - sst(0, .15, mouth); A = 1 - .45 * mouth; }
     if (sock > .01) { cc = [cc[0] + (C_SOCKET[0] - cc[0]) * sock, cc[1] + (C_SOCKET[1] - cc[1]) * sock, cc[2] + (C_SOCKET[2] - cc[2]) * sock]; fl *= 1 - sock; A = 1; }
-    col.set(cc, i * 3); fur[i] = fl; comb.set(L.comb, i * 3); ao[i] = A; griz[i] = L.griz;
+    col.set(cc, i * 3); fur[i] = fl; comb.set(L.comb, i * 3); ao[i] = A; griz[i] = L.griz * sst(.012, .07, cc[0] * .3 + cc[1] * .5 + cc[2] * .2);   // schwarze Zeichnung (Maske, Ringe) bleibt ungebändert
     for (let k = 0; k < NB; k++) w[k] = a[3 + k];
     faceWeights(p, w, x);
     const top: [number, number][] = []; for (let k = 0; k < NB; k++) if (w[k] > 1e-4) top.push([k, w[k]]);
